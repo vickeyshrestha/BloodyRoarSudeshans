@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>Bloody Roar: Sudeshans</title>
-  <link rel="stylesheet" href="style.css?v=20261125" />
+  <link rel="stylesheet" href="style.css?v=20261209" />
 </head>
 <body>
   <div id="game-shell">
@@ -378,6 +378,26 @@
         </div>
       </div>
 
+      <!-- Stage Select Overlay (3D arena preview renders live behind it) -->
+      <div id="stage-select-screen" class="screen-overlay hidden">
+        <div class="stage-select-head">
+          <div id="stage-sel-kicker" class="arcade-kicker">CHOOSE YOUR BATTLEGROUND</div>
+          <h2 id="stage-sel-name" class="stage-sel-name">NEON JACKPOT STRIP</h2>
+          <div id="stage-sel-tag" class="stage-sel-tag">Las Vegas</div>
+          <div class="stage-progress"><div id="stage-progress-fill" class="stage-progress-fill"></div></div>
+          <div id="stage-sel-note" class="stage-sel-note"></div>
+        </div>
+        <div class="stage-select-spacer"></div>
+        <div class="stage-select-panel">
+          <div id="stage-grid" class="stage-grid"></div>
+          <div class="stage-select-actions">
+            <button id="btn-stage-back" class="arcade-btn secondary">BACK</button>
+            <button id="btn-stage-random" class="arcade-btn secondary">RANDOM</button>
+            <button id="btn-stage-confirm" class="arcade-btn primary">FIGHT HERE!</button>
+          </div>
+        </div>
+      </div>
+
       <!-- VS Screen Overlay -->
       <div id="vs-screen" class="screen-overlay hidden">
         <div id="vs-stage-badge" class="arcade-kicker">STAGE 1 OF 3</div>
@@ -490,9 +510,11 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="audio.js?v=20261125"></script>
-  <script src="online.js?v=20261125"></script>
+  <script src="online.js?v=20261209"></script>
   <script src="fighters.js?v=20261125"></script>
-  <script src="weather.js?v=20261127"></script>
-  <script src="engine.js?v=20261125"></script>
+  <script src="weather.js?v=20261209"></script>
+  <script src="engine.js?v=20261209"></script>
+  <script type="importmap">{ "imports": { "three": "./lib/three/three.module.min.js" } }</script>
+  <script type="module" src="stage3d.js?v=20261209"></script>
 </body>
 </html>

@@ -185,6 +185,8 @@ const OnlineManager = (() => {
     {
       onGuestJoin,
       onFighterPick,
+      onStagePick,
+      onStageHover,
       onRemoteInput,
       onRemoteState,
       onMatchEnd,
@@ -208,6 +210,12 @@ const OnlineManager = (() => {
       })
       .on('broadcast', { event: 'fighter_pick' }, ({ payload }) => {
         if (onFighterPick) onFighterPick(payload);
+      })
+      .on('broadcast', { event: 'stage_pick' }, ({ payload }) => {
+        if (onStagePick) onStagePick(payload);
+      })
+      .on('broadcast', { event: 'stage_hover' }, ({ payload }) => {
+        if (onStageHover) onStageHover(payload);
       })
       .on('broadcast', { event: 'input' }, ({ payload }) => {
         if (onRemoteInput) onRemoteInput(payload);
