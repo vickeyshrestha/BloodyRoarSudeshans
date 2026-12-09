@@ -33,14 +33,14 @@
   // Arcade ramp: each stage after Stage 1 gets a little sharper (the Stage 5 boss also jumps a tier)
   const AI_STAGE_RAMP = { reactionTimeMs: -12, aggressionWeight: 0.03, blockChance: 0.03, whiffPunishChance: 0.04, attackGapMs: -25 };
   const BOSS_TIER = { easy: 'medium', normal: 'hard', medium: 'hard', hard: 'brutal', brutal: 'brutal' };
-  const SIM_HZ = 60; // simulation steps per second (ms -> frames)
+  const SIM_HZ = 80; // fallback; the engine publishes window.GAME_SIM_HZ
 
   const S = {
     NEUTRAL: 'NEUTRAL_SPACING', APPROACH: 'APPROACH', PRESSURE: 'PRESSURE_COMBO', DEFEND: 'DEFEND_BLOCK',
     PUNISH: 'WHIFF_PUNISH', RETREAT: 'RETREAT_RESET', BEAST: 'BEAST_AGGRESSION'
   };
   const isAttack = (s) => s === 'punch' || s === 'kick' || s === 'low_punch' || s === 'low_kick';
-  const frames = (ms) => Math.max(1, Math.round((ms * SIM_HZ) / 1000));
+  const frames = (ms) => Math.max(1, Math.round((ms * (window.GAME_SIM_HZ || SIM_HZ)) / 1000));
   const rand = (a, b) => a + Math.random() * (b - a);
   const randi = (a, b) => Math.floor(rand(a, b + 1));
 
