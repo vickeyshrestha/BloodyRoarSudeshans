@@ -224,7 +224,6 @@
   const creditsCutscene = document.getElementById('credits-cutscene');
   const pauseScreen = document.getElementById('pause-screen');
 
-  const globalPlayerNameInput = document.getElementById('global-player-name');
   const leaderboardList = document.getElementById('leaderboard-list');
 
   const rosterGrid = document.getElementById('roster-grid');
@@ -442,7 +441,6 @@
     goToMenu();
   });
   btnModeArcade.addEventListener('click', () => {
-    syncPlayerNameFromInput(globalPlayerNameInput.value);
     goToStory();
   });
   btnModeOptions.addEventListener('click', openOptions);
@@ -854,15 +852,6 @@
     SoundFX.playMenuSelect();
   }
 
-  function syncPlayerNameFromInput(val) {
-    const clean = (val || '').trim();
-    if (clean) {
-      playerName = clean.slice(0, 20);
-      localStorage.setItem('br_player_name', playerName);
-    }
-    if (globalPlayerNameInput) globalPlayerNameInput.value = playerName;
-  }
-
   function goToMenu() {
     SoundFX.stopBossBGM();
     SoundFX.stopBattleBGM();
@@ -871,7 +860,6 @@
     isPaused = false;
     standaloneCredits = false;
     gameMode = 'MENU';
-    syncPlayerNameFromInput(playerName);
     hudEl.classList.add('hidden');
     showOnlyScreen(menuScreen);
   }
