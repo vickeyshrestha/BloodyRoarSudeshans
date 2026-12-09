@@ -294,6 +294,9 @@ let flashColor = new THREE.Color('#ffffff');
 let lightning = 0; // 0..1 current lightning flash level
 let nextLightning = 6;
 let shadowFrame = 0;
+// LITE: phones AND integrated laptop/desktop GPUs (Intel UHD/Iris, AMD Radeon Graphics/Vega...):
+// cheaper materials, no IBL, 1x resolution cap, 2x MSAA, shadows refreshed every other frame
+let LITE = IS_MOBILE;
 let quality = IS_MOBILE ? 1 : 2; // 2: shadows+bloom+IBL, 1: mobile (cheaper), 0: survival
 // Arena frame: the fight line rotates in the world when fighters sidestep (Tekken-style).
 // Everything tied to the fighters (walls, their shadows, hit flashes) lives in this frame.
@@ -341,9 +344,17 @@ function init() {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = IS_MOBILE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-  if (IS_MOBILE) renderer.shadowMap.autoUpdate = false; // refreshed every other frame
-  pixelRatio = Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.5 : 2);
+  try {
+    const gl = renderer.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const gpu = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+    if (/Intel|Radeon\(TM\) Graphics|Radeon Graphics|Vega|UHD|Iris|SwiftShader|llvmpipe|Microsoft Basic/i.test(gpu)) LITE = true;
+    if (/[?&]gpu=full/.test(location.search)) LITE = IS_MOBILE;
+    if (/[?&]gpu=lite/.test(location.search)) LITE = true;
+  } catch (e) { /* keep default */ }
+  renderer.shadowMap.type = LITE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+  if (LITE) renderer.shadowMap.autoUpdate = false; // refreshed every other frame
+  pixelRatio = Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.5 : LITE ? 1 : 2);
   renderer.setPixelRatio(pixelRatio);
 
   scene = new THREE.Scene();
@@ -609,8 +620,8 @@ function std(params) { return liteMaterial(new THREE.MeshStandardMaterial(params
 // Mobile: swap PBR for Lambert (same textures) to keep fill-rate cheap; small hero models
 // (NPCs, crowd) get Blinn-Phong so they keep specular highlights.
 function liteMaterial(m, phong = false) {
-  if (!IS_MOBILE || !m || !m.isMeshStandardMaterial) return m;
-  if (phong) {
+  if (!m || !m.isMeshStandardMaterial || !(LITE || m.userData.foliage)) return m;
+  if (phong && !m.userData.foliage) {
     const ph = new THREE.MeshPhongMaterial({
       map: m.map, color: m.color, emissive: m.emissive, emissiveMap: m.emissiveMap, emissiveIntensity: m.emissiveIntensity,
       transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest, side: m.side, vertexColors: m.vertexColors,
@@ -642,9 +653,11 @@ function prepareModel(root, opts = {}) {
       if (opts.alphaTest) { m.alphaTest = opts.alphaTest; m.transparent = false; }
       // Foliage cards authored as alpha-BLEND sort badly (shards / holes): render as cut-outs
       if (m.transparent && m.map && /leaf|leaves|foliage|grass|plant|bush|fern|ivy|tree/i.test(m.name || '')) {
-        m.transparent = false; m.alphaTest = 0.45; m.depthWrite = true; m.side = THREE.DoubleSide;
-        // Sparse leaf atlases lose their alpha in the mip chain (leaves fade to grey or vanish)
-        m.map.generateMipmaps = false; m.map.minFilter = THREE.LinearFilter; m.map.needsUpdate = true;
+        m.transparent = false; m.alphaTest = 0.3; m.depthWrite = true; m.side = THREE.DoubleSide;
+        // Keep mipmaps (un-mipmapped leaves thrash the texture cache: the biggest per-pixel cost on
+        // big tree-covered backdrops); a lower cut-off keeps distant leaves from thinning out.
+        // Leaves are always lit with cheap Lambert: PBR on overlapping cut-out cards is wasted.
+        m.userData.foliage = true;
       }
       return liteMaterial(m, !!opts.phong);
     });
@@ -788,7 +801,7 @@ function scatterTrees(src, list) {
     const ctr = b.getCenter(new THREE.Vector3());
     c.position.x -= ctr.x; c.position.z -= ctr.z; c.position.y -= b.min.y;
     holder.userData.h = sz.y;
-    holder.traverse((o) => { if (o.isMesh) { o.castShadow = !IS_MOBILE; o.receiveShadow = true; } });
+    holder.traverse((o) => { if (o.isMesh) { o.castShadow = !LITE; o.receiveShadow = true; } });
     return holder;
   });
   list.forEach(([x, z, h, ry], i) => {
@@ -1015,7 +1028,7 @@ function applyAtmosphere(st) {
   bloomStrength = st.night ? 1.0 : weatherPreset === 'rain' ? 0.45 : 0.32;
   bloomThreshold = st.night ? 0.62 : 0.82;
   // Image-based light from this stage's own sky (global illumination + specular reflections)
-  if (!IS_MOBILE && pmrem) {
+  if (!LITE && pmrem) {
     const envScene = new THREE.Scene();
     const sky2 = new THREE.Mesh(skyMesh.geometry, skyMesh.material);
     envScene.add(sky2);
@@ -1370,7 +1383,6 @@ async function buildStage(idx, token) {
     const persons = await crowdP;
     if (token !== loadToken) return group;
     { const cg = buildCrowd(st, persons, ctx); cg.userData.cat = 'crowd'; group.add(cg); }
-    if (st.crowd !== false) { const bb = buildCrowdBillboards(st, ctx); bb.userData.cat = 'crowdBB'; group.add(bb); }
   } catch (e) {
     console.warn('[Stage3D] crowd failed', e);
   }
@@ -1601,127 +1613,6 @@ function buildCrowd(st, persons, ctx) {
     });
   }
   return g;
-}
-
-// Back rows: one InstancedMesh of camera-facing spectator cut-outs (procedural atlas: 4 builds x
-// arms down / arms up). All motion runs in the vertex shader (bounce, sway, arm pumps, lunges), so
-// 100+ extra fans cost one draw call and zero CPU per fan.
-function crowdAtlas() {
-  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 512;
-  const g = cv.getContext('2d');
-  // R = shading, G = skin mask, B = trousers mask
-  const body = (cx, w, h, up, hat) => {
-    const top = 256 - h * 236;
-    const grd = g.createLinearGradient(cx - w, 0, cx + w, 0);
-    grd.addColorStop(0, 'rgb(150,0,0)'); grd.addColorStop(0.45, 'rgb(255,0,0)'); grd.addColorStop(1, 'rgb(120,0,0)');
-    const hr = 15 * w / 26;
-    // legs
-    g.fillStyle = 'rgb(200,0,255)';
-    g.fillRect(cx - w * 0.62, 256 - h * 108, w * 0.55, h * 108); g.fillRect(cx + w * 0.07, 256 - h * 108, w * 0.55, h * 108);
-    // torso
-    g.fillStyle = grd;
-    g.beginPath(); g.roundRect(cx - w * 0.72, top + hr * 2 + 4, w * 1.44, h * 112, 10); g.fill();
-    // arms
-    g.lineCap = 'round'; g.lineWidth = w * 0.34; g.strokeStyle = 'rgb(210,0,0)';
-    const sy = top + hr * 2 + 14;
-    g.beginPath();
-    if (up) { g.moveTo(cx - w * 0.62, sy); g.lineTo(cx - w * 1.05, sy - 38); g.lineTo(cx - w * 0.95, sy - 78);
-      g.moveTo(cx + w * 0.62, sy); g.lineTo(cx + w * 1.05, sy - 38); g.lineTo(cx + w * 0.95, sy - 78); }
-    else { g.moveTo(cx - w * 0.68, sy); g.lineTo(cx - w * 0.9, sy + 48); g.lineTo(cx - w * 0.82, sy + 92);
-      g.moveTo(cx + w * 0.68, sy); g.lineTo(cx + w * 0.9, sy + 48); g.lineTo(cx + w * 0.82, sy + 92); }
-    g.stroke();
-    // fists / head (skin)
-    g.fillStyle = 'rgb(255,255,0)';
-    if (up) { g.beginPath(); g.arc(cx - w * 0.95, sy - 82, w * 0.2, 0, 7); g.arc(cx + w * 0.95, sy - 82, w * 0.2, 0, 7); g.fill(); }
-    g.beginPath(); g.ellipse(cx, top + hr, hr * 0.9, hr, 0, 0, 7); g.fill();
-    if (hat) { g.fillStyle = 'rgb(90,0,0)'; g.fillRect(cx - hr * 1.2, top + hr * 0.25, hr * 2.4, hr * 0.35); g.fillRect(cx - hr * 0.8, top - hr * 0.35, hr * 1.6, hr * 0.7); }
-  };
-  const builds = [[24, 0.95, 0], [30, 0.92, 1], [21, 0.86, 0], [27, 1.0, 0]];
-  for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) {
-    g.save(); g.translate(c * 128, r * 256);
-    const [w, h, hat] = builds[c];
-    body(64, w, h, r === 1, hat);
-    g.restore();
-  }
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.NoColorSpace;
-  tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter;
-  return tex;
-}
-function buildCrowdBillboards(st, ctx) {
-  const n = IS_MOBILE ? 48 : 110;
-  const geo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
-  const aData = new Float32Array(n * 4);
-  const aTint = new Float32Array(n * 3);
-  const mat = new THREE.ShaderMaterial({
-    fog: true,
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-      map: { value: crowdAtlas() }, time: { value: 0 }, uExcite: { value: 0.4 }, uSurge: { value: 0 },
-      uLight: { value: new THREE.Color(st.hemi[0]).lerp(new THREE.Color(st.sun[0]), 0.5).multiplyScalar(Math.min(1.1, 0.35 + st.hemi[2] * 0.45)) }
-    }]),
-    vertexShader: /* glsl */ `
-      attribute vec4 aData; attribute vec3 aTint;
-      uniform float time; uniform float uExcite; uniform float uSurge;
-      varying vec2 vUv; varying vec3 vTint; varying float vSkin;
-      #include <fog_pars_vertex>
-      void main() {
-        vec3 base = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-        float ph = aData.y, sc = aData.w;
-        float t = time * aData.z + ph;
-        vec3 toCam = cameraPosition - base; toCam.y = 0.0;
-        vec3 fw = normalize(toCam);
-        vec3 right = vec3(fw.z, 0.0, -fw.x);
-        // Calm: sway + small bob. Hype: bouncing jumps, arms-up pumps. Events: lunge forward.
-        float e = uExcite;
-        float bounce = max(0.0, sin(t * (4.0 + 5.0 * e))) * (0.05 + 0.32 * e * e);
-        float armsUp = step(0.0, sin(t * (1.3 + 2.4 * e) + ph * 2.0) + (e - 0.55) * 2.2);
-        float lunge = uSurge * (0.55 + 0.45 * sin(ph * 3.1));
-        vec3 inward = normalize(vec3(-base.x, 0.0, -base.z - 5.0));
-        vec3 p = base + right * (position.x * 0.89 * sc * (aData.x < 0.0 ? -1.0 : 1.0))
-               + vec3(0.0, position.y * 1.78 * sc + bounce + lunge * 0.25, 0.0)
-               + right * sin(t * 2.2) * 0.07 * position.y * (0.4 + e)
-               + inward * lunge * 0.9;
-        vUv = vec2((position.x + 0.5 + floor(abs(aData.x))) * 0.25, (position.y + (1.0 - armsUp)) * 0.5);
-        vTint = aTint;
-        vSkin = fract(ph * 7.31);
-        vec4 mvPosition = viewMatrix * vec4(p, 1.0);
-        gl_Position = projectionMatrix * mvPosition;
-        #include <fog_vertex>
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform sampler2D map; uniform vec3 uLight;
-      varying vec2 vUv; varying vec3 vTint; varying float vSkin;
-      #include <fog_pars_fragment>
-      void main() {
-        vec4 tx = texture2D(map, vUv);
-        if (tx.a < 0.5) discard;
-        vec3 skin = mix(vec3(0.36, 0.24, 0.17), vec3(0.93, 0.76, 0.62), vSkin);
-        vec3 c = mix(vTint, skin, tx.g);
-        c = mix(c, vec3(0.13, 0.14, 0.2), tx.b);
-        gl_FragColor = vec4(c * (0.35 + 0.75 * tx.r) * uLight, 1.0);
-        #include <colorspace_fragment>
-        #include <fog_fragment>
-      }`
-  });
-  const mesh = new THREE.InstancedMesh(geo, mat, n);
-  const m4 = new THREE.Matrix4();
-  const shirts = ['#c0392b', '#2e86c1', '#f1c40f', '#27ae60', '#8e44ad', '#ecf0f1', '#e67e22', '#1abc9c', '#34495e', '#d35400', '#ff6fa8', '#7f8c8d'].map((h) => new THREE.Color(h));
-  const rows = [[16.9, 0], [17.9, 0.02], [18.9, 0.04]];
-  for (let i = 0; i < n; i++) {
-    const [r, y] = rows[i % rows.length];
-    const ang = CROWD_ARC[0] + 0.06 + Math.random() * (CROWD_ARC[1] - CROWD_ARC[0] - 0.12);
-    m4.makeTranslation(Math.cos(ang) * (r + Math.random() * 0.4), y, Math.sin(ang) * (r + Math.random() * 0.4));
-    mesh.setMatrixAt(i, m4);
-    aData.set([(Math.random() < 0.5 ? -1 : 1) * (Math.floor(Math.random() * 4) + 0.01), Math.random() * 50, 0.8 + Math.random() * 0.5, 0.88 + Math.random() * 0.2], i * 4);
-    const c = shirts[Math.floor(Math.random() * shirts.length)];
-    aTint.set([c.r, c.g, c.b], i * 3);
-  }
-  geo.setAttribute('aData', new THREE.InstancedBufferAttribute(aData, 4));
-  geo.setAttribute('aTint', new THREE.InstancedBufferAttribute(aTint, 3));
-  mesh.frustumCulled = false; // vertices are displaced in the shader
-  ctx.animMats.push(mat);
-  ctx.crowdBB = mesh;
-  return mesh;
 }
 
 // Joint targets for one move at time t, excitement e. Arms hang along -Y in the rest pose:
@@ -2637,12 +2528,14 @@ function updateCamera(dt) {
 }
 
 // Adaptive resolution: keep mobile at a smooth frame rate
+let lockPR = false;
 function adaptResolution(dt) {
+  if (lockPR) return;
   frameTimes.push(dt);
   if (frameTimes.length < 90) return;
   const avg = frameTimes.reduce((a, b) => a + b, 0) / frameTimes.length;
   frameTimes = [];
-  const maxPR = Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.5 : 2);
+  const maxPR = Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.5 : LITE ? 1 : 2);
   let pr = pixelRatio;
   if (avg > 1 / 45) pr = Math.max(0.6, pr - 0.15);
   else if (avg < 1 / 58 && pr < maxPR) pr = Math.min(maxPR, pr + 0.1);
@@ -2667,7 +2560,7 @@ function createBloom() {
   const caps = renderer.capabilities;
   const type = caps.isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType;
   const mk = (samples = 0) => new THREE.WebGLRenderTarget(2, 2, { type, samples, depthBuffer: samples >= 0, colorSpace: THREE.LinearSRGBColorSpace });
-  const sceneRT = mk(IS_MOBILE ? 0 : 4);
+  const sceneRT = mk(IS_MOBILE ? 0 : LITE ? 2 : 4);
   const a1 = mk(), b1 = mk(), a2 = mk(), b2 = mk();
   [a1, b1, a2, b2].forEach((rt) => { rt.depthBuffer = false; });
   const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -2755,7 +2648,7 @@ function updateLighting(dt) {
   const pw = arenaToWorld(pivotX, -4);
   sun.target.position.set(pw.x, 0, pw.z);
   sun.position.copy(sun.target.position).addScaledVector(sunDir, 60);
-  if (IS_MOBILE && renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = (shadowFrame++ & 1) === 0;
+  if (LITE && renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = (shadowFrame++ & 1) === 0;
 
   // Hit flash point light
   flashAmt = Math.max(0, flashAmt - dt * 5.5);
@@ -2834,6 +2727,7 @@ window.Stage3D = {
   get count() { return STAGES.length; },
   get currentIndex() { return currentIdx; },
   get isMobile() { return IS_MOBILE; },
+  get isLite() { return LITE; },
   init,
   load,
   preload,
@@ -2918,6 +2812,13 @@ window.Stage3D = {
     const label = (o) => { let x = o; while (x && x.parent && x.parent !== scene) { if (x.userData.cat) return x.userData.cat; x = x.parent; } return (x && x.userData.cat) || (x && x.name) || 'other'; };
     scene.traverseVisible((o) => { if (!o.isMesh) return; const g = o.geometry; const t = (g.index ? g.index.count : g.attributes.position.count) / 3; add(label(o), Math.round(t), o.castShadow); });
     return out;
+  },
+  debugSet(o) {
+    if ('bloom' in o && bloom) bloom.enabled = o.bloom;
+    if ('shadows' in o) { renderer.shadowMap.enabled = o.shadows; scene.traverse((q) => { if (q.material) [].concat(q.material).forEach((m) => { m.needsUpdate = true; }); }); }
+    if ('horizon' in o && horizonMesh) horizonMesh.visible = o.horizon;
+    if ('pr' in o) { pixelRatio = o.pr; renderer.setPixelRatio(o.pr); rectDirty = true; frameTimes = [1e9]; }
+    if ('lockPR' in o) lockPR = o.lockPR;
   },
   debugPerf() { const r = renderer.info.render; return { calls: r.calls, tris: r.triangles, pr: +pixelRatio.toFixed(2), quality, shadows: renderer.shadowMap.enabled, bloom: !!(bloom && bloom.enabled) }; },
   debugFollow(type) { debugFollow = type || null; const n = npcs.find((q) => q.cfg.type === type); return n ? { dir: n.dir, x: +n.obj.position.x.toFixed(1) } : null; }
