@@ -89,10 +89,10 @@ const STAGES = [
   },
   {
     id: 'skydeck', name: 'MANHATTAN SKYDECK', tag: 'New York • Rooftop at Dusk',
-    sky: ['#1a2450', '#f3925f', '#2a1b2b'], fog: ['#d79476', 900, 5200], keepFar: true,
+    sky: ['#22325e', '#f0b48c', '#2a1b2b'], fog: ['#c9a28e', 2600, 9000], keepFar: true,
     hemi: ['#ffd7b0', '#433044', 1.1], sun: ['#ffb27a', 1.6, [-0.6, 0.35, -0.7]], sunDisc: true,
     floor: { proc: 'helipad', elevated: true }, edge: 'barrier',
-    props: [{ file: 'manhattan.glb', fit: ['x', 2600], pos: [200, -520, -2500], rotY: 0.6, ground: 0.1, cull: true }],
+    props: [{ file: 'manhattan.glb', fit: ['x', 2600], pos: [200, -520, -2500], rotY: 0.6, ground: 0.1, cull: true, tilt: [0, 0.2] }],
     npcs: [
       { type: 'chopper', mode: 'orbit', center: [-30, 24, -70], radius: [38, 18], speed: 0.16 },
       { type: 'jet', mode: 'flyby', y: 70, z: -260, speed: 90, every: [8, 15] },
@@ -180,7 +180,7 @@ const STAGES = [
     sky: ['#4f86c9', '#f7e1c0', '#7d9a7a'], fog: ['#e6d9be', 110, 800],
     hemi: ['#fff6e2', '#46563a', 1.15], sun: ['#ffe2b0', 1.6, [-0.5, 0.6, -0.4]], sunDisc: true,
     floor: { proc: 'flagstone', ground: '#6e6656' }, edge: 'lanterns',
-    props: [{ file: 'kyoto.glb', fit: ['x', 250], pos: [0, -3, -150], rotY: 0.75, ground: 0.1, cull: true }],
+    props: [{ file: 'kyoto.glb', fit: ['x', 270], pos: [0, -12, -185], rotY: 0.75, ground: 0.1, cull: true }], // sunk: the blobby scanned trees hide below the horizon, castle roofs stay
     npcs: [
       { type: 'monkey', mode: 'patrol', z: -4.2, x: [-6.5, -2], speed: 1.6 },
       { type: 'monkey', mode: 'idle', pos: [5.8, 0, -4.4], heading: -2.4 },
@@ -240,7 +240,11 @@ const STAGES = [
     sky: ['#5b6f86', '#d5d9d2', '#6f7564'], fog: ['#c4c8bd', 60, 380],
     hemi: ['#f4f6ff', '#4a4430', 1.15], sun: ['#fff1d8', 1.3, [0.5, 0.7, 0.3]],
     floor: { proc: 'grass', ground: '#536b30' }, edge: 'rocks',
-    props: [{ file: 'village.glb', fit: ['x', 120], pos: [10, -4, -210], rotY: 0.3, ground: 0.05, cull: true }],
+    props: [{ file: 'village.glb', fit: ['x', 120], pos: [10, -4, -150], rotY: 3.44, ground: 0.05, cull: true,
+      // open side of the cliff ring faces the arena; the low-LOD cliffs get a clean projected stone
+      // texture (their own UVs smear into zig-zag strata) and the shard-like dead trees are dropped
+      retex: { MI_Massive_Nordic_Coastal_Cliff_vdssailfa_4K: 'stone' },
+      dropMats: ['MI_Pruned_Tree_vcwhcexqx_2K', 'MI_Pruned_Tree_vcrwcdqfa_2K', 'MI_Pruned_Tree_vdeled3va_2K', 'MI_Pruned_Tree_vdfhcjmfa_2K', 'MI_Japanese_Bridge_Railing_ubnhbetfa_2K', 'MI_Fallen_Pine_Tree_rfgxx_2K', 'MI_Nordic_Forest_Ledge_Root_Large_xj1odjt_2K', 'MI_Nordic_Forest_Ledge_Rock_Medium_xeumfdu_2K', 'MI_Burnt_Firewood_udthdasiw_2K', 'MI_Burnt_Firewood_udtmberiw_2K', 'MI_Old_Well_Crank_ugcicbhga_2K', 'SM_Carpet0102', 'MI_Nordic_Forest_Cliff_Large_xibjbg3_2K', 'MI_Nordic_Forest_Cliff_Large_xibsff1_2K'] }],
     npcs: [
       { type: 'excavator', mode: 'patrol', z: -13, x: [-13, 13], speed: 2.2 },
       { type: 'utilityTruck', mode: 'idle', pos: [12.5, 0, -10], heading: -2.2 },
@@ -374,6 +378,8 @@ function init() {
   scene.add(skyMesh);
   horizonMesh = makeHorizon();
   scene.add(horizonMesh);
+  dustPts = makeDust();
+  scene.add(dustPts);
   // Hit flashes light up the arena (one permanent light: no shader recompiles)
   flashLight = new THREE.PointLight(0xffffff, 0, 9, 1.6);
   flashLight.position.set(0, 1.4, 0.6);
@@ -838,6 +844,8 @@ function thinInstances(root, cap) {
 function fitObject(obj, p) {
   if (p.level) levelObject(obj);
   obj.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), p.rotY || 0);
+  // Manual tilt fix for scans captured off-vertical: [about world X, about world Z] in radians
+  if (p.tilt) { obj.rotateOnWorldAxis(new THREE.Vector3(1, 0, 0), p.tilt[0]); obj.rotateOnWorldAxis(new THREE.Vector3(0, 0, 1), p.tilt[1]); }
   if (p.cull) cullOutliers(obj);
   const b0 = robustBounds(obj, p.ground ?? 0.12);
   if (!b0) return obj;
@@ -991,6 +999,114 @@ function configureHorizon(st) {
   u.uSky.value.copy(skyMesh.material.uniforms.horizon.value);
   // Silhouette tone: the stage's ground bounce colour, dimmed at night
   u.uDark.value.set(st.hemi[1]).multiplyScalar(st.night ? 0.55 : 0.8).lerp(scene.fog.color, st.night ? 0.25 : 0.12);
+}
+
+
+// ---------------------------------------------------------------------------
+// Guard dust: real 3D silver particles thrown off a blocked hit (Tekken-style). One pooled
+// THREE.Points cloud; particles spray away from the attacker in depth, slow, drift and fade.
+// ---------------------------------------------------------------------------
+const DUST_MAX = 480;
+let dustPts = null;
+const dustList = [];
+function makeDust() {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(DUST_MAX * 3), 3));
+  geo.setAttribute('aAlpha', new THREE.BufferAttribute(new Float32Array(DUST_MAX), 1));
+  geo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(DUST_MAX), 1));
+  geo.setAttribute('aTint', new THREE.BufferAttribute(new Float32Array(DUST_MAX * 3), 3));
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending,
+    uniforms: { uScale: { value: 400 } },
+    vertexShader: /* glsl */ `
+      attribute float aAlpha; attribute float aSize; attribute vec3 aTint;
+      uniform float uScale;
+      varying float vA; varying vec3 vT;
+      void main() {
+        vA = aAlpha; vT = aTint;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = max(1.0, aSize * uScale / -mv.z);
+      }`,
+    fragmentShader: /* glsl */ `
+      varying float vA; varying vec3 vT;
+      void main() {
+        vec2 c = gl_PointCoord - 0.5;
+        float d = length(c) * 2.0;
+        if (d > 1.0) discard;
+        float a = (1.0 - d * d) * vA;
+        vec3 col = vT * (0.8 + 0.45 * (1.0 - d));   // bright silver core, soft rim
+        gl_FragColor = vec4(col, a);
+        #include <colorspace_fragment>
+      }`
+  });
+  const p = new THREE.Points(geo, mat);
+  p.frustumCulled = false;
+  p.renderOrder = 10;
+  return p;
+}
+const DUST_TINTS = [[0.96, 0.97, 0.99], [0.86, 0.88, 0.92], [0.74, 0.77, 0.82], [0.92, 0.93, 0.95]];
+function spawnGuardDust(xPx, yPx, away) {
+  if (!dustPts) return;
+  const xm = (xPx - STAGE_W / 2) / PX_PER_M;
+  const h = Math.max(0.2, (GROUND_Y_2D - yPx) / PX_PER_M);
+  const c = Math.cos(arenaYawShown), sn = Math.sin(arenaYawShown);
+  const toW = (lx, lz) => ({ x: lx * c + lz * sn, z: -lx * sn + lz * c });
+  const add = (o) => { if (dustList.length >= DUST_MAX) dustList.shift(); dustList.push(o); };
+  for (let i = 0; i < 120; i++) {
+    const lx = xm + (Math.random() - 0.5) * 0.12, lz = 0.15 + (Math.random() - 0.5) * 0.3;
+    const p = toW(lx, lz);
+    const sp = 1.6 + Math.random() * 5.2;
+    const ang = (Math.random() - 0.5) * 2.6;         // cone around the "away" direction
+    const lvx = away * Math.cos(ang) * sp, lvz = Math.sin(ang) * sp * 0.9 + (Math.random() - 0.3) * 1.2;
+    const v = toW(lvx, lvz);
+    const t = DUST_TINTS[i % DUST_TINTS.length];
+    add({ x: p.x, y: h + (Math.random() - 0.5) * 0.3, z: p.z, vx: v.x, vy: (Math.random() - 0.2) * 3.6, vz: v.z,
+      life: 0, max: 0.6 + Math.random() * 0.6, size: 0.07 + Math.random() * 0.1, grow: 0.06 + Math.random() * 0.08, tint: t, a0: 0.85 });
+  }
+  // soft silver puff + a few bright glints at the contact point
+  for (let i = 0; i < 9; i++) {
+    const p = toW(xm + away * 0.15, 0.2);
+    const v = toW(away * (0.6 + Math.random() * 1.2), (Math.random() - 0.5) * 0.6);
+    add({ x: p.x, y: h + (Math.random() - 0.5) * 0.25, z: p.z, vx: v.x, vy: 0.2 + Math.random() * 0.3, vz: v.z,
+      life: 0, max: 0.45 + Math.random() * 0.3, size: 0.35 + Math.random() * 0.25, grow: 1.1, tint: [0.7, 0.72, 0.76], a0: 0.28 });
+  }
+  for (let i = 0; i < 10; i++) {
+    const p = toW(xm + away * 0.2 + (Math.random() - 0.5) * 0.45, 0.2);
+    add({ x: p.x, y: h + (Math.random() - 0.5) * 0.35, z: p.z, vx: 0, vy: 0, vz: 0,
+      life: 0, max: 0.14 + Math.random() * 0.12, size: 0.16 + Math.random() * 0.12, grow: 0, tint: [1.2, 1.2, 1.25], a0: 1 });
+  }
+}
+function updateDust(dt) {
+  if (!dustPts) return;
+  const geo = dustPts.geometry;
+  const pos = geo.attributes.position.array, al = geo.attributes.aAlpha.array, sz = geo.attributes.aSize.array, tn = geo.attributes.aTint.array;
+  let n = 0;
+  const drag = Math.exp(-3.2 * dt);
+  for (let i = 0; i < dustList.length; i++) {
+    const d = dustList[i];
+    d.life += dt;
+    if (d.life >= d.max) continue;
+    d.vx *= drag; d.vy = d.vy * drag - 1.6 * dt; d.vz *= drag;
+    d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+    d.size += d.grow * dt;
+    const k = d.life / d.max;
+    pos[n * 3] = d.x; pos[n * 3 + 1] = d.y; pos[n * 3 + 2] = d.z;
+    al[n] = d.a0 * (1 - k) * (1 - k);
+    sz[n] = d.size;
+    tn[n * 3] = d.tint[0]; tn[n * 3 + 1] = d.tint[1]; tn[n * 3 + 2] = d.tint[2];
+    dustList[n] = d;
+    n++;
+  }
+  dustList.length = n;
+  geo.setDrawRange(0, n);
+  dustPts.visible = n > 0;
+  if (n) {
+    geo.attributes.position.needsUpdate = true; geo.attributes.aAlpha.needsUpdate = true;
+    geo.attributes.aSize.needsUpdate = true; geo.attributes.aTint.needsUpdate = true;
+    const h = renderer.getDrawingBufferSize(new THREE.Vector2()).y;
+    dustPts.material.uniforms.uScale.value = h * camera.projectionMatrix.elements[5] * 0.5;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -2722,6 +2838,7 @@ function tick(now) {
   for (const m of mixers) m.update(dt);
   updateNPCs(dt);
   updateCrowd(dt);
+  updateDust(dt);
   for (const f of flickers) {
     const n = Math.sin(elapsed * 13 + f.seed) * 0.5 + Math.sin(elapsed * 23 + f.seed * 2) * 0.3;
     if (f.light) f.light.intensity = f.base * (0.85 + n * 0.18);
@@ -2766,6 +2883,8 @@ window.Stage3D = {
   shake(amount) { shakeAmt = Math.min(0.35, shakeAmt + amount); },
   cheer(level) { excitement = Math.max(excitement, Math.min(1, level)); },
   // Crowd event: 'hit' | 'knockdown' | 'beast' | 'ko', at a 2D arena x (ripples out from there)
+  // Blocked hit: 3D silver guard dust at 2D arena (xPx, yPx), sprayed toward `away` (+1/-1 along the fight line)
+  blockDust(xPx, yPx, away) { spawnGuardDust(xPx, yPx, away); },
   react(kind, xPx) { crowdReact(kind, xPx == null ? null : (xPx - STAGE_W / 2) / PX_PER_M); },
   // Fighters in 2D pixels: [{ x, y (feet), h (sprite height), ko }]. They cast real 3D shadows.
   setFighters(list) {
@@ -2843,6 +2962,11 @@ window.Stage3D = {
     if ('horizon' in o && horizonMesh) horizonMesh.visible = o.horizon;
     if ('pr' in o) { pixelRatio = o.pr; renderer.setPixelRatio(o.pr); rectDirty = true; frameTimes = [1e9]; }
     if ('lockPR' in o) lockPR = o.lockPR;
+  },
+  debugMeshes(cat) {
+    const out = []; const b = new THREE.Box3(); const v = new THREE.Vector3();
+    scene.traverse((o) => { if (o.userData.cat === cat) o.traverse((q) => { if (q.isMesh) { b.setFromObject(q); b.getSize(v); out.push([[].concat(q.material)[0].name, q.name, Math.round(v.x), Math.round(v.y), Math.round(v.z)]); } }); });
+    return out.sort((x, y) => (y[2] * y[3] * y[4]) - (x[2] * x[3] * x[4]));
   },
   debugPerf() { const r = renderer.info.render; return { calls: r.calls, tris: r.triangles, pr: +pixelRatio.toFixed(2), quality, shadows: renderer.shadowMap.enabled, bloom: !!(bloom && bloom.enabled) }; },
   debugFollow(type) { debugFollow = type || null; const n = npcs.find((q) => q.cfg.type === type); return n ? { dir: n.dir, x: +n.obj.position.x.toFixed(1) } : null; }

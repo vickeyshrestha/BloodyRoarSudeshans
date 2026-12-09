@@ -797,22 +797,7 @@ function drawSpriteFighter(
   }
   ctx.restore();
 
-  // Block translucent blue/white shield shimmer
-  if (f.state === 'block') {
-    ctx.save();
-    const shieldGrad = ctx.createRadialGradient(30, -drawH * 0.52, 8, 30, -drawH * 0.52, 54);
-    shieldGrad.addColorStop(0, 'rgba(220, 245, 255, 0.36)');
-    shieldGrad.addColorStop(0.7, 'rgba(94, 168, 201, 0.28)');
-    shieldGrad.addColorStop(1, 'rgba(94, 168, 201, 0)');
-    ctx.fillStyle = shieldGrad;
-    ctx.strokeStyle = 'rgba(180, 235, 255, 0.88)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(26, -drawH * 0.52, 50, -Math.PI * 0.44, Math.PI * 0.44);
-    ctx.stroke();
-    ctx.fill();
-    ctx.restore();
-  }
+  // (block feedback is the silver guard-dust burst spawned on impact - no shield arc)
 
   ctx.restore();
 }
@@ -1088,18 +1073,6 @@ function drawVectorFighter(ctx, f, globalTime) {
     ctx.stroke();
   }
 
-  // Gritty Block Guard Visual
-  if (f.state === 'block') {
-    ctx.save();
-    ctx.strokeStyle = '#5ea8c9';
-    ctx.fillStyle = 'rgba(94, 168, 201, 0.14)';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(18, -68, 38, -Math.PI * 0.42, Math.PI * 0.42);
-    ctx.stroke();
-    ctx.fill();
-    ctx.restore();
-  }
 
   ctx.restore();
 }
