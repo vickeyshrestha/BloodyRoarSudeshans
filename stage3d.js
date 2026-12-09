@@ -30,17 +30,17 @@ const IS_MOBILE =
 // fwd: local axis the model faces; size: longest dimension in metres.
 // ---------------------------------------------------------------------------
 const NPC = {
-  tank: { file: 'tank_challenger_optimized.glb', fwd: 'z', size: 8 },
-  excavator: { file: 'stage1_1_excavator.glb', fwd: 'x', size: 8.5 },
-  utilityTruck: { file: 'stage2_1_utility_truck.glb', fwd: 'x', size: 7 },
-  armoredTruck: { file: 'stage5_police_truck.glb', fwd: 'z', size: 6 },
+  tank: { file: 'tank_challenger_optimized.glb', fwd: 'z', size: 8, wheels: true },
+  excavator: { file: 'stage1_1_excavator.glb', fwd: 'x', size: 8.5, wheels: true },
+  utilityTruck: { file: 'stage2_1_utility_truck.glb', fwd: 'x', size: 7, wheels: true },
+  armoredTruck: { file: 'stage5_police_truck.glb', fwd: 'z', size: 6, wheels: true },
   chopper: { file: 'nepal_news_chopper.glb', fwd: '-x', size: 13, anim: 'all' },
   jet: { file: 'player1_fighter_jet.glb', fwd: 'z', size: 17, anim: 'all' },
   ufo: { file: 'ufo_3d.glb', fwd: 'z', size: 16 },
   crystalDragon: { file: 'crystalwing_dragon.glb', fwd: 'z', size: 12, anim: 'lv2_idle' },
-  sanctumDragon: { file: 'sanctum_dragon_boss.glb', fwd: 'z', size: 14 },
-  shadowDragon: { file: 'chovar_ko_putali.glb', fwd: 'z', size: 11 },
-  violetDragon: { file: 'stage2_2_mid.glb', fwd: 'z', size: 12 },
+  sanctumDragon: { file: 'sanctum_dragon_boss.glb', fwd: 'z', size: 14, flap: 1 },
+  shadowDragon: { file: 'chovar_ko_putali.glb', fwd: 'z', size: 11, flap: 1.15 },
+  violetDragon: { file: 'stage2_2_mid.glb', fwd: 'z', size: 12, flap: 0.9 },
   antlerBeast: { file: 'stage2_2_boss.glb', fwd: 'z', size: 3.6 },
   raptor: { file: 'stage2_2_raptor.glb', fwd: 'z', size: 3.4 },
   trike: { file: 'stage2_2_trike.glb', fwd: 'z', size: 8 },
@@ -904,9 +904,10 @@ function makeWaterMesh(geo, cfg, st, ctx, displace) {
 function buildPlatform(st, ctx) {
   const g = new THREE.Group();
   const f = st.floor;
-  const W = 24;
-  const D = f.elevated ? 21 : 13; // elevated decks reach back under the patrolling vehicles
-  const CZ = f.elevated ? -6.2 : -2.2;
+  // Big enough that the fight line stays on the deck whichever way the arena has rotated
+  const W = 28;
+  const D = f.elevated ? 27 : 23;
+  const CZ = f.elevated ? -4.5 : -3;
   if (f.proc) {
     const tex = canvasTex(1024, PROC[f.proc], 1);
     tex.repeat.set(f.proc === 'helipad' ? 1 : f.proc === 'grass' || f.proc === 'concrete' ? 4 : 2, f.proc === 'grass' || f.proc === 'concrete' ? 2 : 1);
@@ -1107,11 +1108,11 @@ async function buildStage(idx, token) {
     const size = b0.max.clone().sub(b0.min);
     if (size.z > size.x) fl.rotation.y = Math.PI / 2;
     const longSide = Math.max(size.x, size.z);
-    const sxz = 26 / longSide;
+    const sxz = 32 / longSide;
     const sy = Math.min(sxz, 0.3 / Math.max(size.y, 1e-3));
     fl.scale.set(sxz, sy, sxz);
     const b = robustBounds(fl, 0.5);
-    fl.position.set(-(b.min.x + b.max.x) / 2, -b.ground - 0.03, -2.6 - (b.min.z + b.max.z) / 2);
+    fl.position.set(-(b.min.x + b.max.x) / 2, -b.ground - 0.03, -2.5 - (b.min.z + b.max.z) / 2);
     fl.traverse((o) => { if (o.isMesh) { (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (m && !ctx.floorMats.includes(m)) ctx.floorMats.push(m); }); } });
     group.add(fl);
   }
@@ -1341,26 +1342,25 @@ function rigPerson(geos, H) {
   return person;
 }
 
+const CROWD_ARC = [-Math.PI + 0.3, -0.3];
+const CROWD_R = [8.3, 10.2];
 const CROWD_MOVES_CALM = ['idle', 'clap', 'dance', 'point', 'idle', 'clap'];
 const CROWD_MOVES_HYPE = ['cheer', 'pump', 'jump', 'clap', 'wave', 'cheer', 'dance'];
 function buildCrowd(st, persons, ctx) {
   const g = new THREE.Group();
   if (!persons.length || st.crowd === false) return g;
-  const count = IS_MOBILE ? 7 : 12;
-  const rows = [-5.6, -7.0];
+  const count = IS_MOBILE ? 8 : 14;
   const order = persons.map((_, i) => i).sort(() => Math.random() - 0.5);
   for (let i = 0; i < count; i++) {
-    const row = i % 2;
-    const slot = Math.floor(i / 2);
-    const perRow = Math.ceil(count / 2);
-    const span = 19;
-    const x = -span / 2 + (slot + 0.5 + (row ? 0.5 : 0)) * (span / perRow) + (Math.random() - 0.5) * 0.6;
+    // Spectators ring the arena (outside the fight radius) so the rotating fight never cuts through them
+    const ang = CROWD_ARC[0] + ((i + 0.5) / count) * (CROWD_ARC[1] - CROWD_ARC[0]) + (Math.random() - 0.5) * 0.08;
+    const rad = CROWD_R[0] + Math.random() * (CROWD_R[1] - CROWD_R[0]);
     const tpl = persons[order[i % order.length]];
     const holder = new THREE.Group();
     const inner = cloneSkinned(tpl);
     inner.traverse((o) => { o.userData.shared = true; });
     holder.add(inner);
-    holder.position.set(Math.max(-10.5, Math.min(10.5, x)), 0, rows[row] + (Math.random() - 0.5) * 0.5);
+    holder.position.set(Math.cos(ang) * rad, 0, Math.sin(ang) * rad);
     holder.userData.shared = true;
     g.add(holder);
     const b = {};
@@ -1378,7 +1378,7 @@ function buildCrowd(st, persons, ctx) {
 // Joint targets for one move at time t, excitement e. Arms hang along -Y in the rest pose:
 // rot.x < 0 swings an arm forward/up; rot.z > 0 lifts the left arm sideways (right: < 0).
 function crowdPose(p, t, e) {
-  const P = { pelvisY: 0, rootY: 0, pelvisZ: 0, spineX: 0, spineY: 0, chestX: 0, neckX: 0, headX: 0, headY: 0,
+  const P = { walk: 0, pelvisY: 0, rootY: 0, pelvisZ: 0, spineX: 0, spineY: 0, chestX: 0, neckX: 0, headX: 0, headY: 0,
     sLx: 0, sLz: 0.08, eLx: -0.15, sRx: 0, sRz: -0.08, eRx: -0.15, knee: 0 };
   const s = p.side;
   const A = 0.55 + 0.45 * e;
@@ -1438,6 +1438,14 @@ function crowdPose(p, t, e) {
       P.chestX = 0.08; P.headX = 0.05; P.knee = 0.04;
       break;
     }
+    case 'walk': {
+      const g = Math.sin(t * 7.0);
+      P.walk = g;
+      P.sLx = -0.5 * g; P.sRx = 0.5 * g; P.eLx = -0.35; P.eRx = -0.35;
+      P.pelvisZ = 0.04 * g; P.spineY = 0.08 * g; P.rootY = 0.03 * Math.abs(Math.cos(t * 7.0));
+      P.knee = 0.04;
+      break;
+    }
     default: { // idle: weight shift, look around, hands relaxed
       P.pelvisZ = 0.04 * Math.sin(t * 0.9);
       P.headY = 0.35 * Math.sin(t * 0.37);
@@ -1459,12 +1467,40 @@ function updateCrowd(dt) {
   const fw = arenaToWorld(focusX, 0);
   for (const p of crowd) {
     const t = elapsed * p.speed + p.phase;
+    // Wander: walk to a new spot along the crowd zone, then turn back to the fight and react
+    if (p.action === 'walk') {
+      const o = p.obj;
+      const dx = p.tx - o.position.x, dz = p.tz - o.position.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.12) { p.swapAt = 0; p.walkDone = true; }
+      else {
+        const sp = p.walkSpeed * dt;
+        o.position.x += (dx / d) * Math.min(sp, d);
+        o.position.z += (dz / d) * Math.min(sp, d);
+      }
+    }
     p.swapAt -= dt;
+    if (!p.walkDone && p.action === 'walk') p.swapAt = Math.max(p.swapAt, 0.1);
     if (p.swapAt <= 0 || (e > 0.6 && CROWD_MOVES_CALM.includes(p.action) && p.action !== 'clap' && Math.random() < dt * 3)) {
       p.prev = p.last;
       p.blend = 0;
       const list = e > 0.5 ? CROWD_MOVES_HYPE : CROWD_MOVES_CALM;
       p.action = list[Math.floor(Math.random() * list.length)];
+      if (!p.walkDone && Math.random() < (e > 0.5 ? 0.22 : 0.4)) {
+        // pick a free spot in the crowd zone (keeps clear of neighbours)
+        for (let k = 0; k < 8; k++) {
+          const a0 = Math.atan2(p.obj.position.z, p.obj.position.x) + (Math.random() - 0.5) * 0.7;
+          const aa = Math.max(CROWD_ARC[0], Math.min(CROWD_ARC[1], a0));
+          const rr = CROWD_R[0] + Math.random() * (CROWD_R[1] - CROWD_R[0]);
+          const tx = Math.cos(aa) * rr;
+          const tz = Math.sin(aa) * rr;
+          if (crowd.every((q) => q === p || Math.hypot((q.action === 'walk' ? q.tx : q.obj.position.x) - tx, (q.action === 'walk' ? q.tz : q.obj.position.z) - tz) > 0.9)) {
+            p.action = 'walk'; p.tx = tx; p.tz = tz; p.walkSpeed = 0.9 + Math.random() * 0.6;
+            break;
+          }
+        }
+      }
+      p.walkDone = false;
       p.side = Math.random() < 0.5 ? 1 : -1;
       p.swapAt = 3 + Math.random() * 6;
     }
@@ -1490,15 +1526,17 @@ function updateCrowd(dt) {
       b.elbowL.rotation.set(cl(P.eLx * sc, -0.55, 0), 0, 0);
       b.shoulderR.rotation.set(cl(P.sRx * sc, -0.45, 0.3), 0, cl((P.sRz + 0.08) * sc - 0.02, -0.3, 0.12));
       b.elbowR.rotation.set(cl(P.eRx * sc, -0.55, 0), 0, 0);
-      b.hipL.rotation.set(-P.knee, 0, 0);
-      b.hipR.rotation.set(-P.knee, 0, 0);
-      b.kneeL.rotation.set(P.knee * 2, 0, 0);
-      b.kneeR.rotation.set(P.knee * 2, 0, 0);
+      // Walking: legs swing in opposition, the trailing knee bends
+      const wl = P.walk * 0.45;
+      b.hipL.rotation.set(-P.knee - wl, 0, 0);
+      b.hipR.rotation.set(-P.knee + wl, 0, 0);
+      b.kneeL.rotation.set(P.knee * 2 + Math.max(0, P.walk) * 0.6, 0, 0);
+      b.kneeR.rotation.set(P.knee * 2 + Math.max(0, -P.walk) * 0.6, 0, 0);
       void leg;
     }
-    // Face the action (fighters' midpoint)
+    // Face where they walk, otherwise the action (fighters' midpoint)
     const o = p.obj;
-    const target = Math.atan2(fw.x - o.position.x, fw.z - o.position.z);
+    const target = p.action === 'walk' ? Math.atan2(p.tx - o.position.x, p.tz - o.position.z) : Math.atan2(fw.x - o.position.x, fw.z - o.position.z);
     let d = target - o.rotation.y;
     d = Math.atan2(Math.sin(d), Math.cos(d));
     o.rotation.y += d * Math.min(1, dt * 2.5);
@@ -1513,11 +1551,165 @@ async function getTemplate(type) {
     const def = NPC[type];
     npcTemplates.set(type, loadGLB(N + def.file).then((gl) => {
       prepareModel(gl.scene, { phong: true, cast: !NPC_NO_SHADOW.has(type) });
+      try {
+        if (def.wheels) extractWheels(gl.scene, def.fwd);
+        if (def.flap) applyWingFlap(gl.scene, def);
+      } catch (e) { console.warn('[Stage3D] model rig failed', type, e); }
       markShared(gl.scene);
       return gl;
     }));
   }
   return npcTemplates.get(type);
+}
+
+// ---- Vehicle wheels: the vehicle models are single merged meshes, so find the tyres by
+// geometry (disc-shaped islands touching the ground), cut them out and spin them for real.
+function bakeToRoot(root) {
+  root.updateMatrixWorld(true);
+  const inv = root.matrixWorld.clone().invert();
+  const meshes = [];
+  root.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) meshes.push(o); });
+  for (const m of meshes) {
+    const geo = toFloatGeometry(m.geometry);
+    geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld));
+    if (!geo.index) { const n = geo.attributes.position.count; const ix = new Uint32Array(n); for (let i = 0; i < n; i++) ix[i] = i; geo.setIndex(new THREE.BufferAttribute(ix, 1)); }
+    m.geometry = geo;
+    m.removeFromParent();
+    m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.scale.set(1, 1, 1);
+    root.add(m);
+  }
+  return meshes;
+}
+const AXIS_I = { x: 0, y: 1, z: 2 };
+function extractWheels(root, fwd) {
+  const meshes = bakeToRoot(root);
+  const box = new THREE.Box3();
+  meshes.forEach((m) => { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox); });
+  const size = box.getSize(new THREE.Vector3());
+  const fi = AXIS_I[fwd.replace('-', '')];
+  const li = fi === 0 ? 2 : 0;
+  const H = size.y;
+  const islands = [];
+  for (const m of meshes) {
+    const pos = m.geometry.attributes.position.array;
+    const idx = m.geometry.index.array;
+    const n = pos.length / 3;
+    const par = new Int32Array(n); for (let i = 0; i < n; i++) par[i] = i;
+    const find = (a) => { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; };
+    const uni = (a, b) => { a = find(a); b = find(b); if (a !== b) par[a] = b; };
+    const key = new Map();
+    const qz = Math.max(size.x, size.y, size.z) * 1e-4;
+    for (let i = 0; i < n; i++) {
+      const k = Math.round(pos[i * 3] / qz) + ',' + Math.round(pos[i * 3 + 1] / qz) + ',' + Math.round(pos[i * 3 + 2] / qz);
+      const o = key.get(k); if (o === undefined) key.set(k, i); else uni(i, o);
+    }
+    for (let t = 0; t < idx.length; t += 3) { uni(idx[t], idx[t + 1]); uni(idx[t + 1], idx[t + 2]); }
+    const map = new Map();
+    for (let t = 0; t < idx.length; t += 3) {
+      const r = find(idx[t]);
+      let isl = map.get(r);
+      if (!isl) { isl = { mesh: m, tris: [], min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }; map.set(r, isl); islands.push(isl); }
+      isl.tris.push(t);
+      for (let k = 0; k < 3; k++) { const v = idx[t + k]; for (let a = 0; a < 3; a++) { const x = pos[v * 3 + a]; if (x < isl.min[a]) isl.min[a] = x; if (x > isl.max[a]) isl.max[a] = x; } }
+    }
+  }
+  const dims = (i) => [i.max[0] - i.min[0], i.max[1] - i.min[1], i.max[2] - i.min[2]];
+  const ctr = (i) => [(i.max[0] + i.min[0]) / 2, (i.max[1] + i.min[1]) / 2, (i.max[2] + i.min[2]) / 2];
+  let tires = islands.filter((i) => {
+    const d = dims(i);
+    return i.tris.length >= 16 && d[1] > 0.1 * H && d[1] < 0.65 * H && Math.abs(d[fi] - d[1]) < 0.3 * d[1] && d[li] < d[1] * 0.95 && i.min[1] < box.min.y + 0.1 * H;
+  }).sort((a, b) => dims(b)[1] - dims(a)[1]);
+  const wheels = [];
+  for (const t of tires) {
+    const c = ctr(t);
+    const host = wheels.find((w) => Math.abs(w.c[fi] - c[fi]) < w.r * 0.6 && Math.abs(w.c[1] - c[1]) < w.r * 0.6 && Math.abs(w.c[li] - c[li]) < w.r);
+    if (host) { host.parts.push(t); continue; }
+    wheels.push({ c, r: dims(t)[1] / 2, w: dims(t)[li], parts: [t] });
+  }
+  if (!wheels.length || wheels.length > 20) return;
+  // Hubs / rims / bolts that sit inside a tyre spin with it
+  for (const isl of islands) {
+    if (tires.includes(isl)) continue;
+    const c = ctr(isl), d = dims(isl);
+    const w = wheels.find((w) => Math.hypot(c[fi] - w.c[fi], c[1] - w.c[1]) < w.r * 0.85 && Math.abs(c[li] - w.c[li]) < w.w * 0.9 + w.r * 0.15 && d[1] <= w.r * 2.05 && d[fi] <= w.r * 2.05);
+    if (w) w.parts.push(isl);
+  }
+  const axis = new THREE.Vector3(0, 1, 0).cross(new THREE.Vector3(fi === 0 ? 1 : 0, 0, fi === 2 ? 1 : 0)).normalize();
+  if (fwd.startsWith('-')) axis.negate();
+  const removed = new Map();
+  for (const w of wheels) {
+    const g = new THREE.Group();
+    g.position.set(w.c[0], w.c[1], w.c[2]);
+    g.userData.wheel = { axis: axis.toArray(), r: w.r };
+    const byMesh = new Map();
+    w.parts.forEach((p) => { if (!byMesh.has(p.mesh)) byMesh.set(p.mesh, []); byMesh.get(p.mesh).push(...p.tris); });
+    for (const [m, tris] of byMesh) {
+      const src = m.geometry;
+      const pos = src.attributes.position, nor = src.attributes.normal, uv = src.attributes.uv;
+      const idx = src.index.array;
+      const P = [], Nn = [], U = [];
+      for (const t of tris) for (let k = 0; k < 3; k++) {
+        const v = idx[t + k];
+        P.push(pos.getX(v) - w.c[0], pos.getY(v) - w.c[1], pos.getZ(v) - w.c[2]);
+        if (nor) Nn.push(nor.getX(v), nor.getY(v), nor.getZ(v));
+        if (uv) U.push(uv.getX(v), uv.getY(v));
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+      if (nor) geo.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3));
+      if (uv) geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+      const wm = new THREE.Mesh(geo, m.material);
+      wm.castShadow = m.castShadow;
+      g.add(wm);
+      if (!removed.has(m)) removed.set(m, new Set());
+      tris.forEach((t) => removed.get(m).add(t));
+    }
+    root.add(g);
+  }
+  for (const [m, set] of removed) {
+    const idx = m.geometry.index.array;
+    const keep = [];
+    for (let t = 0; t < idx.length; t += 3) if (!set.has(t)) keep.push(idx[t], idx[t + 1], idx[t + 2]);
+    m.geometry.setIndex(keep);
+  }
+  root.userData.wheelCount = wheels.length;
+}
+
+// ---- Wing flap for static dragon meshes (no skeleton): vertices beyond the body sweep up and
+// down around the shoulder line in the vertex shader. Costs nothing on the CPU.
+const flapUniforms = { uFlapTime: { value: 0 } };
+function applyWingFlap(root, def) {
+  const meshes = bakeToRoot(root);
+  const box = new THREE.Box3();
+  meshes.forEach((m) => { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox); });
+  const size = box.getSize(new THREE.Vector3());
+  const c = box.getCenter(new THREE.Vector3());
+  const li = def.fwd.replace('-', '') === 'x' ? 'z' : 'x';
+  const span = li === 'x' ? size.x : size.z;
+  const body = span * 0.11;
+  const pivotY = c.y + size.y * 0.08;
+  const done = new Set();
+  meshes.forEach((m) => [].concat(m.material).forEach((mat) => {
+    if (done.has(mat)) return;
+    done.add(mat);
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uFlapTime = flapUniforms.uFlapTime;
+      sh.vertexShader = 'uniform float uFlapTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        {
+          float lat = transformed.${li} - ${c[li].toFixed(4)};
+          float ax = abs(lat);
+          float w = smoothstep(${body.toFixed(4)}, ${(body + span * 0.3).toFixed(4)}, ax);
+          float ang = (sin(uFlapTime * ${(3.2 * def.flap).toFixed(3)}) * 0.55 + 0.12) * w;
+          vec2 p = vec2(ax - ${body.toFixed(4)}, transformed.y - ${pivotY.toFixed(4)});
+          float cs = cos(ang), sn = sin(ang);
+          vec2 r = vec2(p.x * cs - p.y * sn, p.x * sn + p.y * cs);
+          transformed.${li} = ${c[li].toFixed(4)} + sign(lat) * (r.x + ${body.toFixed(4)});
+          transformed.y = r.y + ${pivotY.toFixed(4)} - ax * 0.0;
+        }`);
+    };
+    mat.customProgramCacheKey = () => 'flap-' + def.file;
+    mat.needsUpdate = true;
+  }));
 }
 
 // Fliers are far away: their shadows would never land in the arena
@@ -1527,6 +1719,8 @@ const FWD_ANGLE = { z: 0, x: Math.PI / 2, '-x': -Math.PI / 2, '-z': Math.PI };
 async function spawnNPC(cfg, ctx) {
   const def = NPC[cfg.type];
   if (!def) return null;
+  // Ground patrols run behind the spectator ring
+  if (cfg.mode === 'patrol' && cfg.z > -14.5 && cfg.z < -7 && def.size > 2) cfg = { ...cfg, z: -14.5 - (def.size > 6 ? 1.5 : 0) };
   const gltf = await getTemplate(cfg.type);
   const model = cloneSkinned(gltf.scene);
   model.traverse((o) => { o.userData.shared = true; });
@@ -1547,6 +1741,8 @@ async function spawnNPC(cfg, ctx) {
 
   const inst = { cfg, def, obj: holder, inner, mixer: null, actions: {}, t: Math.random() * 100, dir: cfg.startDir || 1, wait: 0 };
   if (def.proc) inst.rig = makeProcRig(model, def.proc);
+  inst.wheels = [];
+  model.traverse((o) => { if (o.userData.wheel) inst.wheels.push({ o, axis: new THREE.Vector3(...o.userData.wheel.axis), r: o.userData.wheel.r * model.scale.x }); });
   if (gltf.animations && gltf.animations.length) {
     inst.mixer = new THREE.AnimationMixer(model);
     gltf.animations.forEach((clip) => { inst.actions[clip.name] = inst.mixer.clipAction(clip); });
@@ -1651,10 +1847,17 @@ function updateNPCs(dt) {
       const [a, b] = c.x;
       if (n.roaring) { shakeAmt = Math.max(shakeAmt, 0.015); continue; }
       o.position.x += n.dir * c.speed * dt;
+      const zAmp = c.zAmp ?? (c.z < -8 ? Math.max(0.3, Math.min(n.def.size > 6 ? 2.5 : 1.2, -c.z - 8.8)) : 0.8);
+      const zPrev = o.position.z;
+      o.position.z = c.z + Math.sin(n.t * 0.35 + (n.seed || (n.seed = Math.random() * 6))) * zAmp;
+      n.vz = (o.position.z - zPrev) / Math.max(dt, 1e-4);
+      for (const w of n.wheels) w.o.rotateOnAxis(w.axis, (c.speed * dt) / Math.max(0.05, w.r));
       if (o.position.x > b) { o.position.x = b; n.dir = -1; }
       if (o.position.x < a) { o.position.x = a; n.dir = 1; }
-      const target = n.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-      o.rotation.y += (target - o.rotation.y) * Math.min(1, dt * 4);
+      const target = Math.atan2(n.dir * c.speed, n.vz || 0);
+      let dr = target - o.rotation.y;
+      dr = Math.atan2(Math.sin(dr), Math.cos(dr));
+      o.rotation.y += dr * Math.min(1, dt * 4);
       if (!n.mixer && !n.rig) o.position.y = Math.abs(Math.sin(n.t * c.speed * 1.6)) * 0.04;
     } else if (c.mode === 'orbit') {
       const w = c.speed;
@@ -2030,6 +2233,7 @@ function tick(now) {
   }
   for (const m of animatedMats) m.uniforms.time.value = elapsed;
   skyMesh.material.uniforms.time.value = elapsed;
+  flapUniforms.uFlapTime.value = elapsed;
   updateCamera(dt);
   updateLighting(dt);
   skyMesh.position.copy(camera.position);
@@ -2055,7 +2259,7 @@ window.Stage3D = {
   setMode(m) { if (m !== mode) { mode = m; modeT = 0; } },
   setView(camXpx, zoom) { viewX = (camXpx - STAGE_W / 2) / PX_PER_M; viewZoom = Math.max(0.3, zoom || 1); },
   // Arena rotation (radians) driven by fighter sidesteps; the 3D world turns around the fight
-  setArenaYaw(y) { arenaYaw = Math.max(-0.7, Math.min(0.7, y || 0)); },
+  setArenaYaw(y) { arenaYaw = Math.max(-1.1, Math.min(1.1, y || 0)); },
   get arenaYaw() { return arenaYawShown; },
   setFocus(p1x, p2x) { focusX = ((p1x + p2x) / 2 - STAGE_W / 2) / PX_PER_M; },
   shake(amount) { shakeAmt = Math.min(0.35, shakeAmt + amount); },
@@ -2083,7 +2287,7 @@ window.Stage3D = {
   getLighting() {
     const st = STAGES[currentIdx];
     if (!st) return null;
-    const camRight = new THREE.Vector3(Math.cos(camYaw), 0, -Math.sin(camYaw));
+    const camRight = new THREE.Vector3(Math.cos(camYaw + arenaYawShown), 0, -Math.sin(camYaw + arenaYawShown));
     const side = sunDir.dot(camRight);
     const rain = weatherPreset === 'rain';
     return {
@@ -2102,6 +2306,7 @@ window.Stage3D = {
   setWeather(p) { weatherPreset = p || 'sunny'; if (currentIdx >= 0) applyAtmosphere(STAGES[currentIdx]); },
   on(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
   refreshLayout() { rectDirty = true; },
+  debugInfo() { return npcs.map((n) => ({ type: n.cfg.type, wheels: n.wheels ? n.wheels.length : 0, r: n.wheels && n.wheels[0] ? +n.wheels[0].r.toFixed(2) : 0 })); },
   debugCrowdLineup() {
     getCrowdTemplates().then((persons) => {
       persons.forEach((tpl, i) => {
