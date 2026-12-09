@@ -3518,16 +3518,7 @@
     if (bw <= 2 || bh <= 2) return;
     const scale = Math.hypot(T.a, T.b);
 
-    // Soft contact shadow stays on the main canvas; the directional shadow comes from the 3D sun
-    const air = Math.max(0, STAGE.groundY - f.y);
-    const k = Math.max(0.4, 1 - air / 260);
-    c.save();
-    c.fillStyle = `rgba(0,0,0,${(0.34 * k).toFixed(3)})`;
-    c.beginPath();
-    c.ellipse(f.x, STAGE.groundY + 3, 46 * k, 8 * k, 0, 0, Math.PI * 2);
-    c.fill();
-    c.restore();
-
+    // No painted blob shadow: the fighters cast real soft shadows in the 3D scene
     litCtx.setTransform(1, 0, 0, 1, 0, 0);
     litCtx.globalCompositeOperation = 'source-over';
     litCtx.globalAlpha = 1;

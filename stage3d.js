@@ -60,7 +60,6 @@ const CROWD_SOURCES = [
   { file: 'lxh.glb', h: 1.68 },
   { file: 'warrior.glb', h: 1.76, rotX: Math.PI / 2 }
 ];
-const CROWD_ACTIONS = ['jump', 'pump', 'sway', 'clap', 'stomp', 'jump', 'pump'];
 
 // ---------------------------------------------------------------------------
 // Stage definitions
@@ -72,14 +71,14 @@ const CROWD_ACTIONS = ['jump', 'pump', 'sway', 'clap', 'stomp', 'jump', 'pump'];
 const STAGES = [
   {
     id: 'jackpot', name: 'NEON JACKPOT STRIP', tag: 'Las Vegas • Midnight', night: true,
-    sky: ['#05010f', '#3b0f52', '#0b0214'], fog: ['#22082f', 70, 620],
-    hemi: ['#8f7bff', '#1a0726', 1.0], sun: ['#b9c4ff', 0.6, [-0.4, 0.8, 0.5]],
-    floor: { proc: 'neon', ground: '#120818' }, edge: 'neon',
+    sky: ['#0c0626', '#7a3a8c', '#1a0c22'], fog: ['#3a1c48', 160, 1100],
+    hemi: ['#d8c8ff', '#4a3a40', 1.75], sun: ['#ffe2c0', 1.35, [-0.4, 0.8, 0.5]],
+    floor: { proc: 'concrete', ground: '#3a3a3e' }, edge: 'neon',
     props: [
       { file: 'la.glb', fit: ['x', 460], pos: [0, -6, -300], rotY: 0.3, ground: 0.1, cull: true },
       { file: 'vegas.glb', fit: ['y', 13], pos: [12.5, 0, -26], rotY: -Math.PI / 2 - 0.5, ground: 0.0 }
     ],
-    lights: [['#ff2fd2', 2.4, [-6, 3.5, -5], 22], ['#20e3ff', 2.2, [6, 3.5, -6], 22]],
+    lights: [['#ff2fd2', 3.2, [-6, 3.5, -4], 26], ['#20e3ff', 3.0, [6, 3.5, -5], 26], ['#ffd9a0', 2.6, [0, 6, 3], 30]],
     npcs: [
       { type: 'ufo', mode: 'hover', pos: [-28, 34, -110] },
       { type: 'armoredTruck', mode: 'patrol', z: -11, x: [-13, 13], speed: 3.5 },
@@ -89,7 +88,7 @@ const STAGES = [
   },
   {
     id: 'skydeck', name: 'MANHATTAN SKYDECK', tag: 'New York • Rooftop at Dusk',
-    sky: ['#1a2450', '#f3925f', '#2a1b2b'], fog: ['#d79476', 300, 3200],
+    sky: ['#1a2450', '#f3925f', '#2a1b2b'], fog: ['#d79476', 900, 5200], keepFar: true,
     hemi: ['#ffd7b0', '#433044', 1.1], sun: ['#ffb27a', 1.6, [-0.6, 0.35, -0.7]], sunDisc: true,
     floor: { proc: 'helipad', elevated: true }, edge: 'barrier',
     props: [{ file: 'manhattan.glb', fit: ['x', 2600], pos: [200, -520, -2500], rotY: 0.6, ground: 0.1, cull: true }],
@@ -289,6 +288,16 @@ let lightning = 0; // 0..1 current lightning flash level
 let nextLightning = 6;
 let shadowFrame = 0;
 let quality = IS_MOBILE ? 1 : 2; // 2: shadows+bloom+IBL, 1: mobile (cheaper), 0: survival
+// Arena frame: the fight line rotates in the world when fighters sidestep (Tekken-style).
+// Everything tied to the fighters (walls, their shadows, hit flashes) lives in this frame.
+let arenaYaw = 0;
+let arenaYawShown = 0;
+let arenaFrame = null;
+let stageEdges = null;
+function arenaToWorld(x, z) {
+  const c = Math.cos(arenaYawShown), sn = Math.sin(arenaYawShown);
+  return { x: x * c + z * sn, z: -x * sn + z * c };
+}
 const fighterProxies = [];
 const fighterState = [];
 const floorMats = [];
@@ -348,7 +357,10 @@ function init() {
   // Hit flashes light up the arena (one permanent light: no shader recompiles)
   flashLight = new THREE.PointLight(0xffffff, 0, 9, 1.6);
   flashLight.position.set(0, 1.4, 0.6);
-  scene.add(flashLight);
+  arenaFrame = new THREE.Group();
+  arenaFrame.name = 'arena-frame';
+  scene.add(arenaFrame);
+  arenaFrame.add(flashLight);
   // Invisible fighter stand-ins: they only cast the 2D fighters' shadows onto the 3D world
   const proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   for (let i = 0; i < 2; i++) {
@@ -363,7 +375,7 @@ function init() {
     [body, head, legs].forEach((m) => { m.castShadow = true; m.frustumCulled = false; });
     g.add(body, head, legs);
     g.visible = false;
-    scene.add(g);
+    arenaFrame.add(g);
     fighterProxies.push(g);
     fighterState.push({ x: 0, y: 0, h: 1.9, on: false });
   }
@@ -522,6 +534,20 @@ const PROC = {
     }
     g.fillStyle = 'rgba(90,70,40,0.25)'; for (let i = 0; i < 40; i++) g.fillRect(Math.random() * s, Math.random() * s, 4 + Math.random() * 12, 3);
   },
+  concrete: (g, s) => {
+    g.fillStyle = '#7d7b78'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 70; i++) {
+      const gr = g.createRadialGradient(0, 0, 0, 0, 0, 40 + Math.random() * 120);
+      gr.addColorStop(0, Math.random() < 0.5 ? 'rgba(60,58,56,0.22)' : 'rgba(150,148,144,0.18)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.save(); g.translate(Math.random() * s, Math.random() * s); g.fillStyle = gr; g.fillRect(-160, -160, 320, 320); g.restore();
+    }
+    noise(g, s, 60000, 0.16);
+    g.strokeStyle = 'rgba(40,40,40,0.55)'; g.lineWidth = 3;
+    for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(i * s / 4, 0); g.lineTo(i * s / 4, s); g.stroke(); g.beginPath(); g.moveTo(0, i * s / 4); g.lineTo(s, i * s / 4); g.stroke(); }
+    g.strokeStyle = 'rgba(30,30,30,0.35)'; g.lineWidth = 1;
+    for (let i = 0; i < 14; i++) { let x = Math.random() * s, y = Math.random() * s; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += (Math.random() - 0.5) * 40; y += (Math.random() - 0.5) * 40; g.lineTo(x, y); } g.stroke(); }
+    g.fillStyle = 'rgba(20,18,16,0.25)'; for (let i = 0; i < 25; i++) { g.beginPath(); g.ellipse(Math.random() * s, Math.random() * s, 6 + Math.random() * 30, 4 + Math.random() * 16, Math.random() * 3, 0, 7); g.fill(); }
+  },
   hazard: (g, s) => {
     g.fillStyle = '#b9b6ae'; g.fillRect(0, 0, s, s); noise(g, s, 8000, 0.2);
     for (let i = -s; i < s * 2; i += s / 4) { g.fillStyle = '#e0a800'; g.beginPath(); g.moveTo(i, 0); g.lineTo(i + s / 8, 0); g.lineTo(i + s / 8 - s / 3, s * 0.28); g.lineTo(i - s / 3, s * 0.28); g.fill(); }
@@ -663,8 +689,45 @@ function cullOutliers(obj, pad = 0.12) {
     }
   });
 }
+// Aerial scans (map tiles) are often exported tilted with the Earth's curvature: find the
+// ground plane (smallest-variance axis of the vertex cloud) and rotate it level.
+function levelObject(obj) {
+  obj.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  const pts = [];
+  obj.traverse((o) => {
+    if (!o.isMesh || !o.geometry.attributes.position) return;
+    const pos = o.geometry.attributes.position;
+    const step = Math.max(1, Math.floor(pos.count / 8000));
+    for (let i = 0; i < pos.count; i += step) pts.push(v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).clone());
+  });
+  if (pts.length < 10) return;
+  const m = new THREE.Vector3();
+  pts.forEach((p) => m.add(p));
+  m.multiplyScalar(1 / pts.length);
+  const C = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  for (const p of pts) {
+    const d = [p.x - m.x, p.y - m.y, p.z - m.z];
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) C[i * 3 + j] += d[i] * d[j];
+  }
+  // Smallest eigenvector via power iteration on (trace*I - C)
+  const tr = C[0] + C[4] + C[8];
+  let n = new THREE.Vector3(0, 1, 0);
+  for (let k = 0; k < 60; k++) {
+    const x = (tr - C[0]) * n.x - C[1] * n.y - C[2] * n.z;
+    const y = -C[3] * n.x + (tr - C[4]) * n.y - C[5] * n.z;
+    const z = -C[6] * n.x - C[7] * n.y + (tr - C[8]) * n.z;
+    n.set(x, y, z).normalize();
+  }
+  if (n.y < 0) n.negate();
+  if (n.y < 0.8) return; // not a flat tile: leave it alone
+  const qL = new THREE.Quaternion().setFromUnitVectors(n, new THREE.Vector3(0, 1, 0));
+  obj.quaternion.premultiply(qL);
+  obj.updateMatrixWorld(true);
+}
 function fitObject(obj, p) {
-  obj.rotation.y = p.rotY || 0;
+  if (p.level) levelObject(obj);
+  obj.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), p.rotY || 0);
   if (p.cull) cullOutliers(obj);
   const b0 = robustBounds(obj, p.ground ?? 0.12);
   if (!b0) return obj;
@@ -723,7 +786,7 @@ function applyAtmosphere(st) {
   sunDir.copy(sd);
   if (weatherPreset === 'rain') {
     scene.fog.color.lerp(new THREE.Color('#3b4452'), 0.55);
-    scene.fog.near *= 0.45; scene.fog.far *= 0.5;
+    scene.fog.near *= st.keepFar ? 0.8 : 0.45; scene.fog.far *= st.keepFar ? 0.85 : 0.5;
     u.sunSize.value = 0;
     hemi.intensity *= 0.82; sun.intensity *= 0.45;
     u.top.value.lerp(new THREE.Color('#2a3140'), 0.6);
@@ -846,11 +909,11 @@ function buildPlatform(st, ctx) {
   const CZ = f.elevated ? -6.2 : -2.2;
   if (f.proc) {
     const tex = canvasTex(1024, PROC[f.proc], 1);
-    tex.repeat.set(f.proc === 'helipad' ? 1 : f.proc === 'grass' ? 4 : 2, f.proc === 'grass' ? 2 : 1);
+    tex.repeat.set(f.proc === 'helipad' ? 1 : f.proc === 'grass' || f.proc === 'concrete' ? 4 : 2, f.proc === 'grass' || f.proc === 'concrete' ? 2 : 1);
     const side = std({ color: '#2b2b30', roughness: 0.9 });
     const top = new THREE.Mesh(new THREE.BoxGeometry(W, f.elevated ? 0.6 : 0.3, D), [
       side, side,
-      std({ map: tex, roughness: f.proc === 'neon' || f.proc === 'asphalt' ? 0.35 : 0.85, metalness: 0.05, emissive: f.proc === 'neon' ? '#ffffff' : '#000000', emissiveMap: f.proc === 'neon' ? tex : null, emissiveIntensity: 0.55 }),
+      std({ map: tex, roughness: f.proc === 'neon' || f.proc === 'asphalt' ? 0.35 : f.proc === 'concrete' ? 0.6 : 0.85, metalness: 0.05, emissive: f.proc === 'neon' ? '#ffffff' : '#000000', emissiveMap: f.proc === 'neon' ? tex : null, emissiveIntensity: 0.55 }),
       side, side, side
     ]);
     top.position.set(0, -(f.elevated ? 0.3 : 0.15), CZ);
@@ -1063,7 +1126,9 @@ async function buildStage(idx, token) {
   }
   const edges = buildEdges(st, loaded, ctx);
   edges.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  edges.userData.arenaBound = true;
   group.add(edges);
+  ctx.edges = edges;
   // Coloured practical lights (neon, torches)
   (st.lights || []).forEach(([color, intensity, pos, dist, fx]) => {
     const l = new THREE.PointLight(color, intensity, dist, 1.4);
@@ -1111,22 +1176,21 @@ function getCrowdTemplates() {
         if (src.split) gl.scene.traverse((o) => { if (o.isMesh) parts.push([o]); });
         else { const all = []; gl.scene.traverse((o) => { if (o.isMesh) all.push(o); }); parts.push(all); }
         for (const meshes of parts) {
-          const person = new THREE.Group();
-          for (const m of meshes) {
-            const geo = m.geometry.clone();
+          const geos = meshes.map((m) => {
+            const geo = toFloatGeometry(m.geometry);
             geo.applyMatrix4(m.matrixWorld);
             if (src.rotX) geo.rotateX(src.rotX);
-            const pm = new THREE.Mesh(geo, m.material);
-            pm.castShadow = true;
-            person.add(pm);
-          }
-          const box = new THREE.Box3().setFromObject(person);
+            return { geo, mat: m.material };
+          });
+          const box = new THREE.Box3();
+          geos.forEach(({ geo }) => { geo.computeBoundingBox(); box.union(geo.boundingBox); });
           const size = box.getSize(new THREE.Vector3());
-          if (size.y < Math.max(size.x, size.z) * 1.4) { person.children.forEach((m) => m.geometry.dispose()); continue; }
+          if (size.y < Math.max(size.x, size.z) * 1.4) { geos.forEach(({ geo }) => geo.dispose()); continue; }
           const c = box.getCenter(new THREE.Vector3());
-          person.children.forEach((m) => m.geometry.translate(-c.x, -box.min.y, -c.z));
-          const s = src.h / Math.max(size.y, 1e-4);
-          person.scale.setScalar(s);
+          geos.forEach(({ geo }) => geo.translate(-c.x, -box.min.y, -c.z));
+          const person = rigPerson(geos, size.y);
+          person.scale.setScalar(src.h / Math.max(size.y, 1e-4));
+          person.userData.src = src.file;
           markShared(person);
           persons.push(person);
         }
@@ -1136,6 +1200,149 @@ function getCrowdTemplates() {
   return crowdTemplatesPromise;
 }
 
+// Quantized (16-bit normalized) attributes clamp to [-1, 1] when transformed in place, which
+// chopped heads and smeared arms: expand to float before baking transforms.
+function toFloatGeometry(src) {
+  const geo = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'uv', 'color']) {
+    const at = src.attributes[name];
+    if (!at) continue;
+    const n = at.itemSize;
+    const arr = new Float32Array(at.count * n);
+    for (let i = 0; i < at.count; i++) {
+      arr[i * n] = at.getX(i);
+      if (n > 1) arr[i * n + 1] = at.getY(i);
+      if (n > 2) arr[i * n + 2] = at.getZ(i);
+      if (n > 3) arr[i * n + 3] = at.getW(i);
+    }
+    geo.setAttribute(name, new THREE.BufferAttribute(arr, n));
+  }
+  if (src.index) geo.setIndex(src.index.clone());
+  for (const g of src.groups) geo.addGroup(g.start, g.count, g.materialIndex);
+  return geo;
+}
+
+// ---- Auto-rig for scanned spectators -------------------------------------------------------
+// The scans ship without skeletons, so we build one from body proportions (head, spine, arms,
+// legs), find each arm by geometry, paint region-based skin weights and bind a SkinnedMesh.
+// The crowd then gets real skeletal motion: arms-up cheers, fist pumps, claps, waves, jumps.
+const CROWD_BONES = ['root', 'pelvis', 'spine', 'chest', 'neck', 'head', 'shoulderL', 'elbowL', 'shoulderR', 'elbowR', 'hipL', 'kneeL', 'hipR', 'kneeR'];
+function rigPerson(geos, H) {
+  const pts = [];
+  const v = new THREE.Vector3();
+  geos.forEach(({ geo }) => {
+    const pos = geo.attributes.position;
+    const step = Math.max(1, Math.floor(pos.count / 9000));
+    for (let i = 0; i < pos.count; i += step) { v.fromBufferAttribute(pos, i); pts.push(v.clone()); }
+  });
+  const q = (arr, p) => { if (!arr.length) return 0; const a = arr.slice().sort((x, y) => x - y); return a[Math.min(a.length - 1, Math.floor(p * (a.length - 1)))]; };
+  const slice = (y0, y1) => pts.filter((p) => p.y >= y0 * H && p.y <= y1 * H);
+  const torso = slice(0.6, 0.72);
+  const cz = q(torso.map((p) => p.z), 0.5);
+  const sh = slice(0.79, 0.83);
+  const halfSh = Math.max(0.1 * H, q(sh.map((p) => Math.abs(p.x)), 0.97));
+  const sx = halfSh * 0.7;
+  const xb = halfSh * 0.6;
+  const shoulder = { L: new THREE.Vector3(sx, 0.815 * H, cz), R: new THREE.Vector3(-sx, 0.815 * H, cz) };
+  const hand = {};
+  for (const side of ['L', 'R']) {
+    const sg = side === 'L' ? 1 : -1;
+    const arm = pts.filter((p) => p.x * sg > xb && p.y > 0.3 * H && p.y < 0.86 * H);
+    let hp = shoulder[side].clone().add(new THREE.Vector3(sg * 0.03 * H, -0.37 * H, 0));
+    if (arm.length > 30) {
+      const d = arm.map((p) => p.distanceTo(shoulder[side]));
+      const lim = q(d, 0.97);
+      const far = arm.filter((p, i) => d[i] >= lim);
+      if (far.length) { hp = new THREE.Vector3(); far.forEach((p) => hp.add(p)); hp.multiplyScalar(1 / far.length); }
+    }
+    if (hp.distanceTo(shoulder[side]) < 0.18 * H) hp = shoulder[side].clone().add(new THREE.Vector3(sg * 0.03 * H, -0.37 * H, 0));
+    hand[side] = hp;
+  }
+  const legs = slice(0.2, 0.32);
+  const legX = Math.max(0.035 * H, q(legs.map((p) => Math.abs(p.x)), 0.5));
+  const J = {
+    root: new THREE.Vector3(0, 0, cz),
+    pelvis: new THREE.Vector3(0, 0.53 * H, cz),
+    spine: new THREE.Vector3(0, 0.63 * H, cz),
+    chest: new THREE.Vector3(0, 0.73 * H, cz),
+    neck: new THREE.Vector3(0, 0.845 * H, cz),
+    head: new THREE.Vector3(0, 0.895 * H, cz),
+    shoulderL: shoulder.L, elbowL: shoulder.L.clone().lerp(hand.L, 0.5),
+    shoulderR: shoulder.R, elbowR: shoulder.R.clone().lerp(hand.R, 0.5),
+    hipL: new THREE.Vector3(legX, 0.5 * H, cz), kneeL: new THREE.Vector3(legX, 0.28 * H, cz),
+    hipR: new THREE.Vector3(-legX, 0.5 * H, cz), kneeR: new THREE.Vector3(-legX, 0.28 * H, cz)
+  };
+  const parent = { pelvis: 'root', spine: 'pelvis', chest: 'spine', neck: 'chest', head: 'neck', shoulderL: 'chest', elbowL: 'shoulderL', shoulderR: 'chest', elbowR: 'shoulderR', hipL: 'pelvis', kneeL: 'hipL', hipR: 'pelvis', kneeR: 'hipR' };
+  const bones = {};
+  CROWD_BONES.forEach((n) => { const b = new THREE.Bone(); b.name = n; bones[n] = b; });
+  CROWD_BONES.forEach((n) => {
+    const b = bones[n];
+    if (n === 'root') b.position.copy(J.root);
+    else { b.position.copy(J[n]).sub(J[parent[n]]); bones[parent[n]].add(b); }
+    b.userData.rest = b.position.clone();
+  });
+  const idx = Object.fromEntries(CROWD_BONES.map((n, i) => [n, i]));
+  const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const seg = new THREE.Line3();
+  const tmp = new THREE.Vector3();
+  const person = new THREE.Group();
+  person.add(bones.root);
+  person.updateMatrixWorld(true);
+  const skeleton = new THREE.Skeleton(CROWD_BONES.map((n) => bones[n]));
+  for (const { geo, mat } of geos) {
+    const pos = geo.attributes.position;
+    const si = new Uint16Array(pos.count * 4);
+    const sw = new Float32Array(pos.count * 4);
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      const y = v.y / H;
+      const w = {};
+      const add = (n, x) => { if (x > 0) w[n] = (w[n] || 0) + x; };
+      const side = v.x >= 0 ? 'L' : 'R';
+      seg.set(shoulder[side], hand[side]);
+      const t = seg.closestPointToPointParameter(v, true);
+      seg.at(t, tmp);
+      const dArm = tmp.distanceTo(v);
+      const isArm = Math.abs(v.x) > xb * (0.92 + 0.12 * (1 - t)) && y > 0.28 && y < 0.86 && dArm < 0.06 * H;
+      if (isArm) {
+        const up = 1 - ss(0.42, 0.58, t);
+        const near = 1 - ss(0.02, 0.14, t);
+        add('chest', up * near * 0.5);
+        add('shoulder' + side, up * (1 - near * 0.5));
+        add('elbow' + side, 1 - up);
+      } else if (y < 0.5 && Math.abs(v.x) > 0.008 * H) {
+        const top = ss(0.44, 0.52, y);
+        const k = ss(0.25, 0.32, y);
+        add('pelvis', top * 0.6);
+        add('hip' + side, (1 - top * 0.6) * k);
+        add('knee' + side, (1 - top * 0.6) * (1 - k));
+      } else {
+        const a1 = ss(0.57, 0.66, y), a2 = ss(0.69, 0.77, y), a3 = ss(0.82, 0.86, y), a4 = ss(0.87, 0.91, y);
+        add('pelvis', 1 - a1);
+        add('spine', a1 * (1 - a2));
+        add('chest', a2 * (1 - a3));
+        add('neck', a3 * (1 - a4));
+        add('head', a4);
+      }
+      const top4 = Object.entries(w).sort((a, b) => b[1] - a[1]).slice(0, 4);
+      const tot = top4.reduce((acc, [, x]) => acc + x, 0) || 1;
+      top4.forEach(([n, x], j) => { si[i * 4 + j] = idx[n]; sw[i * 4 + j] = x / tot; });
+      if (!top4.length) { si[i * 4] = idx.pelvis; sw[i * 4] = 1; }
+    }
+    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+    geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+    const sm = new THREE.SkinnedMesh(geo, mat);
+    sm.castShadow = true;
+    sm.frustumCulled = false;
+    person.add(sm);
+    sm.bind(skeleton);
+  }
+  person.userData.legLen = (J.hipL.y - J.kneeL.y) + J.kneeL.y * 0.92;
+  return person;
+}
+
+const CROWD_MOVES_CALM = ['idle', 'clap', 'dance', 'point', 'idle', 'clap'];
+const CROWD_MOVES_HYPE = ['cheer', 'pump', 'jump', 'clap', 'wave', 'cheer', 'dance'];
 function buildCrowd(st, persons, ctx) {
   const g = new THREE.Group();
   if (!persons.length || st.crowd === false) return g;
@@ -1150,43 +1357,151 @@ function buildCrowd(st, persons, ctx) {
     const x = -span / 2 + (slot + 0.5 + (row ? 0.5 : 0)) * (span / perRow) + (Math.random() - 0.5) * 0.6;
     const tpl = persons[order[i % order.length]];
     const holder = new THREE.Group();
-    const inner = tpl.clone(true);
+    const inner = cloneSkinned(tpl);
+    inner.traverse((o) => { o.userData.shared = true; });
     holder.add(inner);
     holder.position.set(Math.max(-10.5, Math.min(10.5, x)), 0, rows[row] + (Math.random() - 0.5) * 0.5);
     holder.userData.shared = true;
     g.add(holder);
+    const b = {};
+    inner.traverse((o) => { if (o.isBone) b[o.name] = o; });
     ctx.crowd.push({
-      obj: holder, inner, baseScale: inner.scale.x,
-      action: CROWD_ACTIONS[Math.floor(Math.random() * CROWD_ACTIONS.length)],
-      phase: Math.random() * 10, speed: 0.85 + Math.random() * 0.4, swapAt: 4 + Math.random() * 8
+      obj: holder, inner, b, H: tpl.userData.legLen ? tpl.userData.legLen / 0.5 : 1,
+      action: CROWD_MOVES_CALM[Math.floor(Math.random() * CROWD_MOVES_CALM.length)],
+      side: Math.random() < 0.5 ? 1 : -1,
+      phase: Math.random() * 10, speed: 0.85 + Math.random() * 0.35, swapAt: 2 + Math.random() * 6, blend: 1, prev: null
     });
   }
   return g;
 }
 
-function updateCrowd(dt) {
-  excitement = Math.max(mode === 'ko' ? 0.85 : 0.18, excitement - dt * 0.35);
-  const e = excitement;
-  for (const p of crowd) {
-    const t = elapsed * p.speed * (1 + e * 0.6) + p.phase;
-    const o = p.obj;
-    const s = p.baseScale;
-    let y = 0, sy = 1, sx = 1, rx = 0, rz = 0, ry = 0;
-    switch (p.action) {
-      case 'jump': { const hop = Math.max(0, Math.sin(t * 2.4)); y = hop * (0.05 + 0.32 * e); sy = 1 + hop * 0.03 - (1 - hop) * 0.02; break; }
-      case 'pump': { const k = Math.max(0, Math.sin(t * 4.2)); y = k * 0.05 * (0.4 + e); sy = 1 + k * 0.035; rx = -0.05 - k * 0.07 * e; break; }
-      case 'sway': rz = Math.sin(t * 1.7) * (0.05 + 0.07 * e); y = Math.abs(Math.sin(t * 1.7)) * 0.03 * (1 + e); break;
-      case 'clap': { const c = Math.abs(Math.sin(t * 8)); sy = 1 + c * 0.02 * (0.5 + e); sx = 1 - c * 0.012; y = c * 0.015; ry = Math.sin(t * 0.9) * 0.15; break; }
-      case 'stomp': { const k = Math.abs(Math.sin(t * 3.1)); y = k * 0.06 * (0.5 + e); rz = Math.sin(t * 3.1) * 0.04; break; }
-      default: break;
+// Joint targets for one move at time t, excitement e. Arms hang along -Y in the rest pose:
+// rot.x < 0 swings an arm forward/up; rot.z > 0 lifts the left arm sideways (right: < 0).
+function crowdPose(p, t, e) {
+  const P = { pelvisY: 0, rootY: 0, pelvisZ: 0, spineX: 0, spineY: 0, chestX: 0, neckX: 0, headX: 0, headY: 0,
+    sLx: 0, sLz: 0.08, eLx: -0.15, sRx: 0, sRz: -0.08, eRx: -0.15, knee: 0 };
+  const s = p.side;
+  const A = 0.55 + 0.45 * e;
+  switch (p.action) {
+    case 'cheer': {
+      const k = Math.sin(t * 5.2);
+      P.sLx = -1.35 - 0.2 * k * A; P.sLz = 0.22; P.eLx = -1.55 - 0.3 * Math.max(0, k);
+      P.sRx = -1.35 + 0.2 * k * A; P.sRz = -0.22; P.eRx = -1.55 - 0.3 * Math.max(0, -k);
+      P.knee = 0.12 + 0.12 * Math.abs(k) * A; P.headX = -0.25; P.chestX = -0.08;
+      break;
     }
-    p.inner.position.y = y;
-    p.inner.scale.set(s * sx, s * sy, s * sx);
-    p.inner.rotation.set(rx, 0, rz);
-    // Face the action (fighters' midpoint), with a little idle look-around
-    o.rotation.y = Math.atan2(focusX - o.position.x, -o.position.z) + ry + Math.sin(t * 0.37) * 0.2 * (1 - e);
+    case 'pump': {
+      const k = Math.max(0, Math.sin(t * 5.5));
+      const up = { x: -1.25 - 0.3 * k, z: 0.12 }, low = { x: 0.12 * Math.sin(t * 5.5), z: 0.06 };
+      if (s > 0) { P.sLx = up.x; P.sLz = up.z; P.eLx = -1.9 + 0.5 * k; P.sRx = low.x; P.sRz = -low.z; }
+      else { P.sRx = up.x; P.sRz = -up.z; P.eRx = -1.9 + 0.5 * k; P.sLx = low.x; P.sLz = low.z; }
+      P.knee = 0.15 * k * A; P.headX = -0.15 * k; P.spineY = 0.1 * s;
+      break;
+    }
+    case 'clap': {
+      const c = Math.abs(Math.sin(t * 7.5));
+      const lift = e > 0.5 ? -0.5 : 0;
+      P.sLx = -0.7 + lift * 0.5; P.sRx = -0.7 + lift * 0.5;
+      P.sLz = -0.28 + 0.24 * c; P.sRz = 0.28 - 0.24 * c;
+      P.eLx = -1.45; P.eRx = -1.45;
+      P.knee = 0.05 + 0.05 * c; P.headY = Math.sin(t * 0.8) * 0.25;
+      break;
+    }
+    case 'jump': {
+      const ph = (t * 1.3) % 1;
+      const crouch = ph < 0.35 ? Math.sin((ph / 0.35) * Math.PI) : 0;
+      const air = ph >= 0.35 && ph < 0.8 ? Math.sin(((ph - 0.35) / 0.45) * Math.PI) : 0;
+      P.knee = 0.55 * crouch * A + 0.25 * air;
+      P.rootY = air * (0.18 + 0.3 * e);
+      P.sLx = -1.3 * air - 0.3 * crouch; P.sRx = -1.3 * air - 0.3 * crouch; P.sLz = 0.15 * air; P.sRz = -0.15 * air;
+      P.eLx = -0.4 - 1.2 * air; P.eRx = -0.4 - 1.2 * air; P.headX = -0.2 * air;
+      break;
+    }
+    case 'wave': {
+      const w = Math.sin(t * 6);
+      if (s > 0) { P.sLx = -1.2; P.sLz = 0.35 + 0.18 * w; P.eLx = -1.7; }
+      else { P.sRx = -1.2; P.sRz = -0.35 - 0.18 * w; P.eRx = -1.7; }
+      P.pelvisZ = 0.05 * w; P.knee = 0.06;
+      break;
+    }
+    case 'dance': {
+      const b = Math.sin(t * 4.4);
+      P.knee = 0.12 + 0.1 * b * A; P.pelvisZ = 0.08 * Math.sin(t * 2.2);
+      P.sLx = 0.4 * Math.sin(t * 2.2) - 0.3; P.sRx = -0.4 * Math.sin(t * 2.2) - 0.3;
+      P.eLx = -1.0; P.eRx = -1.0; P.spineY = 0.18 * Math.sin(t * 2.2); P.headX = 0.08 * b;
+      break;
+    }
+    case 'point': {
+      const jab = Math.max(0, Math.sin(t * 3.2));
+      if (s > 0) { P.sLx = -1.25 - 0.12 * jab; P.eLx = -0.15; P.sRx = 0.05; }
+      else { P.sRx = -1.25 - 0.12 * jab; P.eRx = -0.15; P.sLx = 0.05; }
+      P.chestX = 0.08; P.headX = 0.05; P.knee = 0.04;
+      break;
+    }
+    default: { // idle: weight shift, look around, hands relaxed
+      P.pelvisZ = 0.04 * Math.sin(t * 0.9);
+      P.headY = 0.35 * Math.sin(t * 0.37);
+      P.sLx = 0.05 * Math.sin(t * 0.9); P.sRx = -0.05 * Math.sin(t * 0.9);
+      P.knee = 0.02 + 0.02 * Math.sin(t * 0.9);
+    }
+  }
+  return P;
+}
+function lerpPose(a, b, k) {
+  if (!a) return b;
+  const o = {};
+  for (const key in b) o[key] = a[key] + (b[key] - a[key]) * k;
+  return o;
+}
+function updateCrowd(dt) {
+  excitement = Math.max(mode === 'ko' ? 0.85 : 0.18, excitement - dt * 0.3);
+  const e = excitement;
+  const fw = arenaToWorld(focusX, 0);
+  for (const p of crowd) {
+    const t = elapsed * p.speed + p.phase;
     p.swapAt -= dt;
-    if (p.swapAt <= 0) { p.swapAt = 5 + Math.random() * 9; p.action = CROWD_ACTIONS[Math.floor(Math.random() * CROWD_ACTIONS.length)]; }
+    if (p.swapAt <= 0 || (e > 0.6 && CROWD_MOVES_CALM.includes(p.action) && p.action !== 'clap' && Math.random() < dt * 3)) {
+      p.prev = p.last;
+      p.blend = 0;
+      const list = e > 0.5 ? CROWD_MOVES_HYPE : CROWD_MOVES_CALM;
+      p.action = list[Math.floor(Math.random() * list.length)];
+      p.side = Math.random() < 0.5 ? 1 : -1;
+      p.swapAt = 3 + Math.random() * 6;
+    }
+    p.blend = Math.min(1, p.blend + dt * 3);
+    const P = lerpPose(p.prev, crowdPose(p, t, e), p.blend * p.blend * (3 - 2 * p.blend));
+    p.last = P;
+    const b = p.b;
+    if (b.root) {
+      const leg = (b.hipL ? b.hipL.userData.rest : null);
+      const L = b.kneeL ? Math.abs(b.kneeL.userData.rest.y) : 0.25;
+      const drop = 2 * L * (1 - Math.cos(P.knee));
+      b.root.position.y = b.root.userData.rest.y + P.rootY / Math.max(p.inner.scale.y, 1e-4);
+      b.pelvis.position.y = b.pelvis.userData.rest.y - drop;
+      b.pelvis.rotation.set(0, 0, P.pelvisZ);
+      b.spine.rotation.set(P.spineX + P.knee * 0.35, P.spineY, 0);
+      b.chest.rotation.set(P.chestX, 0, 0);
+      b.neck.rotation.set(P.neckX, P.headY * 0.4, 0);
+      b.head.rotation.set(P.headX, P.headY * 0.6, 0);
+      // Scanned arms hug the torso: keep arm motion small so the skin never tears
+      const cl = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+      const sc = p.armScale ?? 0.3;
+      b.shoulderL.rotation.set(cl(P.sLx * sc, -0.45, 0.3), 0, cl((P.sLz - 0.08) * sc + 0.02, -0.12, 0.3));
+      b.elbowL.rotation.set(cl(P.eLx * sc, -0.55, 0), 0, 0);
+      b.shoulderR.rotation.set(cl(P.sRx * sc, -0.45, 0.3), 0, cl((P.sRz + 0.08) * sc - 0.02, -0.3, 0.12));
+      b.elbowR.rotation.set(cl(P.eRx * sc, -0.55, 0), 0, 0);
+      b.hipL.rotation.set(-P.knee, 0, 0);
+      b.hipR.rotation.set(-P.knee, 0, 0);
+      b.kneeL.rotation.set(P.knee * 2, 0, 0);
+      b.kneeR.rotation.set(P.knee * 2, 0, 0);
+      void leg;
+    }
+    // Face the action (fighters' midpoint)
+    const o = p.obj;
+    const target = Math.atan2(fw.x - o.position.x, fw.z - o.position.z);
+    let d = target - o.rotation.y;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    o.rotation.y += d * Math.min(1, dt * 2.5);
   }
 }
 
@@ -1408,6 +1723,7 @@ function load(idx) {
       flickers.push(...ctx.flicker);
       animatedMats.push(...ctx.animMats);
       floorMats.length = 0;
+      stageEdges = ctx.edges || null;
       floorMats.push(...ctx.floorMats);
       stageRoot = group;
       currentIdx = idx;
@@ -1513,6 +1829,16 @@ function updateCamera(dt) {
     camera.position.y += (Math.random() - 0.5) * shakeAmt;
     shakeAmt *= Math.pow(0.02, dt);
   }
+  // Ease the arena angle (sidesteps) and carry the fight-frame camera into the world
+  arenaYawShown += (arenaYaw - arenaYawShown) * Math.min(1, dt * 4.5);
+  if (Math.abs(arenaYawShown) > 1e-5) {
+    const cp = arenaToWorld(camera.position.x, camera.position.z);
+    camera.position.x = cp.x; camera.position.z = cp.z;
+    const ct = arenaToWorld(camTarget.x, camTarget.z);
+    camTarget.x = ct.x; camTarget.z = ct.z;
+  }
+  arenaFrame.rotation.y = arenaYawShown;
+  if (stageEdges) stageEdges.rotation.y = arenaYawShown;
   if (debugCam) { camera.position.set(...debugCam[0]); camTarget.set(...debugCam[1]); }
   camera.lookAt(camTarget);
 
@@ -1642,7 +1968,8 @@ function createBloom() {
 const flashRGB = new THREE.Vector3();
 function updateLighting(dt) {
   // Sun shadow frustum follows the action
-  sun.target.position.set(pivotX, 0, -4);
+  const pw = arenaToWorld(pivotX, -4);
+  sun.target.position.set(pw.x, 0, pw.z);
   sun.position.copy(sun.target.position).addScaledVector(sunDir, 60);
   if (IS_MOBILE && renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = (shadowFrame++ & 1) === 0;
 
@@ -1727,6 +2054,9 @@ window.Stage3D = {
   isLoaded: (idx) => currentIdx === idx && !!stageRoot,
   setMode(m) { if (m !== mode) { mode = m; modeT = 0; } },
   setView(camXpx, zoom) { viewX = (camXpx - STAGE_W / 2) / PX_PER_M; viewZoom = Math.max(0.3, zoom || 1); },
+  // Arena rotation (radians) driven by fighter sidesteps; the 3D world turns around the fight
+  setArenaYaw(y) { arenaYaw = Math.max(-0.7, Math.min(0.7, y || 0)); },
+  get arenaYaw() { return arenaYawShown; },
   setFocus(p1x, p2x) { focusX = ((p1x + p2x) / 2 - STAGE_W / 2) / PX_PER_M; },
   shake(amount) { shakeAmt = Math.min(0.35, shakeAmt + amount); },
   cheer(level) { excitement = Math.max(excitement, Math.min(1, level)); },
@@ -1772,6 +2102,15 @@ window.Stage3D = {
   setWeather(p) { weatherPreset = p || 'sunny'; if (currentIdx >= 0) applyAtmosphere(STAGES[currentIdx]); },
   on(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
   refreshLayout() { rectDirty = true; },
+  debugCrowdLineup() {
+    getCrowdTemplates().then((persons) => {
+      persons.forEach((tpl, i) => {
+        const o = cloneSkinned(tpl);
+        o.position.set(-6.5 + i * (13 / Math.max(1, persons.length - 1)), 0, 1.5);
+        arenaFrame.add(o);
+      });
+    });
+  },
   debugCamera(pos, target) { debugCam = pos ? [pos, target] : null; }
 };
 init();
