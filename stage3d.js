@@ -49,7 +49,8 @@ const NPC = {
   rooster: { file: 'chitwan_rooster_hen.glb', fwd: 'z', size: 0.75, bird: 0, waddle: 1, gait: { legs: 2, hip: 0.4, amp: 0.6, freq: 11 } },
   hen: { file: 'chitwan_rooster_hen.glb', fwd: 'z', size: 0.55, bird: 1, waddle: 1, gait: { legs: 2, hip: 0.38, amp: 0.6, freq: 12 } },
   monkey: { file: 'temple_monkey.glb', fwd: 'z', size: 1.1, anim: 'Idle', moveAnim: 'Run' },
-  trex: { file: 'trex.glb', fwd: '-z', size: 34, proc: 'trex' }
+  trex: { file: 'trex.glb', fwd: '-z', size: 26, proc: 'trex' },
+  roadRoller: { file: 'road_roller_truck.glb', fwd: 'z', size: 5.6, roller: true }
 };
 
 // 3D spectators (static scans brought to life procedurally). split: one person per mesh.
@@ -124,10 +125,9 @@ const STAGES = [
       { file: 'decor_root.glb', fit: ['x', 6], pos: [10.5, 0, -9], rotY: -0.4, ground: 0.0 }
     ],
     lights: [['#ff7a2a', 2.6, [-WALL_X, 3.4, -1], 14, 'flicker'], ['#ff7a2a', 2.6, [WALL_X, 3.4, -1], 14, 'flicker']],
-    npcs: [
-      { type: 'sanctumDragon', mode: 'orbit', center: [0, 19, -40], radius: [26, 10], speed: 0.18 },
-      { type: 'shadowDragon', mode: 'orbit', center: [-10, 26, -60], radius: [34, 16], speed: -0.12 }
-    ],
+    // No 3D NPCs here: the original hand-drawn 2D onlookers (animated sprites) stand in the crypt
+    npcs: [],
+    crowd: false, sprites2d: true,
     weather: ['sunny'], accent: '#7dffb6'
   },
   {
@@ -138,7 +138,7 @@ const STAGES = [
     water: { y: -0.35, color: '#3f6f8f', from: -10 },
     props: [{ file: 'schwerin.glb', fit: ['x', 230], pos: [30, -9, -260], rotY: 0.5, ground: 0.08, cull: true }],
     npcs: [
-      { type: 'crystalDragon', mode: 'orbit', center: [30, 32, -180], radius: [70, 35], speed: 0.12 },
+      { type: 'crystalDragon', mode: 'orbit', center: [6, 20, -80], radius: [48, 16], speed: 0.16 },   // close enough to read as a dragon
       { type: 'rooster', mode: 'patrol', z: -4.2, x: [-6.5, -3], speed: 0.6 },
       { type: 'hen', mode: 'patrol', z: -5.0, x: [-7, -2.5], speed: 0.55, startDir: -1 }
     ],
@@ -198,12 +198,13 @@ const STAGES = [
       { file: 'trees.glb', scatter: [[-24.7, -79.4, 14.2, 0.45], [5.0, -64.4, 9.5, 3.19], [-64.8, -59.6, 9.6, 0.57], [-52.7, -74.4, 14.0, 5.95], [10.8, -62.2, 16.8, 0.29], [50.2, -69.7, 10.2, 0.74], [-44.7, -49.3, 14.1, 2.34], [6.7, -85.6, 9.5, 1.29], [25.3, -60.1, 11.5, 3.68], [-6.6, -69.0, 15.4, 4.39], [-35.8, -49.8, 13.2, 5.5], [32.1, -69.8, 16.8, 0.74], [-11.5, -37.0, 10.2, 3.07], [-64.5, -43.2, 15.1, 3.6], [52.6, -68.0, 14.6, 3.73], [11.2, -58.1, 15.7, 5.93], [-3.6, -43.5, 9.5, 4.41], [45.1, -70.1, 12.1, 4.2]] }
     ],
     npcs: [
-      { type: 'trex', mode: 'patrol', z: -29, x: [-24, 24], speed: 3.6, roar: true, zAmp: 3 },
-      { type: 'raptor', mode: 'patrol', z: -10, x: [-12, 12], speed: 6 },
-      { type: 'trike', mode: 'patrol', z: -17, x: [-18, 18], speed: 2, startDir: -1 },
-      { type: 'stego', mode: 'patrol', z: -25, x: [-24, 24], speed: 1.5 },
-      { type: 'chopper', mode: 'orbit', center: [-20, 30, -80], radius: [50, 20], speed: 0.14 }
+      // Dinosaurs only: each roams its own pasture behind the arena (curving walks, stops, look-arounds)
+      { type: 'trex', mode: 'roam', x: [-28, 28], z: [-38, -29], speed: 3.2, turn: 0.45, pause: [2.5, 6], look: 0.25, roar: true },
+      { type: 'raptor', mode: 'roam', x: [-16, 16], z: [-24, -20], speed: 4.6, burst: 0.9, turn: 2.4, pause: [0.6, 2.2], look: 1.1 },
+      { type: 'trike', mode: 'roam', x: [-22, 22], z: [-30, -22], speed: 1.8, turn: 0.5, pause: [3, 7], look: 0.18 },
+      { type: 'stego', mode: 'roam', x: [-26, 26], z: [-36, -27], speed: 1.4, turn: 0.4, pause: [3, 8], look: 0.15 }
     ],
+    crowd: false,
     weather: ['sunny', 'rain'], accent: '#c7e35a'
   },
   {
@@ -226,7 +227,9 @@ const STAGES = [
     sky: ['#070b1c', '#33406a', '#0c1020'], fog: ['#1f2742', 35, 230],
     hemi: ['#b4c3ff', '#2a2c20', 1.15], sun: ['#d6e0ff', 1.0, [-0.3, 0.7, -0.6]], moonDisc: true,
     floor: { glb: 'floor_trail.glb', ground: '#2f3324' }, edge: 'rocks',
-    props: [{ file: 'elderbloom.glb', fit: ['x', 110], pos: [8, -0.15, -88], rotY: 0.2, groundAt: 1.0 }],
+    props: [{ file: 'elderbloom.glb', fit: ['x', 110], pos: [8, -0.15, -88], rotY: 0.2, groundAt: 1.0,
+      // landscape tiles nearest the arena slope up through the fight floor (a bare raised slab)
+      dropMeshes: ['LandscapeComponent_43_1', 'LandscapeComponent_44_1', 'LandscapeComponent_45_1'] }],
     lights: [['#ffb46b', 1.4, [-WALL_X, 2.8, -1], 12, 'flicker']],
     npcs: [
       { type: 'rhino', mode: 'patrol', z: -12, x: [-12, 12], speed: 2.2 },
@@ -246,11 +249,10 @@ const STAGES = [
       retex: { MI_Massive_Nordic_Coastal_Cliff_vdssailfa_4K: 'stone' },
       dropMats: ['MI_Pruned_Tree_vcwhcexqx_2K', 'MI_Pruned_Tree_vcrwcdqfa_2K', 'MI_Pruned_Tree_vdeled3va_2K', 'MI_Pruned_Tree_vdfhcjmfa_2K', 'MI_Japanese_Bridge_Railing_ubnhbetfa_2K', 'MI_Fallen_Pine_Tree_rfgxx_2K', 'MI_Nordic_Forest_Ledge_Root_Large_xj1odjt_2K', 'MI_Nordic_Forest_Ledge_Rock_Medium_xeumfdu_2K', 'MI_Burnt_Firewood_udthdasiw_2K', 'MI_Burnt_Firewood_udtmberiw_2K', 'MI_Old_Well_Crank_ugcicbhga_2K', 'SM_Carpet0102', 'MI_Nordic_Forest_Cliff_Large_xibjbg3_2K', 'MI_Nordic_Forest_Cliff_Large_xibsff1_2K'] }],
     npcs: [
-      { type: 'excavator', mode: 'patrol', z: -13, x: [-13, 13], speed: 2.2 },
-      { type: 'utilityTruck', mode: 'idle', pos: [12.5, 0, -10], heading: -2.2 },
-      { type: 'rooster', mode: 'patrol', z: -4.2, x: [-6.5, -3], speed: 0.6 },
-      { type: 'hen', mode: 'patrol', z: -5.0, x: [-7, -2.5], speed: 0.55, startDir: -1 }
+      // Just the road roller working the village green: drums roll, the front frame steers
+      { type: 'roadRoller', mode: 'roam', x: [-15, 15], z: [-27, -20], speed: 1.7, turn: 0.32, pause: [1.5, 4], look: 0 }
     ],
+    crowd: false,
     weather: ['sunny', 'rain'], accent: '#e0c27a'
   }
 ];
@@ -318,6 +320,7 @@ const floorMats = [];
 const baseLight = { hemi: 1, sun: 1, horizon: new THREE.Color(), top: new THREE.Color() };
 const mixers = [];
 const npcs = [];
+const sprite2d = [];   // 2D hand-drawn onlookers standing in the 3D arena (camera-facing cards)
 const crowd = [];
 const flickers = [];
 const animatedMats = [];
@@ -614,7 +617,7 @@ function getGlowTex() {
 // ---------------------------------------------------------------------------
 // Loading helpers
 // ---------------------------------------------------------------------------
-const ASSET_V = '20261211a'; // bump when a .glb changes (long-lived CDN cache)
+const ASSET_V = '20261212a'; // bump when a .glb changes (long-lived CDN cache)
 function loadGLB(url, onProgress) {
   return new Promise((resolve, reject) => {
     url += (url.includes('?') ? '&' : '?') + 'v=' + ASSET_V;
@@ -625,9 +628,9 @@ function std(params) { return liteMaterial(new THREE.MeshStandardMaterial(params
 
 // Mobile: swap PBR for Lambert (same textures) to keep fill-rate cheap; small hero models
 // (NPCs, crowd) get Blinn-Phong so they keep specular highlights.
-function liteMaterial(m, phong = false) {
-  if (!m || !m.isMeshStandardMaterial || !(LITE || m.userData.foliage)) return m;
-  if (phong && !m.userData.foliage) {
+function liteMaterial(m, phong = false, matte = false) {
+  if (!m || !m.isMeshStandardMaterial || !(LITE || m.userData.foliage || matte)) return m;
+  if (phong && !matte && !m.userData.foliage) {
     const ph = new THREE.MeshPhongMaterial({
       map: m.map, color: m.color, emissive: m.emissive, emissiveMap: m.emissiveMap, emissiveIntensity: m.emissiveIntensity,
       transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest, side: m.side, vertexColors: m.vertexColors,
@@ -665,7 +668,7 @@ function prepareModel(root, opts = {}) {
         // Leaves are always lit with cheap Lambert: PBR on overlapping cut-out cards is wasted.
         m.userData.foliage = true;
       }
-      return liteMaterial(m, !!opts.phong);
+      return liteMaterial(m, !!opts.phong, !!opts.matte);
     });
     o.material = Array.isArray(o.material) ? out : out[0];
     if (opts.cast) o.castShadow = true;
@@ -794,8 +797,53 @@ function retexture(obj, map) {
     o.material = mats[kind];
   });
 }
+// Baked, static tree shadows: one soft dappled canopy decal per tree on the ground, drawn as a
+// single instanced draw call. Trees never enter the real-time shadow pass (zero shadow cost).
+let treeShadowTex = null;
+function getTreeShadowTex() {
+  if (treeShadowTex) return treeShadowTex;
+  const s = 128, cv = document.createElement('canvas');
+  cv.width = cv.height = s;
+  const g = cv.getContext('2d');
+  let seed = 11;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 34; i++) {
+    const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * s * 0.27;
+    const x = s / 2 + Math.cos(a) * r, y = s / 2 + Math.sin(a) * r, rad = s * (0.09 + rnd() * 0.12);
+    const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+    gr.addColorStop(0, 'rgba(0,0,0,0.32)');
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, s, s);
+  }
+  treeShadowTex = new THREE.CanvasTexture(cv);
+  treeShadowTex.userData.shared = true;
+  return treeShadowTex;
+}
+function treeShadowDecals(list, sunDir) {
+  const [sx, sy, sz] = sunDir || [0.4, 0.7, 0.2];
+  const hl = Math.hypot(sx, sz) || 1;
+  const dx = -sx / hl, dz = -sz / hl;                    // shadows fall away from the sun
+  const stretch = Math.min(1.6, hl / Math.max(0.2, sy));  // low sun = longer shadows
+  const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshBasicMaterial({ map: getTreeShadowTex(), transparent: true, depthWrite: false, opacity: 0.9,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const im = new THREE.InstancedMesh(geo, mat, list.length);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(dx, dz));
+  const p = new THREE.Vector3(), sc = new THREE.Vector3();
+  list.forEach(([x, z, h], i) => {
+    const w = h * 0.62, len = w * (1 + 0.45 * stretch), off = h * 0.22 * stretch;
+    p.set(x + dx * off, 0.04, z + dz * off);
+    sc.set(w, 1, len);
+    im.setMatrixAt(i, m4.compose(p, q, sc));
+  });
+  im.castShadow = false; im.receiveShadow = false;
+  im.renderOrder = 1;
+  im.userData.cat = 'treeShadow';
+  return im;
+}
 // Scatter clones of the tree kinds in a file: [x, z, heightMetres, rotY] each
-function scatterTrees(src, list) {
+function scatterTrees(src, list, sunDir) {
   const g = new THREE.Group();
   const kinds = src.children.map((k) => {
     const holder = new THREE.Group();
@@ -807,7 +855,7 @@ function scatterTrees(src, list) {
     const ctr = b.getCenter(new THREE.Vector3());
     c.position.x -= ctr.x; c.position.z -= ctr.z; c.position.y -= b.min.y;
     holder.userData.h = sz.y;
-    holder.traverse((o) => { if (o.isMesh) { o.castShadow = !LITE; o.receiveShadow = true; } });
+    holder.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } }); // shadow is the baked decal
     return holder;
   });
   list.forEach(([x, z, h, ry], i) => {
@@ -818,6 +866,7 @@ function scatterTrees(src, list) {
     t.rotation.y = ry;
     g.add(t);
   });
+  g.add(treeShadowDecals(list, sunDir));
   return g;
 }
 // GPU-instanced scatter (grass/flowers/pebbles) can be millions of tris: keep an even subset per mesh
@@ -1467,11 +1516,11 @@ async function buildStage(idx, token) {
   // Backdrop props (same file may be instanced twice)
   const used = new Set();
   for (const p of st.props) {
-    if (p.scatter) { const sc = scatterTrees(loaded[p.file].scene, p.scatter); sc.userData.cat = 'scatter'; group.add(sc); continue; }
+    if (p.scatter) { const sc = scatterTrees(loaded[p.file].scene, p.scatter, st.sun && st.sun[2]); sc.userData.cat = 'scatter'; group.add(sc); continue; }
     let obj = loaded[p.file].scene;
-    if (p.dropMats) {
+    if (p.dropMats || p.dropMeshes) {
       const drop = [];
-      obj.traverse((o) => { if (o.isMesh && [].concat(o.material).some((m) => m && p.dropMats.includes(m.name))) drop.push(o); });
+      obj.traverse((o) => { if (o.isMesh && ((p.dropMeshes && p.dropMeshes.includes(o.name)) || (p.dropMats && [].concat(o.material).some((m) => m && p.dropMats.includes(m.name))))) drop.push(o); });
       drop.forEach((o) => o.parent.remove(o));
     }
     if (p.retex) retexture(obj, p.retex);
@@ -1481,6 +1530,7 @@ async function buildStage(idx, token) {
     fitObject(obj, p);
     obj.userData.cat = 'prop:' + p.file; group.add(obj);
   }
+  if (st.sprites2d) group.add(buildSprites2D(ctx));
   const edges = buildEdges(st, loaded, ctx);
   edges.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   edges.userData.arenaBound = true;
@@ -1527,7 +1577,7 @@ function getCrowdTemplates() {
       for (const item of list) {
         if (!item) continue;
         const { src, gl } = item;
-        prepareModel(gl.scene, { phong: true });
+        prepareModel(gl.scene, { matte: true }); // spectators: diffuse only, no specular sheen
         gl.scene.updateMatrixWorld(true);
         const parts = [];
         if (src.split) gl.scene.traverse((o) => { if (o.isMesh) parts.push([o]); });
@@ -1983,7 +2033,8 @@ async function getTemplate(type) {
   if (!npcTemplates.has(type)) {
     const def = NPC[type];
     npcTemplates.set(type, loadGLB(N + def.file).then((gl) => {
-      prepareModel(gl.scene, { phong: true, cast: !NPC_NO_SHADOW.has(type) });
+      // Animals / creatures: diffuse only (no specular sheen); machines keep their shine
+      prepareModel(gl.scene, { phong: true, matte: !NPC_SHINY.has(type), cast: !NPC_NO_SHADOW.has(type) });
       try {
         if (def.bird !== undefined) splitBird(gl.scene, def.bird);
         if (def.wheels) extractWheels(gl.scene, def.fwd);
@@ -2235,8 +2286,9 @@ function applyLegGait(root, def) {
   meshes.forEach((m) => [].concat(m.material).forEach((mat) => {
     if (done.has(mat)) return;
     done.add(mat);
-    mat.onBeforeCompile = (sh) => {
-      sh.uniforms.uFlapTime = flapUniforms.uFlapTime;
+    // Each spawned animal gets its own gait clock (userData.gaitU) so its legs stop when it stops
+    mat.onBeforeCompile = function (sh) {
+      sh.uniforms.uFlapTime = this.userData.gaitU || flapUniforms.uFlapTime;
       sh.vertexShader = 'uniform float uFlapTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         {
           float lat = transformed.${li} - ${f(c[li])};
@@ -2265,6 +2317,7 @@ function applyLegGait(root, def) {
 }
 
 // Fliers are far away: their shadows would never land in the arena
+const NPC_SHINY = new Set(['roadRoller', 'tank', 'excavator', 'utilityTruck', 'armoredTruck', 'chopper', 'jet', 'ufo']);
 const NPC_NO_SHADOW = new Set(['jet', 'ufo', 'chopper', 'crystalDragon', 'violetDragon', 'shadowDragon', 'sanctumDragon']);
 const FWD_ANGLE = { z: 0, x: Math.PI / 2, '-x': -Math.PI / 2, '-z': Math.PI };
 
@@ -2303,9 +2356,28 @@ async function spawnNPC(cfg, ctx) {
   holder.userData.shared = true;
 
   const inst = { cfg, def, obj: holder, inner, mixer: null, actions: {}, t: Math.random() * 100, dir: cfg.startDir || 1, wait: 0 };
+  if (def.gait) {
+    inst.gaitU = { value: Math.random() * 10 };
+    const swap = new Map();
+    model.traverse((o) => {
+      if (!o.isMesh) return;
+      const one = (m) => {
+        if (!m || !m.onBeforeCompile) return m;
+        if (!swap.has(m)) {
+          const nm = m.clone();
+          nm.onBeforeCompile = m.onBeforeCompile; nm.customProgramCacheKey = m.customProgramCacheKey;
+          nm.userData.gaitU = inst.gaitU;
+          swap.set(m, nm);
+        }
+        return swap.get(m);
+      };
+      o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
+    });
+  }
   if (def.proc) inst.rig = makeProcRig(model, def.proc);
   inst.wheels = [];
   model.traverse((o) => { if (o.userData.wheel) inst.wheels.push({ o, axis: new THREE.Vector3(...o.userData.wheel.axis), r: o.userData.wheel.r * model.scale.x }); });
+  if (def.roller) rigRoller(inst, model);
   if (gltf.animations && gltf.animations.length) {
     inst.mixer = new THREE.AnimationMixer(model);
     gltf.animations.forEach((clip) => { inst.actions[clip.name] = inst.mixer.clipAction(clip); });
@@ -2316,6 +2388,9 @@ async function spawnNPC(cfg, ctx) {
     const [a, b] = cfg.x;
     holder.position.set(a + Math.random() * (b - a), 0, cfg.z);
     if (def.moveAnim) playAnim(inst, def.moveAnim);
+  } else if (cfg.mode === 'roam') {
+    holder.position.set(cfg.x[0] + Math.random() * (cfg.x[1] - cfg.x[0]), 0, cfg.z[0] + Math.random() * (cfg.z[1] - cfg.z[0]));
+    holder.rotation.y = Math.random() * Math.PI * 2;
   } else if (cfg.mode === 'idle') {
     holder.position.set(...cfg.pos);
     holder.rotation.y = cfg.heading || 0;
@@ -2367,9 +2442,9 @@ function poseBone(b, x, y, z) {
 }
 function updateProcRig(n, dt, moving) {
   const r = n.rig;
-  r.phase += dt * (moving ? 2.6 : 0.8);
+  const w = typeof moving === 'number' ? Math.max(0, Math.min(1, moving)) : moving ? 1 : 0;
+  r.phase += dt * (0.8 + 1.8 * w);
   const t = r.phase;
-  const w = moving ? 1 : 0;
   // Roar: stop, rear up, throw the head back
   r.nextRoar -= dt;
   if (n.cfg.roar && r.nextRoar <= 0 && r.roar <= 0) { r.roar = 2.6; r.nextRoar = 9 + Math.random() * 8; }
@@ -2379,7 +2454,7 @@ function updateProcRig(n, dt, moving) {
   const stride = Math.sin(t) * 0.5 * w * (1 - roarK);
   // Giant footfalls rumble the camera
   const foot = Math.sign(Math.sin(t));
-  if (w && r.lastFoot !== undefined && foot !== r.lastFoot) shakeAmt = Math.max(shakeAmt, 0.012);
+  if (w > 0.4 && r.lastFoot !== undefined && foot !== r.lastFoot) shakeAmt = Math.max(shakeAmt, 0.012);
   r.lastFoot = foot;
   poseBone(r.thighL, stride, 0, 0);
   poseBone(r.thighR, -stride, 0, 0);
@@ -2404,15 +2479,215 @@ function playAnim(inst, name) {
   inst.current = pick;
 }
 
+// Road roller: its named parts get pivots at their true centres so the drums roll about their
+// axles (at the real ground speed) and the front drum frame steers into turns.
+function rigRoller(inst, model) {
+  const byName = {};
+  model.traverse((o) => { if (o.name) byName[o.name] = o; });
+  model.updateMatrixWorld(true);
+  const lateral = new THREE.Vector3(1, 0, 0);
+  const pivotOf = (node) => {
+    const b = new THREE.Box3().setFromObject(node);
+    const c = b.getCenter(new THREE.Vector3());
+    const pivot = new THREE.Group();
+    node.parent.add(pivot);
+    pivot.position.copy(node.parent.worldToLocal(c.clone()));
+    pivot.updateMatrixWorld(true);
+    pivot.attach(node);
+    const q = pivot.getWorldQuaternion(new THREE.Quaternion()).invert();
+    return { pivot, r: (b.max.y - b.min.y) / 2, axis: lateral.clone().applyQuaternion(q).normalize(), up: new THREE.Vector3(0, 1, 0).applyQuaternion(q).normalize() };
+  };
+  ['Wheel_F', 'Wheel_B'].forEach((n) => {
+    if (!byName[n]) return;
+    const w = pivotOf(byName[n]);
+    inst.wheels.push({ o: w.pivot, axis: w.axis, r: Math.max(0.05, w.r) });
+  });
+  if (byName.Body_2) {
+    const f = pivotOf(byName.Body_2);
+    inst.steer = { o: f.pivot, up: f.up, q0: f.pivot.quaternion.clone(), a: 0 };
+  }
+  inst.vibrate = true;
+}
+
+// ---------------------------------------------------------------------------
+// 2D onlookers in 3D: the game's original hand-drawn spectator / hoodie / dancer / worker sprites,
+// each an upright card standing on the floor behind the fighters, turned to face the camera about
+// its vertical axis only, with the same frame cycle, bounces and sways as the old 2D backdrops.
+// ---------------------------------------------------------------------------
+const SPR = new URL('./assets/sprites/', import.meta.url).href;
+const sprTex = new Map();
+function spriteTex(file) {
+  if (!sprTex.has(file)) {
+    const t = new THREE.TextureLoader().load(SPR + file);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    t.userData.shared = true;
+    sprTex.set(file, t);
+  }
+  return sprTex.get(file);
+}
+function buildSprites2D(ctx) {
+  const g = new THREE.Group();
+  g.userData.cat = 'sprites2d';
+  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const pick = [];
+  const workers = shuffle([1, 2, 3, 4]), dancers = shuffle([1, 2, 3, 4]), fans = shuffle([1, 2, 3, 4, 5, 'hoodie']);
+  for (let i = 0; i < (Math.random() < 0.5 ? 2 : 1); i++) pick.push({ kind: 'worker', n: workers[i] });
+  for (let i = 0; i < 3; i++) pick.push({ kind: 'dancer', n: dancers[i] });
+  for (let i = 0; i < 4; i++) pick.push(fans[i] === 'hoodie' ? { kind: 'hoodie', n: 1 } : { kind: 'fan', n: fans[i] });
+  shuffle(pick);
+  const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthWrite: false });
+  const shadowGeo = new THREE.CircleGeometry(0.5, 20).rotateX(-Math.PI / 2);
+  const list = [];
+  const span = 24, n = pick.length;
+  pick.forEach((e, i) => {
+    const file = e.kind === 'worker' ? `npc_worker_${e.n}.png` : e.kind === 'dancer' ? `npc_dancer_${e.n}.png` : e.kind === 'hoodie' ? 'npc_hoodie_1.png' : `npc_${e.n}.png`;
+    const tex = spriteTex(file);
+    const frames = e.kind === 'hoodie' ? [1, 2, 3].map((k) => spriteTex(`npc_hoodie_${k}.png`)) : null;
+    const mat = new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.45, side: THREE.DoubleSide, color: new THREE.Color(0.86, 0.9, 0.88) });
+    const card = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), mat);
+    const h = (e.kind === 'dancer' && e.n === 2 ? 1.88 : e.kind === 'fan' && e.n === 1 ? 1.84 : 1.74) + Math.random() * 0.1;
+    const holder = new THREE.Group();
+    const x = -span / 2 + (i + 0.5) * (span / n) + (Math.random() - 0.5) * 0.8;
+    holder.position.set(x, 0, -8.6 - Math.random() * 2.2);
+    const sh = new THREE.Mesh(shadowGeo, shadowMat);
+    sh.position.y = 0.02;
+    holder.add(sh, card);
+    g.add(holder);
+    list.push({ kind: e.kind, holder, card, sh, mat, frames, h, aspect: 0.5, facing: x < 0 ? 1 : -1, phase: Math.random() * 6.28,
+      speed: e.kind === 'worker' ? 0.024 + Math.random() * 0.01 : e.kind === 'dancer' ? 0.042 + Math.random() * 0.014 : 0.032 + Math.random() * 0.015, n: e.n });
+  });
+  ctx.sprites = list;
+  return g;
+}
+const _sprV = new THREE.Vector3();
+function updateSprites2D() {
+  if (!sprite2d.length) return;
+  const excited = excitement > 0.7;
+  const PX = 1.75 / 140;   // the old 2D backdrop's pixels -> metres
+  const ticks = elapsed * 60;
+  for (const s of sprite2d) {
+    let shiftX = 0, bounce = 0, rot = 0, sx = 1, sy = 1;
+    const t = ticks * s.speed * (excited ? 1.4 : 1) + s.phase;
+    if (s.kind === 'dancer') {
+      shiftX = Math.sin(t * 0.9) * 5; bounce = Math.abs(Math.sin(t * 1.8)) * (excited ? 6.5 : 4);
+      sy = 1 + Math.sin(t * 1.8) * 0.026; sx = 1 - Math.sin(t * 1.8) * 0.018; rot = Math.sin(t * 0.9) * 0.045;
+    } else if (s.kind === 'worker') {
+      if (s.n <= 2) { shiftX = Math.sin(t * 0.85) * 6; sy = 1 + Math.sin(t * 1.7) * 0.015; sx = 1 - Math.sin(t * 1.7) * 0.012; }
+      else { shiftX = Math.sin(t * 0.45) * 7; bounce = Math.abs(Math.sin(t * 0.9)) * 2.5; }
+    } else if (s.kind === 'hoodie') {
+      const cyc = [0, 0, 1, 2, 2, 1];
+      const f = cyc[Math.floor((ticks * (excited ? 0.045 : 0.024) + s.phase) % cyc.length)];
+      if (s.mat.map !== s.frames[f]) { s.mat.map = s.frames[f]; }
+      bounce = f === 1 ? 6 : 0;
+    } else {
+      const active = s.n === 1 || s.n === 3;
+      bounce = active ? Math.abs(Math.sin(t)) * (excited ? 7 : 3.5) : excited ? Math.abs(Math.sin(t)) * 3.5 : 0;
+      sy = 1 + Math.sin(t * 1.3) * (active ? 0.028 : 0.016); sx = 1 - Math.sin(t * 1.3) * 0.01;
+    }
+    const img = s.mat.map && s.mat.map.image;
+    if (img && img.width) s.aspect = img.width / img.height;
+    s.card.scale.set(s.h * s.aspect * sx * s.facing, s.h * sy, 1);
+    s.card.position.set(shiftX * PX, bounce * PX, 0);
+    s.card.rotation.z = -rot * s.facing;
+    const k = Math.max(0.75, 1 - bounce * 0.03);
+    s.sh.scale.set(s.h * s.aspect * 0.72 * k, 1, 0.36 * k);
+    // face the camera, turning about the vertical only (stays upright)
+    s.holder.getWorldPosition(_sprV);
+    const par = s.holder.parent;
+    const yawW = Math.atan2(camera.position.x - _sprV.x, camera.position.z - _sprV.z);
+    let parentYaw = 0;
+    if (par) { par.getWorldQuaternion(_q); _e.setFromQuaternion(_q, 'YXZ'); parentYaw = _e.y; }
+    s.holder.rotation.y = yawW - parentYaw;
+  }
+}
+
+// Free-roaming animal: walks curved paths to random spots in its pasture, eases in and out of
+// its stride, then stops to look around. Legs (gait clock / rig) follow its real speed.
+function updateRoam(n, dt) {
+  const c = n.cfg, o = n.obj;
+  const R = n.roam || (n.roam = { state: 'pause', t: 0.5 + Math.random() * 2.5, v: 0, tx: 0, tz: 0, burst: 1, timeout: 0, seed: Math.random() * 6 });
+  const walk = c.speed;
+  let vGoal = 0;
+  if (n.roaring) {
+    shakeAmt = Math.max(shakeAmt, 0.015);
+  } else if (R.state === 'pause') {
+    R.t -= dt;
+    // idle life: unhurried look-around turns (twitchy for raptors)
+    const look = c.look ?? 0.2;
+    o.rotation.y += Math.sin(n.t * (0.5 + look * 1.5) + R.seed) * dt * look;
+    if (R.t <= 0) {
+      for (let i = 0; i < 6; i++) {
+        R.tx = c.x[0] + Math.random() * (c.x[1] - c.x[0]);
+        R.tz = c.z[0] + Math.random() * (c.z[1] - c.z[0]);
+        if (Math.hypot(R.tx - o.position.x, R.tz - o.position.z) > (c.x[1] - c.x[0]) * 0.3) break;
+      }
+      R.state = 'go';
+      R.burst = c.burst ? 0.75 + Math.random() * c.burst : 0.85 + Math.random() * 0.3;
+      R.timeout = 30;
+    }
+  } else {
+    const dx = R.tx - o.position.x, dz = R.tz - o.position.z;
+    const dist = Math.hypot(dx, dz);
+    let dr = Math.atan2(dx, dz) - o.rotation.y;
+    dr = Math.atan2(Math.sin(dr), Math.cos(dr));
+    const turn = (c.turn || 0.8) * (0.4 + 0.6 * Math.min(1, R.v / walk + 0.3));
+    o.rotation.y += Math.max(-turn * dt, Math.min(turn * dt, dr));
+    R.steerGoal = Math.max(-0.4, Math.min(0.4, dr * 0.9));
+    vGoal = walk * R.burst * Math.max(0.2, Math.cos(dr)) * Math.min(1, dist / (walk * 1.5));
+    R.timeout -= dt;
+    if (dist < Math.max(0.8, walk * 0.35) || R.timeout <= 0) {
+      R.state = 'pause';
+      R.t = c.pause[0] + Math.random() * (c.pause[1] - c.pause[0]);
+      if (c.roar && n.rig && Math.random() < 0.45) n.rig.nextRoar = Math.min(n.rig.nextRoar, 0.8);
+    }
+  }
+  const acc = walk * 0.9;
+  R.v += Math.max(-acc * 1.6 * dt, Math.min(acc * dt, vGoal - R.v));
+  if (R.v < 0) R.v = 0;
+  o.position.x += Math.sin(o.rotation.y) * R.v * dt;
+  o.position.z += Math.cos(o.rotation.y) * R.v * dt;
+  // keep a polite distance from the other animals
+  for (const m of npcs) {
+    if (m === n || m.cfg.mode !== 'roam') continue;
+    const ex = o.position.x - m.obj.position.x, ez = o.position.z - m.obj.position.z;
+    const d = Math.hypot(ex, ez), min = (n.def.size + m.def.size) * 0.32;
+    if (d > 1e-3 && d < min) { const k = ((min - d) / d) * Math.min(1, dt * 3); o.position.x += ex * k; o.position.z += ez * k; }
+  }
+  o.position.x = Math.max(c.x[0] - 2, Math.min(c.x[1] + 2, o.position.x));
+  o.position.z = Math.max(c.z[0] - 1, Math.min(c.z[1] + 1, o.position.z));
+  n.moveK = R.v / walk;
+  for (const w of n.wheels) w.o.rotateOnAxis(w.axis, (R.v * dt) / w.r);
+  if (n.steer) {
+    const goal = R.state === 'go' ? (R.steerGoal || 0) : n.steer.a * 0.98;
+    n.steer.a += (goal - n.steer.a) * Math.min(1, dt * 2.5);
+    n.steer.o.quaternion.copy(n.steer.q0).multiply(_q.setFromAxisAngle(n.steer.up, n.steer.a));
+  }
+  // diesel idle shudder, stronger while the vibrating drums are rolling
+  if (n.vibrate) n.inner.position.y = Math.sin(n.t * 71) * (0.004 + 0.008 * Math.min(1, n.moveK));
+  if (n.gaitU) {
+    const g = n.def.gait;
+    n.gaitU.value += dt * Math.min(1.6, n.moveK);
+    // standing still: let the stride finish so the legs settle under the body
+    if (n.moveK < 0.08) {
+      const P = Math.PI / g.freq, ph = ((n.gaitU.value % P) + P) % P;
+      if (ph > P * 0.04 && ph < P * 0.96) n.gaitU.value += dt * 0.5;
+    }
+  }
+}
+
 function updateNPCs(dt) {
   for (const n of npcs) {
     const c = n.cfg;
     const o = n.obj;
     n.t += dt;
-    if (n.rig) updateProcRig(n, dt, c.mode === 'patrol' && !n.roaring);
-    if (c.mode === 'patrol') {
+    if (n.rig) updateProcRig(n, dt, c.mode === 'roam' ? (n.moveK || 0) : c.mode === 'patrol' && !n.roaring);
+    if (c.mode === 'roam') {
+      updateRoam(n, dt);
+    } else if (c.mode === 'patrol') {
       const [a, b] = c.x;
       if (n.roaring) { shakeAmt = Math.max(shakeAmt, 0.015); continue; }
+      if (n.gaitU) n.gaitU.value += dt;
       o.position.x += n.dir * c.speed * dt;
       if (n.def.waddle) {
         // birds: side-to-side waddle, little hops and the odd peck
@@ -2468,6 +2743,7 @@ function updateNPCs(dt) {
 function clearStage() {
   crowdBB = null;
   npcs.length = 0;
+  sprite2d.length = 0;
   mixers.length = 0;
   crowd.length = 0;
   flickers.length = 0;
@@ -2525,6 +2801,7 @@ function load(idx) {
       clearStage();
       const ctx = group.userData.ctx;
       npcs.push(...ctx.npcs);
+      sprite2d.push(...(ctx.sprites || []));
       mixers.push(...ctx.mixers);
       crowd.push(...ctx.crowd);
       flickers.push(...ctx.flicker);
@@ -2839,6 +3116,7 @@ function tick(now) {
   updateNPCs(dt);
   updateCrowd(dt);
   updateDust(dt);
+  updateSprites2D();
   for (const f of flickers) {
     const n = Math.sin(elapsed * 13 + f.seed) * 0.5 + Math.sin(elapsed * 23 + f.seed * 2) * 0.3;
     if (f.light) f.light.intensity = f.base * (0.85 + n * 0.18);
@@ -2934,7 +3212,7 @@ window.Stage3D = {
       const sz = b.getSize(new THREE.Vector3());
       let meshes = 0, skinned = 0;
       n.obj.traverse((o) => { if (o.isMesh) { meshes++; if (o.isSkinnedMesh) skinned++; } });
-      return { type: n.cfg.type, pos: n.obj.position.toArray().map((v) => +v.toFixed(1)), size: sz.toArray().map((v) => +v.toFixed(2)), meshes, skinned, anims: n.actions ? Object.keys(n.actions) : [], wheels: n.wheels ? n.wheels.length : 0 };
+      return { type: n.cfg.type, pos: n.obj.position.toArray().map((v) => +v.toFixed(1)), size: sz.toArray().map((v) => +v.toFixed(2)), meshes, skinned, anims: n.actions ? Object.keys(n.actions) : [], wheels: n.wheels ? n.wheels.length : 0, wheelInfo: (n.wheels || []).map((w) => [+w.r.toFixed(2), w.o.children.length, w.o.position.toArray().map((v) => +v.toFixed(2))]) };
     });
   },
   debugCrowdLineup() {
@@ -2963,6 +3241,7 @@ window.Stage3D = {
     if ('pr' in o) { pixelRatio = o.pr; renderer.setPixelRatio(o.pr); rectDirty = true; frameTimes = [1e9]; }
     if ('lockPR' in o) lockPR = o.lockPR;
   },
+  debugBoxes(cat, re) { const out = []; const b = new THREE.Box3(); const rx = new RegExp(re, 'i'); scene.traverse((o) => { if (o.userData.cat === cat) o.traverse((q) => { if (q.isMesh && rx.test([].concat(q.material)[0].name + ' ' + q.name)) { b.setFromObject(q); out.push([q.name, ...b.min.toArray().map(Math.round), ...b.max.toArray().map(Math.round)]); } }); }); return out; },
   debugMeshes(cat) {
     const out = []; const b = new THREE.Box3(); const v = new THREE.Vector3();
     scene.traverse((o) => { if (o.userData.cat === cat) o.traverse((q) => { if (q.isMesh) { b.setFromObject(q); b.getSize(v); out.push([[].concat(q.material)[0].name, q.name, Math.round(v.x), Math.round(v.y), Math.round(v.z)]); } }); });
