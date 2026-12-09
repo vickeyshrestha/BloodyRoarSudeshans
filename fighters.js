@@ -141,6 +141,9 @@ const FIGHTERS = [
     name: 'Krishna Hari Thapa',
     beastName: 'Cock Rooster',
     portraitSrc: 'assets/Krishna.jpg',
+    // Human form: 14-pose photo sheet; suit jacket & tie sway lightly (sheetCoat = sway strength)
+    humanSheet: true,
+    sheetCoat: 0.45,
     desc: 'Fierce rooster-beast martial artist with razor-sharp spurs & relentless low sweeps.',
     stats: { speed: 9, power: 7, range: 7, health: 100, jumpForce: -14.4, scale: 1.0 },
     palette: {
@@ -236,7 +239,7 @@ function getFighterById(id) {
 // Preload multi-action PNG sprites from assets/sprites/
 // Actions: '' (idle), '_punch', '_kick' for both 'human' and 'beast' forms
 const SPRITE_CACHE = {};
-const SPRITE_VERSION = '5';
+const SPRITE_VERSION = '6';
 
 function preloadAllSprites() {
   const loadSpriteKey = (key) => {
@@ -285,7 +288,6 @@ function preloadAllSprites() {
     'vickey_beast_low_punch',
     'vickey_beast_low_kick',
     'vickey_beast_ko',
-    'krishna_human_crouch',
     'krishna_human_low_punch',
     'krishna_human_low_kick',
     'krishna_human_ko',
@@ -858,7 +860,7 @@ function drawSheetFighter(ctx, f, globalTime) {
   let offsetX = 0, offsetY = 0, rot = 0, sx = 1, sy = 1, alpha = 1, tint = null, tintAlpha = 0;
   let skewX = 0;
   let lowSprite = false;
-  const coat = !!f.data.sheetCoat;
+  const coat = f.data.sheetCoat === true ? 1 : Number(f.data.sheetCoat) || 0;   // sway strength
 
   // landing squash (render-side: notices the air -> ground edge)
   if (airborne) f.__sheetAir = true;
@@ -879,7 +881,7 @@ function drawSheetFighter(ctx, f, globalTime) {
     case 'victory':
       sy = 1 + Math.sin(t) * 0.025;            // breathing: ~2.5% squash/stretch
       sx = 1 - Math.sin(t) * 0.012;
-      if (coat) skewX = Math.sin(t * 0.7) * 0.008;   // coat hangs, barely stirring
+      if (coat) skewX = Math.sin(t * 0.7) * 0.008 * coat;   // coat hangs, barely stirring
       break;
 
     case 'walk': {
@@ -892,7 +894,7 @@ function drawSheetFighter(ctx, f, globalTime) {
       offsetY = -Math.abs(Math.sin(ph)) * 4 * speedK;
       rot = ((back ? -3.5 : 4) + Math.sin(ph) * 1.2) * deg * speedK;   // lean into the direction of travel
       // coat tails swing with the stride and trail the direction of travel (~±4 deg of shear)
-      if (coat) skewX = (Math.sin(ph) * 0.05 + (back ? 0.025 : -0.025)) * speedK;
+      if (coat) skewX = (Math.sin(ph) * 0.05 + (back ? 0.025 : -0.025)) * speedK * coat;
       break;
     }
 
@@ -920,8 +922,8 @@ function drawSheetFighter(ctx, f, globalTime) {
       if (coat) {
         // coat billows: flares wider as he falls, trails behind his horizontal drift
         const fall = Math.max(0, Math.min(1, ((f.vy || 0) + 4) / 12));
-        sx = 0.97 + 0.05 * fall;
-        skewX = -Math.max(-0.07, Math.min(0.07, (f.vx || 0) * f.facing * 0.012)) + Math.sin(globalTime * 0.35) * 0.012;
+        sx = 0.97 + 0.05 * fall * coat;
+        skewX = (-Math.max(-0.07, Math.min(0.07, (f.vx || 0) * f.facing * 0.012)) + Math.sin(globalTime * 0.35) * 0.012) * coat;
       }
       break;
     }
