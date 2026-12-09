@@ -163,6 +163,9 @@ const FIGHTERS = [
     name: 'Sunil Thapa',
     beastName: 'Billaa - The Weird Cat',
     portraitSrc: 'assets/Sunil.jpg',
+    // Human form: 14-pose photo sheet; the long trench coat sways on walks and billows in the air
+    humanSheet: true,
+    sheetCoat: true,
     desc: 'Bowler-hatted trenchcoat phantom who morphs into Billaa, the eerie shadow cat.',
     stats: { speed: 9, power: 8, range: 7, health: 100, jumpForce: -14.2, scale: 1.0 },
     palette: {
@@ -233,7 +236,7 @@ function getFighterById(id) {
 // Preload multi-action PNG sprites from assets/sprites/
 // Actions: '' (idle), '_punch', '_kick' for both 'human' and 'beast' forms
 const SPRITE_CACHE = {};
-const SPRITE_VERSION = '4';
+const SPRITE_VERSION = '5';
 
 function preloadAllSprites() {
   const loadSpriteKey = (key) => {
@@ -297,7 +300,6 @@ function preloadAllSprites() {
     'adheesh_beast_low_punch',
     'adheesh_beast_low_kick',
     'adheesh_beast_ko',
-    'sunil_human_crouch',
     'sunil_human_low_punch',
     'sunil_human_low_kick',
     'sunil_human_ko',
@@ -684,6 +686,7 @@ function drawSpriteFighter(
   let sx = 1;
   let sy = 1;
   let spriteAlpha = 1;
+  let skewX = 0;   // pivots at the feet (y = 0), so boots stay planted while the body/coat sways
 
   const deg = Math.PI / 180;
   const punchStartup = 6;
@@ -696,6 +699,7 @@ function drawSpriteFighter(
   if (fx) {
     offsetX = fx.offsetX || 0; offsetY = fx.offsetY || 0; rot = fx.rot || 0;
     sx = fx.sx || 1; sy = fx.sy || 1; spriteAlpha = fx.alpha == null ? 1 : fx.alpha;
+    skewX = fx.skewX || 0;
   } else switch (f.state) {
     case 'idle':
       sy = 1 + Math.sin(t) * 0.022;
@@ -813,6 +817,7 @@ function drawSpriteFighter(
   ctx.translate(offsetX, offsetY);
   ctx.rotate(rot);
   ctx.scale(sx, sy);
+  if (skewX) ctx.transform(1, 0, skewX, 1, 0, 0);
 
   // Draw base PNG sprite anchored at bottom-center (feet on floor: 0, 0)
   ctx.drawImage(img, -drawW / 2, -drawH, drawW, drawH);
@@ -851,7 +856,9 @@ function drawSheetFighter(ctx, f, globalTime) {
   const t = (globalTime + f.animOffset) * 0.1;
   let img = idle;
   let offsetX = 0, offsetY = 0, rot = 0, sx = 1, sy = 1, alpha = 1, tint = null, tintAlpha = 0;
+  let skewX = 0;
   let lowSprite = false;
+  const coat = !!f.data.sheetCoat;
 
   // landing squash (render-side: notices the air -> ground edge)
   if (airborne) f.__sheetAir = true;
@@ -872,6 +879,7 @@ function drawSheetFighter(ctx, f, globalTime) {
     case 'victory':
       sy = 1 + Math.sin(t) * 0.025;            // breathing: ~2.5% squash/stretch
       sx = 1 - Math.sin(t) * 0.012;
+      if (coat) skewX = Math.sin(t * 0.7) * 0.008;   // coat hangs, barely stirring
       break;
 
     case 'walk': {
@@ -883,6 +891,8 @@ function drawSheetFighter(ctx, f, globalTime) {
       const ph = (wf * Math.PI) / 9;               // one bob per step, synced to the stride
       offsetY = -Math.abs(Math.sin(ph)) * 4 * speedK;
       rot = ((back ? -3.5 : 4) + Math.sin(ph) * 1.2) * deg * speedK;   // lean into the direction of travel
+      // coat tails swing with the stride and trail the direction of travel (~±4 deg of shear)
+      if (coat) skewX = (Math.sin(ph) * 0.05 + (back ? 0.025 : -0.025)) * speedK;
       break;
     }
 
@@ -907,6 +917,12 @@ function drawSheetFighter(ctx, f, globalTime) {
       // nose up on the way up, tipping forward on the way down
       rot = Math.max(-5, Math.min(6, (f.vy || 0) * 0.45)) * deg;
       sy = 1.03; sx = 0.97;
+      if (coat) {
+        // coat billows: flares wider as he falls, trails behind his horizontal drift
+        const fall = Math.max(0, Math.min(1, ((f.vy || 0) + 4) / 12));
+        sx = 0.97 + 0.05 * fall;
+        skewX = -Math.max(-0.07, Math.min(0.07, (f.vx || 0) * f.facing * 0.012)) + Math.sin(globalTime * 0.35) * 0.012;
+      }
       break;
     }
 
@@ -990,7 +1006,7 @@ function drawSheetFighter(ctx, f, globalTime) {
 
   // Every pose shares the sheet's pixel scale: size relative to the idle pose
   const rel = (img.naturalHeight || 1) / (idle.naturalHeight || 1);
-  drawSpriteFighter(ctx, f, img, globalTime, rel, lowSprite || rel < 0.8, { offsetX, offsetY, rot, sx, sy, alpha, tint, tintAlpha });
+  drawSpriteFighter(ctx, f, img, globalTime, rel, lowSprite || rel < 0.8, { offsetX, offsetY, rot, sx, sy, skewX, alpha, tint, tintAlpha });
   return true;
 }
 
