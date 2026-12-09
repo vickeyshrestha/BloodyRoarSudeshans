@@ -2195,3 +2195,13 @@ kbd {
   body.in-fight .act-d { background: rgba(20, 80, 120, 0.5); }
   body.in-fight .utility-bar { display: none; }
 }
+
+/* Phones: compact Beast Mode side banner that always fits fully on screen */
+@media (max-width: 900px), (max-height: 560px) {
+  .beast-side-banner { top: 22%; max-width: 72%; padding: 6px 12px 6px 10px; }
+  .beast-side-banner.p1-theme, .beast-side-banner.p2-theme { border-top-width: 2px; border-bottom-width: 2px; box-shadow: 0 0 14px rgba(0, 0, 0, 0.5); }
+  .beast-banner-inner { gap: 8px; }
+  .beast-passport-pic { width: 34px; height: 42px; border-width: 1.5px; border-radius: 4px; }
+  .beast-activate-kicker { font-size: 8px; letter-spacing: 0.1em; }
+  .beast-activate-name { font-size: 15px; letter-spacing: 0.03em; white-space: normal; overflow-wrap: anywhere; filter: drop-shadow(1.5px 1.5px 0 #000); }
+}

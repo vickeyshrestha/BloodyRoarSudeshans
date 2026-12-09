@@ -1807,6 +1807,7 @@
       f.comboCount = 0;
       f.comboDisplayTimer = 0;
       f.hitstunFrames = 0;
+      f.launchFrames = 0;
       f.hitFlash = 0;
       f.aiCooldown = 30;
       f.aiReactionTimer = 0;
@@ -1943,10 +1944,15 @@
     if (onlineRole === 'guest') return;
     const dir = opponent.x >= fighter.x ? 1 : -1;
     opponent.health = Math.max(0, opponent.health - 6);
-    opponent.vx = dir * 28;
-    opponent.vy = -6.5;
+    // Beast eruption: ~10x the old shove - the victim is launched clear across the arena
+    // (low air drag while launched; the camera zooms out to keep both fighters framed)
+    opponent.vx = dir * 52;
+    opponent.vy = -12;
+    opponent.launchFrames = 150;
     opponent.state = 'knockdown';
-    opponent.knockdownFrames = 120;
+    opponent.knockdownFrames = 150;
+    shakeFrames = Math.max(shakeFrames, 22);
+    shakeIntensity = Math.max(shakeIntensity, 10);
     opponent.hitFlash = 6;
     SoundFX.playHit(false);
     spawnHitSparks(opponent.x, opponent.y - 64, '#c99a3b', 12);
@@ -1989,10 +1995,10 @@
       fighter.data.palette.accent
     );
 
-    // Short-range shockwave hit
+    // Short-range shockwave hit (close / touching range)
     const dist = Math.abs(fighter.x - opponent.x);
     if (
-      dist < 120 &&
+      dist < 170 &&
       Math.abs(fighter.y - opponent.y) < 90 &&
       opponent.state !== 'ko' &&
       opponent.state !== 'transform' &&
@@ -2364,16 +2370,8 @@
       defender.blockRecoil = 8;
       attacker.beastGauge = Math.min(100, attacker.beastGauge + 0.5);
       SoundFX.playBlock();
-      spawnHitSparks(impactX, impactY, '#5ea8c9', 10);
-      shockwaves.push({
-        x: impactX,
-        y: impactY,
-        r: 12,
-        maxR: 64,
-        color: '#bfefff',
-        alpha: 0.95
-      });
-      spawnFloatingText(defender.x, defender.y - 150, 'BLOCK!', '#5ea8c9');
+      spawnBlockDust(impactX, impactY, defender.x >= attacker.x ? 1 : -1);
+      spawnFloatingText(defender.x, defender.y - 150, 'BLOCK!', '#d9dee6');
       hitstopFrames = 4;
     } else {
       defender.health = Math.max(0, defender.health - spec.damage);
@@ -2607,8 +2605,10 @@
   }
 
   function applyPhysics(f) {
+    const prevX = f.x;
     f.x += f.vx;
     f.y += f.vy;
+    if (f.launchFrames > 0) f.launchFrames--;
 
     if (f.y < STAGE.groundY) {
       f.vy += STAGE.gravity;
@@ -2619,17 +2619,31 @@
     }
 
     if (f.state === 'knockdown') {
-      f.vx *= 0.94;
+      // Launched by a Beast eruption: barely any drag in the air, then a long skid on landing
+      f.vx *= f.launchFrames > 0 ? (f.y < STAGE.groundY ? 0.995 : 0.975) : 0.94;
     } else if (f.state === 'hitstun' || f.state === 'ko') {
       f.vx *= 0.86;
     }
 
     const minX = f.state === 'knockdown' || f.state === 'ko' ? STAGE.leftBound + 20 : STAGE.leftBound;
     const maxX = f.state === 'knockdown' || f.state === 'ko' ? STAGE.rightBound - 20 : STAGE.rightBound;
+    const hitWall = f.x < minX || f.x > maxX;
     f.x = Math.max(minX, Math.min(maxX, f.x));
-    // Tekken-style: the camera keeps both fighters framed, so they can't drift further apart than this
+    if (hitWall && f.launchFrames > 0 && Math.abs(f.vx) > 6) {
+      // Slammed into the invisible arena wall
+      spawnDust(f.x, Math.min(f.y, STAGE.groundY));
+      shakeFrames = Math.max(shakeFrames, 10);
+      shakeIntensity = Math.max(shakeIntensity, 6);
+      f.vx = -f.vx * 0.05;
+    }
+    // Tekken-style: the camera keeps both fighters framed, so they can't drift further apart than
+    // this - except mid-launch; afterwards the gap may only shrink (never a snap back)
     const other = f === p1 ? p2 : p1;
-    if (other && f.state !== 'ko' && other.state !== 'ko') f.x = Math.max(other.x - MAX_SEP, Math.min(other.x + MAX_SEP, f.x));
+    if (other && f.state !== 'ko' && other.state !== 'ko' && !(f.launchFrames > 0) && !(other.launchFrames > 0)) {
+      const sep = Math.abs(f.x - other.x);
+      const allowed = Math.max(MAX_SEP, Math.abs(prevX - other.x));
+      if (sep > allowed) f.x = other.x + Math.sign(f.x - other.x) * allowed;
+    }
 
     if (f.trailHealth > f.health) {
       f.trailHealth = Math.max(f.health, f.trailHealth - 0.55);
@@ -2713,6 +2727,43 @@
         size: 2.5 + Math.random() * 4.5,
         color: Math.random() < 0.45 ? '#8c0812' : '#d91122',
         life: 45 + Math.random() * 25
+      });
+    }
+  }
+
+  // Tekken-style guard effect: a burst of silver dust thrown off the guard (away from the
+  // attacker), soft silver puffs and a few white glints - no coloured ring
+  function spawnBlockDust(x, y, away) {
+    const S3 = stage3d();
+    if (S3 && S3.flash) S3.flash(x, y, '#dfe6ee', 0.45);
+    const silver = ['#f4f6fa', '#dfe4eb', '#c4cad4', '#a9b1bd', '#eef1f6'];
+    for (let i = 0; i < 24; i++) {
+      const ang = (away > 0 ? 0 : Math.PI) + (Math.random() - 0.5) * 2.4;
+      const spd = 1.4 + Math.random() * 4.6;
+      particles.push({
+        x: x + (Math.random() - 0.5) * 10, y: y + (Math.random() - 0.5) * 26,
+        vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 0.6,
+        drag: 0.88, grav: -0.025, grow: 0.06,
+        life: 26 + Math.random() * 18, maxLife: 44,
+        color: silver[i % silver.length], size: 2 + Math.random() * 3
+      });
+    }
+    for (let i = 0; i < 4; i++) {
+      particles.push({
+        x: x + away * (4 + Math.random() * 10), y: y + (Math.random() - 0.5) * 22,
+        vx: away * (0.6 + Math.random() * 1.2), vy: -0.3 - Math.random() * 0.4,
+        drag: 0.9, grow: 0.55,
+        life: 24 + Math.random() * 8, maxLife: 32,
+        color: 'rgba(214, 220, 230, 0.34)', size: 8 + Math.random() * 6
+      });
+    }
+    for (let i = 0; i < 5; i++) {
+      particles.push({
+        x: x + (Math.random() - 0.5) * 22, y: y + (Math.random() - 0.5) * 30,
+        vx: away * Math.random() * 1.5, vy: (Math.random() - 0.5) * 1.2,
+        drag: 0.85, glint: true,
+        life: 14 + Math.random() * 8, maxLife: 22,
+        color: '#ffffff', size: 7 + Math.random() * 6
       });
     }
   }
@@ -3156,17 +3207,32 @@
       const pt = particles[i];
       pt.x += pt.vx;
       pt.y += pt.vy;
+      if (pt.drag) { pt.vx *= pt.drag; pt.vy *= pt.drag; }
+      if (pt.grav) pt.vy += pt.grav;
+      if (pt.grow) pt.size += pt.grow;
       pt.life--;
       if (pt.life <= 0) {
         particles.splice(i, 1);
         continue;
       }
       ctx.save();
-      ctx.globalAlpha = pt.life / pt.maxLife;
+      ctx.globalAlpha = Math.min(1, pt.life / pt.maxLife);
       ctx.fillStyle = pt.color;
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
-      ctx.fill();
+      if (pt.glint) {
+        // four-point star sparkle
+        const r = pt.size * (0.6 + 0.4 * (pt.life / pt.maxLife));
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.beginPath();
+        ctx.moveTo(pt.x, pt.y - r); ctx.lineTo(pt.x + r * 0.18, pt.y - r * 0.18); ctx.lineTo(pt.x + r, pt.y);
+        ctx.lineTo(pt.x + r * 0.18, pt.y + r * 0.18); ctx.lineTo(pt.x, pt.y + r); ctx.lineTo(pt.x - r * 0.18, pt.y + r * 0.18);
+        ctx.lineTo(pt.x - r, pt.y); ctx.lineTo(pt.x - r * 0.18, pt.y - r * 0.18);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
 
@@ -3443,6 +3509,8 @@
 
   // ---- Tekken-style world camera ----
   let lastInFightClass = null;
+  // Test hook (only with ?debug=1 in the URL)
+  if (/[?&]debug=1/.test(location.search)) window.__br = { get p1() { return p1; }, get p2() { return p2; }, get view() { return VIEW; }, blockFx() { spawnBlockDust(p1.x + 34, p1.y - 130, -1); } };
   function isFightView() {
     return (
       !!p1 &&
@@ -3469,11 +3537,20 @@
     if (isFightView()) {
       // Zoom out as the fighters separate, back in when they close the distance
       const sep = Math.abs(p1.x - p2.x);
-      tz = Math.max(VIEW.minZoom, Math.min(VIEW.maxZoom, STAGE.width / (sep + 520)));
+      tz = Math.max(sep > MAX_SEP ? 0.3 : VIEW.minZoom, Math.min(VIEW.maxZoom, STAGE.width / (sep + 520)));
+      // High jumps: zoom out just enough that the whole sprite stays inside the view (the zoom is
+      // anchored on the floor, so height above ground scales by zoom). Portrait phones show only the
+      // 16:9 band, so keep a little margin there; desktop keeps the top HUD clear.
+      const portraitBand = document.body.classList.contains('in-fight') && window.innerHeight > window.innerWidth;
+      const headroom = STAGE.groundY - (portraitBand ? 10 : 70);
+      let tallest = 0;
+      for (const f of [p1, p2]) tallest = Math.max(tallest, STAGE.groundY - f.y + 268 * getFighterScale(f));
+      if (tallest > 0) tz = Math.max(0.3, Math.min(tz, headroom / tallest));
       tx = (p1.x + p2.x) / 2;
     }
     const k = isFightView() ? 0.085 : 0.3;
-    VIEW.zoom += (tz - VIEW.zoom) * k * 0.75;
+    // Zoom out fast (a launched fighter must stay in frame), ease back in slowly
+    VIEW.zoom += (tz - VIEW.zoom) * (tz < VIEW.zoom - 0.02 && isFightView() ? 0.22 : k * 0.75);
     VIEW.camX = clampCamX(VIEW.camX + (clampCamX(tx, tz) - VIEW.camX) * k, VIEW.zoom);
   }
 
@@ -3612,8 +3689,11 @@
   }
 
   // Main Loop: fixed-step simulation (PC 60 Hz, Mobile snappy 80 Hz) + cached stage + zero HUD thrashing
-  const MOBILE_STEP_MS = 1000 / 80;
-  const PC_STEP_MS = 1000 / 60;
+  // One snappy 80 Hz simulation on every device (was 60 Hz on PC, which felt sluggish)
+  const SIM_HZ = 80;
+  window.GAME_SIM_HZ = SIM_HZ;
+  const MOBILE_STEP_MS = 1000 / SIM_HZ;
+  const PC_STEP_MS = 1000 / SIM_HZ;
   let mobileLastTime = performance.now();
   let mobileAccumulator = 0;
 
@@ -3742,7 +3822,7 @@
       } else {
         if (gameMode === 'FIGHT') {
           timerTicks++;
-          const ticksPerSec = isMobileDevice() ? 80 : 60;
+          const ticksPerSec = SIM_HZ;
           if (timerTicks >= ticksPerSec) {
             timerTicks = 0;
             roundTimer = Math.max(0, roundTimer - 1);
@@ -3774,12 +3854,13 @@
     // high-refresh monitors (120/144 Hz) no longer speed the fight up
     {
       const ts = now || performance.now();
-      const dt = Math.min(80, Math.max(0, ts - mobileLastTime));
+      const dt = Math.min(125, Math.max(0, ts - mobileLastTime));
       mobileLastTime = ts;
       mobileAccumulator += dt;
       let steps = 0;
       const stepMs = isMobileDevice() ? MOBILE_STEP_MS : PC_STEP_MS;
-      while (mobileAccumulator >= stepMs - 0.5 && steps < 3) {
+      // Up to 8 catch-up steps: real-time speed holds down to ~10 fps (no slow motion on weak phones)
+      while (mobileAccumulator >= stepMs - 0.5 && steps < 8) {
         stepSimulation();
         mobileAccumulator -= stepMs;
         if (mobileAccumulator < 0) mobileAccumulator = 0;

@@ -2363,6 +2363,28 @@ function clearStage() {
   }
 }
 
+// Night stages: spectators and show-off NPCs self-illuminate from their own textures, so they
+// read clearly against dark backdrops (materials are shared templates: day stages restore them)
+function applyNightGlow(group, st) {
+  const k = st.night ? 0.55 : 0;
+  group.traverse((o) => {
+    const cat = o.userData.cat;
+    if (!cat || !(cat === 'crowd' || cat.startsWith('npc:'))) return;
+    o.traverse((q) => {
+      if (!q.isMesh) return;
+      [].concat(q.material).forEach((m) => {
+        if (!m || !m.emissive) return;
+        if (!m.userData.glowBase) m.userData.glowBase = { c: m.emissive.clone(), map: m.emissiveMap || null };
+        const b = m.userData.glowBase;
+        if (k > 0 && m.map) { m.emissive.setRGB(k, k, k); m.emissiveMap = m.map; }
+        else if (k > 0) m.emissive.copy(m.color || b.c).multiplyScalar(k * 0.6);
+        else { m.emissive.copy(b.c); m.emissiveMap = b.map; }
+        m.needsUpdate = true;
+      });
+    });
+  });
+}
+
 // Load (or switch to) a stage. Resolves true when visible.
 function load(idx) {
   if (!ready && !init()) return Promise.resolve(false);
@@ -2399,6 +2421,7 @@ function load(idx) {
       currentIdx = idx;
       scene.add(group);
       applyAtmosphere(STAGES[idx]);
+      applyNightGlow(group, STAGES[idx]);
       emit('progress', { idx, value: 1, done: true });
       return true;
     } catch (e) {
