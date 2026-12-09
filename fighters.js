@@ -4,6 +4,7 @@ const FIGHTERS = [
   {
     id: 'munna',
     name: 'Munna Thapa',
+    humanSheet: true,
     beastName: 'Bengal Tiger',
     portraitSrc: 'assets/Munna.jpg',
     desc: 'Agile mountain striker with razor Bengal Tiger claws & devastating kick knockback.',
@@ -239,7 +240,7 @@ function getFighterById(id) {
 // Preload multi-action PNG sprites from assets/sprites/
 // Actions: '' (idle), '_punch', '_kick' for both 'human' and 'beast' forms
 const SPRITE_CACHE = {};
-const SPRITE_VERSION = '6';
+const SPRITE_VERSION = '7';
 
 function preloadAllSprites() {
   const loadSpriteKey = (key) => {
@@ -271,6 +272,8 @@ function preloadAllSprites() {
 
   // Custom crouching & low-attack sprites for Vickey, Krishna & Adheesh (human & beast forms)
   [
+    'munna_human_low_punch',
+    'munna_human_low_kick',
     'munna_human_ko',
     'munna_beast_crouch',
     'munna_beast_low_punch',
