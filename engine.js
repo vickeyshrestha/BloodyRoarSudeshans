@@ -17,6 +17,9 @@
 
   // 2D world camera: pans to the fighters' midpoint and zooms out as they separate.
   // Anchored on the ground line so feet stay planted; the 3D camera mirrors it exactly.
+  // Tekken-style 3D arena: sidesteps / sidewalks rotate the fight axis inside the 3D world
+  let arenaYaw = 0;
+  const ARENA_YAW_MAX = 0.85;
   const VIEW = { camX: 480, zoom: 1, minZoom: 0.56, maxZoom: 1.06, wallMargin: 150 };
   const STAGE_COUNT_FALLBACK = 12;
   function stage3d() {
@@ -344,7 +347,8 @@
     block: false,
     punch: false,
     kick: false,
-    transform: false
+    transform: false,
+    jump: false
   };
   const lastSentGuestInput = {
     left: false,
@@ -402,7 +406,7 @@
       return;
     }
     const code = normalizeCode(e);
-    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(code)) {
+    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'KeyD'].includes(code)) {
       e.preventDefault();
     }
     if (!keysHeld.has(code)) {
@@ -1306,6 +1310,7 @@
             remoteInput.up = !!inp.up;
             remoteInput.down = !!inp.down;
             remoteInput.block = !!inp.block;
+            remoteInput.jump = !!inp.jump;
             if (inp.punch) remoteInput.punch = true;
             if (inp.kick) remoteInput.kick = true;
             if (inp.transform) remoteInput.transform = true;
@@ -1511,6 +1516,7 @@
       card.style.setProperty('--sky-mid', st.sky[1]);
       card.style.setProperty('--sky-low', st.sky[2]);
       card.style.setProperty('--accent', st.accent);
+      if (st.id) card.style.setProperty('--thumb', `url(assets/stage_thumbs/${st.id}.webp)`);
       card.innerHTML = `<span class="stage-card-num">${String(i + 1).padStart(2, '0')}</span><span class="stage-card-name">${escapeHtml(st.name)}</span><span class="stage-card-tag">${escapeHtml(st.tag)}</span>`;
       card.addEventListener('click', () => {
         if (stageSelectCtx && stageSelectCtx.readonly) return;
@@ -1731,6 +1737,7 @@
     nextStageIdx = null;
     VIEW.camX = 480;
     VIEW.zoom = 1;
+    arenaYaw = 0;
     p1 = createFighterState(f1Data, 260, 1, false);
     p2 = createFighterState(f2Data, 700, -1, !onlineRole);
     if (!onlineRole && arcadeStage === 5) {
@@ -1776,7 +1783,11 @@
   }
 
   function startRound() {
+    arenaYaw = 0;
     [p1, p2].forEach((f, idx) => {
+      f.sideEvade = 0;
+      f.sideBurst = 0;
+      f.sideHeld = 0;
       f.x = idx === 0 ? 260 : 700;
       f.y = STAGE.groundY;
       f.vx = 0;
@@ -1988,6 +1999,8 @@
   }
 
   function updateFighterInput(f, opponent) {
+    if (f.sideEvade > 0) f.sideEvade--;
+    if (f.sideBurst > 0) f.sideBurst--;
     if (f.state === 'ko' || f.state === 'victory') return;
 
     if (f.state === 'knockdown') {
@@ -2067,8 +2080,10 @@
     let punch = false;
     let kick = false;
     let transform = false;
+    let jump = false;
 
     if (!f.isCPU && !(onlineRole === 'host' && f === p2)) {
+      jump = keysHeld.has('KeyD') || keysHeld.has('Space');
       left = keysHeld.has('ArrowLeft');
       right = keysHeld.has('ArrowRight');
       up = keysHeld.has('ArrowUp');
@@ -2081,6 +2096,7 @@
       right = remoteInput.right;
       up = remoteInput.up;
       down = remoteInput.down;
+      jump = remoteInput.jump;
       punch = remoteInput.punch;
       kick = remoteInput.kick;
       transform = remoteInput.transform;
@@ -2091,8 +2107,9 @@
       const ai = computeCPUInput(f, opponent);
       left = ai.left;
       right = ai.right;
-      up = ai.up;
-      down = ai.down;
+      jump = ai.up;
+      up = ai.sideIn;
+      down = ai.sideOut;
       punch = ai.punch;
       kick = ai.kick;
       transform = ai.transform;
@@ -2139,13 +2156,27 @@
       return;
     }
 
-    if (down && grounded) {
-      f.state = 'crouch';
-      f.vx = 0;
-      return;
+    // ↑ / ↓ move the fighter through the 3D arena (into / out of the screen). The fight axis
+    // turns inside the 3D world and the camera orbits with it. A fresh tap is a quick
+    // sidestep that makes incoming attacks whiff; holding keeps sidewalking.
+    const side = up && !down ? -1 : down && !up ? 1 : 0;
+    let sidewalking = false;
+    if (side && grounded && !jump) {
+      if (f.sideHeld !== side) {
+        f.sideEvade = 16;
+        f.sideBurst = 12;
+        spawnDust(f.x, STAGE.groundY);
+      }
+      f.sideHeld = side;
+      const rate = f.sideBurst > 0 ? 0.034 : 0.016;
+      arenaYaw = Math.max(-ARENA_YAW_MAX, Math.min(ARENA_YAW_MAX, arenaYaw + side * f.facing * rate));
+      sidewalking = true;
+    } else {
+      f.sideHeld = 0;
     }
+    f.sidewalking = sidewalking ? side : 0;
 
-    if (up && grounded) {
+    if (jump && grounded) {
       // ~30% reduced jump velocity paired with lower gravity for weighty jump arcs
       f.vy = f.data.stats.jumpForce * 0.72;
       f.state = 'jump';
@@ -2170,6 +2201,10 @@
       } else {
         f.walkFrame = 0;
       }
+    } else if (sidewalking) {
+      f.vx = 0;
+      f.state = 'walk';
+      f.walkFrame++;
     } else {
       f.vx = 0;
       f.walkFrame = 0;
@@ -2184,6 +2219,10 @@
 
   // CPU AI scaled by Options Difficulty (easy = original approachable AI)
   function computeCPUInput(cpu, player) {
+    if (cpu.aiSideFrames > 0) {
+      cpu.aiSideFrames--;
+      return { left: false, right: false, up: false, down: false, block: false, punch: false, kick: false, transform: false, sideIn: cpu.aiSideDir < 0, sideOut: cpu.aiSideDir > 0 };
+    }
     const out = {
       left: false,
       right: false,
@@ -2224,7 +2263,14 @@
         return out;
       }
       if (cpu.aiReactionTimer === diffCfg.react) {
-        cpu.aiAction = Math.random() < diffCfg.blockProb ? 'block_ready' : 'pause';
+        const rr = Math.random();
+        if (rr < diffCfg.blockProb * 0.35) {
+          // Dodge by sidestepping into / out of the screen
+          cpu.aiSideFrames = 8 + Math.floor(Math.random() * 10);
+          cpu.aiSideDir = Math.random() < 0.5 ? -1 : 1;
+          return out;
+        }
+        cpu.aiAction = rr < diffCfg.blockProb ? 'block_ready' : 'pause';
       }
     } else {
       cpu.aiReactionTimer = 0;
@@ -2263,8 +2309,12 @@
       else if (r < 0.88) cpu.aiAction = 'pause';
       else cpu.aiAction = 'retreat';
     } else {
-      if (r < 0.72) cpu.aiAction = 'approach';
-      else if (r < 0.92) cpu.aiAction = 'pause';
+      if (r < 0.6) cpu.aiAction = 'approach';
+      else if (r < 0.74) {
+        // Circle the opponent through the 3D arena
+        cpu.aiSideFrames = 20 + Math.floor(Math.random() * 40);
+        cpu.aiSideDir = Math.random() < 0.5 ? -1 : 1;
+      } else if (r < 0.92) cpu.aiAction = 'pause';
       else out.up = true;
     }
 
@@ -2327,6 +2377,8 @@
   function checkAttackHit(attacker, defender, spec) {
     if (onlineRole === 'guest') return;
     if (defender.state === 'ko' || defender.state === 'transform' || defender.state === 'knockdown') return;
+    // Sidestep: the attack travels down the old fight line and whiffs
+    if (defender.sideEvade > 0) return;
 
     const defenderCrouching =
       defender.state === 'crouch' ||
@@ -3364,13 +3416,15 @@
       stageIdx: currentStageIdx,
       weather: weatherSystem ? weatherSystem.preset : 'sunny',
       p1: packFighterState(p1),
-      p2: packFighterState(p2)
+      p2: packFighterState(p2),
+      arenaYaw
     });
   }
 
   let lastGuestHudSig = '';
   function applyRemoteState(st) {
     if (!st || onlineRole !== 'guest') return;
+    if (typeof st.arenaYaw === 'number') arenaYaw = st.arenaYaw;
     if (
       typeof st.stageIdx === 'number' &&
       (st.stageIdx !== currentStageIdx ||
@@ -3576,6 +3630,7 @@
     else if (gameMode === 'ROUND_END' || gameMode === 'POST_MATCH_BANNER' || gameMode === 'MATCH_END' || gameMode === 'VICTORY_CUTSCENE') m = 'ko';
     S3.setMode(m);
     S3.setView(VIEW.camX, VIEW.zoom);
+    if (S3.setArenaYaw) S3.setArenaYaw(arenaYaw);
     if (p1 && p2 && isFightView()) {
       S3.setFocus(p1.x, p2.x);
       if (S3.setFighters) S3.setFighters([p1, p2].map(fighterShadowInfo));
@@ -3660,20 +3715,24 @@
       const curRight = keysHeld.has('ArrowRight');
       const curUp = keysHeld.has('ArrowUp');
       const curDown = keysHeld.has('ArrowDown');
+      const curJump = keysHeld.has('KeyD') || keysHeld.has('Space');
       const hasTrigger =
         keysJustPressed.has('KeyA') || keysJustPressed.has('KeyS') || keysJustPressed.has('KeyX');
       const dirChanged =
         curLeft !== lastSentGuestInput.left ||
         curRight !== lastSentGuestInput.right ||
         curUp !== lastSentGuestInput.up ||
-        curDown !== lastSentGuestInput.down;
+        curDown !== lastSentGuestInput.down ||
+        curJump !== !!lastSentGuestInput.jump;
 
       if (hasTrigger || dirChanged || onlineSyncTick % 12 === 0) {
         lastSentGuestInput.left = curLeft;
         lastSentGuestInput.right = curRight;
         lastSentGuestInput.up = curUp;
         lastSentGuestInput.down = curDown;
+        lastSentGuestInput.jump = curJump;
         OnlineManager.sendBroadcast('input', {
+          jump: curJump,
           left: curLeft,
           right: curRight,
           up: curUp,

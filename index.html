@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>Bloody Roar: Sudeshans</title>
-  <link rel="stylesheet" href="style.css?v=20261209" />
+  <link rel="stylesheet" href="style.css?v=20261209d" />
 </head>
 <body>
   <div id="game-shell">
@@ -117,6 +117,8 @@
           <div id="hud-key-A" class="hud-ctrl-pill"><kbd>A</kbd> <span>Punch (Combo &rarr; Kick)</span></div>
           <div id="hud-key-S" class="hud-ctrl-pill"><kbd>S</kbd> <span>Kick (Heavy Knockback)</span></div>
           <div id="hud-key-X" class="hud-ctrl-pill"><kbd>X</kbd> <span>Beast (&ge;50% Gauge)</span></div>
+          <div class="hud-ctrl-pill"><kbd>D</kbd> <span>Jump</span></div>
+          <div class="hud-ctrl-pill"><kbd>&uarr;</kbd><kbd>&darr;</kbd> <span>Move in 3D / Sidestep</span></div>
         </div>
 
         <!-- Mobile Touch Controls -->
@@ -138,6 +140,7 @@
             <button type="button" class="touch-btn act-btn act-a" data-key="KeyA"><span>A</span><small>PUNCH</small></button>
             <button type="button" class="touch-btn act-btn act-s" data-key="KeyS"><span>S</span><small>KICK</small></button>
             <button type="button" class="touch-btn act-btn act-x" data-key="KeyX"><span>X</span><small>BEAST</small></button>
+            <button type="button" class="touch-btn act-btn act-j" data-key="KeyD"><span>&#8679;</span><small>JUMP</small></button>
           </div>
         </div>
       </div>
@@ -513,8 +516,8 @@
   <script src="online.js?v=20261209"></script>
   <script src="fighters.js?v=20261209b"></script>
   <script src="weather.js?v=20261209"></script>
-  <script src="engine.js?v=20261209c"></script>
+  <script src="engine.js?v=20261209d"></script>
   <script type="importmap">{ "imports": { "three": "./lib/three/three.module.min.js" } }</script>
-  <script type="module" src="stage3d.js?v=20261209c"></script>
+  <script type="module" src="stage3d.js?v=20261209d"></script>
 </body>
 </html>

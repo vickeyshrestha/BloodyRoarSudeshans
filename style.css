@@ -113,8 +113,11 @@ body {
   cursor: pointer;
   color: #fff;
   font-family: inherit;
-  background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 62%, var(--sky-low) 100%);
-  box-shadow: inset 0 -26px 22px rgba(0, 0, 0, 0.55);
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0) 35%, rgba(0, 0, 0, 0.78) 100%),
+    var(--thumb, none) center / cover no-repeat,
+    linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 62%, var(--sky-low) 100%);
+  min-height: 86px;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -123,7 +126,7 @@ body {
 .stage-card:hover { transform: translateY(-2px); }
 .stage-card.active {
   border-color: var(--accent);
-  box-shadow: inset 0 -26px 22px rgba(0, 0, 0, 0.55), 0 0 14px var(--accent);
+  box-shadow: 0 0 16px var(--accent);
   transform: translateY(-3px);
 }
 .stage-card-num { position: absolute; top: 4px; left: 7px; font-size: 10px; font-weight: 900; opacity: 0.85; text-shadow: 0 1px 2px #000; }
@@ -1916,8 +1919,11 @@ kbd {
 
 .touch-actions {
   display: grid;
-  grid-template-columns: repeat(3, 68px);
+  grid-template-columns: repeat(2, 68px);
   gap: 10px;
+}
+.act-j {
+  border-color: rgba(120, 220, 140, 0.7);
 }
 
 .act-btn {
@@ -1966,7 +1972,7 @@ kbd {
     height: 132px;
   }
   .touch-actions {
-    grid-template-columns: repeat(3, 56px);
+    grid-template-columns: repeat(2, 56px);
     gap: 8px;
   }
   .act-btn {
@@ -2131,7 +2137,7 @@ kbd {
   }
   .has-stage3d #game-canvas { background: transparent !important; }
   .stage-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: 46dvh; overflow-y: auto; padding: 2px; }
-  .stage-card { min-height: 54px; }
+  .stage-card { min-height: 78px; }
   .stage-select-actions .arcade-btn { padding: 8px 12px; font-size: 13px; }
   .stage-sel-name { font-size: 24px; }
   .hud-top { gap: 6px; padding: 8px 8px 0; }
@@ -2143,7 +2149,7 @@ kbd {
 }
 @media (max-height: 560px) and (orientation: landscape) {
   .stage-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .stage-card { min-height: 48px; }
+  .stage-card { min-height: 58px; }
   .stage-card-tag { display: none; }
   .stage-select-actions { margin-top: 6px; }
 }
