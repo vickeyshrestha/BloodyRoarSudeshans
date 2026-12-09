@@ -420,6 +420,14 @@ class WeatherSystem {
   drawBackgroundWeather(ctx) {
     if (!this.enabled) return;
 
+    // With the real-time 3D stage, sky/clouds/sun come from the 3D scene: only keep falling particles
+    if (this.skyless) {
+      if (this.preset === 'rain') this._drawRainLayer(ctx, false);
+      else if (this.preset === 'snow') this._drawSnowLayer(ctx, false);
+      else if (this.preset === 'sunny') this._drawMotesLayer(ctx, false);
+      return;
+    }
+
     if (this.preset === 'rain') {
       ctx.save();
       ctx.fillStyle = 'rgba(18, 28, 46, 0.16)';

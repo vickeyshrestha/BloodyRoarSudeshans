@@ -9,21 +9,26 @@
     height: 540,
     floorTopY: 412, // Back horizon edge of the wooden floor
     groundY: 488,   // Fighters stand in the middle of the wooden floor (Street Fighter style)
-    leftBound: 76,
-    rightBound: 884,
+    // Invisible arena walls: the world is wider than one screen (Tekken-style camera zooms out to fit)
+    leftBound: -224,
+    rightBound: 1184,
     gravity: 0.42
   };
 
-  const STAGE_BG_PATHS = [1, 2, 4, 5, 6, 7, 8, 9, 10].map((n) => `assets/background${n}.jpg`);
-  const STAGE_BG_IMAGES = STAGE_BG_PATHS.map((src) => {
-    const img = new Image();
-    img.src = src;
-    return img;
-  });
-  let stageBgDeck = [];
-  let lastStageBgIdx = -1;
-  let currentStageBgIdx = 0;
-  let currentStageBg = STAGE_BG_IMAGES[0];
+  // 2D world camera: pans to the fighters' midpoint and zooms out as they separate.
+  // Anchored on the ground line so feet stay planted; the 3D camera mirrors it exactly.
+  const VIEW = { camX: 480, zoom: 1, minZoom: 0.56, maxZoom: 1.06, wallMargin: 150 };
+  const STAGE_COUNT_FALLBACK = 12;
+  function stage3d() {
+    return window.Stage3D && window.Stage3D.isActive() ? window.Stage3D : null;
+  }
+  function stageCount() {
+    return window.Stage3D ? window.Stage3D.count : STAGE_COUNT_FALLBACK;
+  }
+  let stageDeck = [];
+  let lastStageIdx = -1;
+  let currentStageIdx = 0;
+  let nextStageIdx = null; // set by Stage Select / rematch to force the next match's arena
   const NPC_SPECTATOR_IMAGES = [1, 2, 3, 4, 5].map((n) => {
     const img = new Image();
     img.src = `assets/sprites/npc_${n}.png`;
@@ -159,37 +164,44 @@
     }
   }
 
-  function pickRandomStageBackground(forcedIdx = null, forcedWeather = null) {
+  function pickStage(forcedIdx = null, forcedWeather = null) {
+    const count = stageCount();
     let nextIdx;
-    if (typeof forcedIdx === 'number' && STAGE_BG_IMAGES[forcedIdx]) {
+    if (typeof forcedIdx === 'number' && forcedIdx >= 0 && forcedIdx < count) {
       nextIdx = forcedIdx;
+      stageDeck = stageDeck.filter((i) => i !== nextIdx);
     } else {
-      if (stageBgDeck.length === 0) {
-        stageBgDeck = STAGE_BG_IMAGES.map((_, idx) => idx);
-        for (let i = stageBgDeck.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [stageBgDeck[i], stageBgDeck[j]] = [stageBgDeck[j], stageBgDeck[i]];
-        }
-        // Never repeat the immediately previous background on reshuffle
-        if (stageBgDeck.length > 1 && stageBgDeck[stageBgDeck.length - 1] === lastStageBgIdx) {
-          const swapIdx = 0;
-          [stageBgDeck[stageBgDeck.length - 1], stageBgDeck[swapIdx]] = [
-            stageBgDeck[swapIdx],
-            stageBgDeck[stageBgDeck.length - 1]
-          ];
+      if (stageDeck.length === 0) {
+        stageDeck = shuffleArray(Array.from({ length: count }, (_, i) => i));
+        // Never repeat the immediately previous arena on reshuffle
+        if (stageDeck.length > 1 && stageDeck[stageDeck.length - 1] === lastStageIdx) {
+          [stageDeck[stageDeck.length - 1], stageDeck[0]] = [stageDeck[0], stageDeck[stageDeck.length - 1]];
         }
       }
-      nextIdx = stageBgDeck.pop();
+      nextIdx = stageDeck.pop();
     }
-    lastStageBgIdx = nextIdx;
-    currentStageBgIdx = nextIdx;
-    currentStageBg = STAGE_BG_IMAGES[nextIdx];
+    lastStageIdx = nextIdx;
+    currentStageIdx = nextIdx;
+    const S3 = window.Stage3D;
+    const meta = S3 && S3.STAGES[nextIdx];
     if (weatherSystem) {
-      if (forcedWeather) weatherSystem.setPreset(forcedWeather);
+      const preset = forcedWeather || (meta ? meta.weather[Math.floor(Math.random() * meta.weather.length)] : null);
+      if (preset) weatherSystem.setPreset(preset);
       else weatherSystem.resetForStage();
+    }
+    if (S3 && S3.isActive()) {
+      S3.setWeather(weatherSystem ? weatherSystem.preset : 'sunny');
+      S3.load(nextIdx);
+      // Warm the cache for the arena most likely to come next (arcade ladder)
+      if (stageDeck.length) S3.preload(stageDeck[stageDeck.length - 1]);
     }
     spawnBackgroundProps();
     spawnBackgroundSpectators();
+  }
+
+  function stageName(idx) {
+    const S3 = window.Stage3D;
+    return S3 && S3.STAGES[idx] ? S3.STAGES[idx].name : `ARENA ${idx + 1}`;
   }
 
   // DOM References
@@ -237,6 +249,15 @@
   const prologueVideo = document.getElementById('prologue-video');
   const hudScoreBox = document.getElementById('hud-score-box');
   const vsStageBadge = document.getElementById('vs-stage-badge');
+  const stageSelectScreen = document.getElementById('stage-select-screen');
+  const stageGridEl = document.getElementById('stage-grid');
+  const stageSelNameEl = document.getElementById('stage-sel-name');
+  const stageSelTagEl = document.getElementById('stage-sel-tag');
+  const stageSelNoteEl = document.getElementById('stage-sel-note');
+  const stageProgressFill = document.getElementById('stage-progress-fill');
+  const btnStageConfirm = document.getElementById('btn-stage-confirm');
+  const btnStageRandom = document.getElementById('btn-stage-random');
+  const btnStageBack = document.getElementById('btn-stage-back');
 
   const btnStart = document.getElementById('btn-start');
   const btnModeArcade = document.getElementById('btn-mode-arcade');
@@ -403,6 +424,8 @@
       continueFromStory();
     } else if (gameMode === 'SELECT') {
       handleSelectKey(code);
+    } else if (gameMode === 'STAGE_SELECT') {
+      handleStageSelectKey(code);
     } else if (gameMode === 'VS' && (code === 'Enter' || code === 'Space')) {
       if (!onlineRole) vsTimer = 1;
     } else if (gameMode === 'BOSS_INTRO' && (code === 'Enter' || code === 'Space')) {
@@ -431,14 +454,7 @@
     const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
     if (req && !fsEl) {
       Promise.resolve(req.call(target))
-        .then(() => {
-          if (screen.orientation && screen.orientation.lock) {
-            screen.orientation.lock('landscape').catch(() => {});
-          }
-        })
         .catch(() => {});
-    } else if (screen.orientation && screen.orientation.lock) {
-      screen.orientation.lock('landscape').catch(() => {});
     }
   }
 
@@ -530,6 +546,7 @@
   btnPauseRestart.addEventListener('click', () => {
     isPaused = false;
     pauseScreen.classList.add('hidden');
+    nextStageIdx = currentStageIdx;
     startMatch(p1.data, p2.data);
   });
   btnPauseMenu.addEventListener('click', goToMenu);
@@ -540,6 +557,7 @@
       document.getElementById('victory-subtitle').textContent = 'Rematch requested! Waiting for opponent...';
       OnlineManager.sendBroadcast('rematch_request', { from: playerName });
     } else {
+      nextStageIdx = currentStageIdx;
       startMatch(p1.data, p2.data);
     }
   });
@@ -553,6 +571,7 @@
   btnRematchAccept.addEventListener('click', () => {
     SoundFX.playMenuConfirm();
     OnlineManager.sendBroadcast('rematch_accept', {});
+    nextStageIdx = currentStageIdx;
     startMatch(p1.data, p2.data);
   });
   btnRematchDecline.addEventListener('click', () => {
@@ -862,6 +881,7 @@
       storyScreen,
       selectScreen,
       vsScreen,
+      stageSelectScreen,
       bossChallengeScreen,
       victoryScreen,
       creditsCutscene,
@@ -1135,6 +1155,7 @@
   }
 
   function enterOnlineFighterSelect() {
+    pendingOnlineStage = null;
     onlineHostFighterId = null;
     onlineGuestFighterId = null;
     onlineLocalConfirmed = false;
@@ -1194,7 +1215,22 @@
     }
     const localFighterId = onlineRole === 'host' ? onlineHostFighterId : onlineGuestFighterId;
     OnlineManager.logPlayerVisit({ playerName, mode: 'online', fighterId: localFighterId });
-    startMatch(getFighterById(onlineHostFighterId), getFighterById(onlineGuestFighterId));
+    if (onlineRole === 'host') {
+      openStageSelect({
+        kicker: 'ONLINE • YOU PICK THE ARENA',
+        autoSeconds: 15,
+        onConfirm: (idx) => {
+          const meta = window.Stage3D && window.Stage3D.STAGES[idx];
+          const weather = meta ? meta.weather[Math.floor(Math.random() * meta.weather.length)] : null;
+          OnlineManager.sendBroadcast('stage_pick', { stageIdx: idx, weather });
+          startOnlineMatchOnStage(idx, weather);
+        }
+      });
+    } else if (pendingOnlineStage) {
+      startOnlineMatchOnStage(pendingOnlineStage.stageIdx, pendingOnlineStage.weather);
+    } else {
+      openStageSelect({ kicker: 'ONLINE • HOST IS PICKING THE ARENA...', readonly: true, note: 'Waiting for host...' });
+    }
   }
 
   async function goToOnline() {
@@ -1278,6 +1314,7 @@
         onRematchRequest: (payload) => handleIncomingRematchRequest(payload),
         onRematchAccept: () => {
           SoundFX.playMenuConfirm();
+          nextStageIdx = currentStageIdx;
           startMatch(p1.data, p2.data);
         },
         onRematchDecline: () => {
@@ -1286,7 +1323,7 @@
           goToMenu();
         },
         onPeerLeave: () => {
-          if (gameMode === 'FIGHT' || gameMode === 'ROUND_INTRO' || (gameMode === 'SELECT' && onlineRole)) {
+          if (gameMode === 'FIGHT' || gameMode === 'ROUND_INTRO' || ((gameMode === 'SELECT' || gameMode === 'STAGE_SELECT') && onlineRole)) {
             showBanner('OPPONENT LEFT', 'Returning to menu...', 90);
           }
         }
@@ -1322,11 +1359,14 @@
 
       OnlineManager.connectChannel(code, {
         onFighterPick: (payload) => handleOnlineFighterPick(payload),
+        onStagePick: (payload) => handleRemoteStagePick(payload),
+        onStageHover: (payload) => handleRemoteStageHover(payload),
         onRemoteState: (st) => applyRemoteState(st),
         onMatchEnd: (payload) => handleOnlineMatchEnd(payload),
         onRematchRequest: (payload) => handleIncomingRematchRequest(payload),
         onRematchAccept: () => {
           SoundFX.playMenuConfirm();
+          nextStageIdx = currentStageIdx;
           startMatch(p1.data, p2.data);
         },
         onRematchDecline: () => {
@@ -1335,7 +1375,7 @@
           goToMenu();
         },
         onPeerLeave: () => {
-          if (gameMode === 'FIGHT' || gameMode === 'ROUND_INTRO' || (gameMode === 'SELECT' && onlineRole)) {
+          if (gameMode === 'FIGHT' || gameMode === 'ROUND_INTRO' || ((gameMode === 'SELECT' || gameMode === 'STAGE_SELECT') && onlineRole)) {
             showBanner('HOST DISCONNECTED', 'Returning to menu...', 90);
           }
         }
@@ -1444,10 +1484,167 @@
       tryStartOnlineMatchFromSelect();
       return;
     }
-    startArcadeLadder(playerFighter);
+    openStageSelect({
+      kicker: 'ARCADE • CHOOSE YOUR FIRST BATTLEGROUND',
+      onConfirm: (idx) => startArcadeLadder(playerFighter, idx),
+      onBack: () => goToSelect()
+    });
   }
 
-  function startArcadeLadder(playerFighter) {
+  // ---- Stage Select (live 3D preview behind the overlay) ----
+  let stageSelectIdx = 0;
+  let stageSelectCtx = null;
+  let stageSelectTimer = null;
+  let stageHoverSentAt = 0;
+  let pendingOnlineStage = null;
+
+  function buildStageGrid() {
+    if (!stageGridEl || stageGridEl.childElementCount) return;
+    const S3 = window.Stage3D;
+    const list = S3 ? S3.STAGES : Array.from({ length: STAGE_COUNT_FALLBACK }, (_, i) => ({ index: i, name: `ARENA ${i + 1}`, tag: '', sky: ['#222', '#444', '#111'], accent: '#ffd166' }));
+    list.forEach((st, i) => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'stage-card';
+      card.dataset.idx = String(i);
+      card.style.setProperty('--sky-top', st.sky[0]);
+      card.style.setProperty('--sky-mid', st.sky[1]);
+      card.style.setProperty('--sky-low', st.sky[2]);
+      card.style.setProperty('--accent', st.accent);
+      card.innerHTML = `<span class="stage-card-num">${String(i + 1).padStart(2, '0')}</span><span class="stage-card-name">${escapeHtml(st.name)}</span><span class="stage-card-tag">${escapeHtml(st.tag)}</span>`;
+      card.addEventListener('click', () => {
+        if (stageSelectCtx && stageSelectCtx.readonly) return;
+        if (stageSelectIdx === i) confirmStageSelect();
+        else highlightStage(i);
+      });
+      stageGridEl.appendChild(card);
+    });
+  }
+
+  function highlightStage(idx, { silent = false } = {}) {
+    const count = stageCount();
+    stageSelectIdx = ((idx % count) + count) % count;
+    if (stageGridEl) {
+      [...stageGridEl.children].forEach((c, i) => c.classList.toggle('active', i === stageSelectIdx));
+      const active = stageGridEl.children[stageSelectIdx];
+      if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+    const meta = window.Stage3D && window.Stage3D.STAGES[stageSelectIdx];
+    if (stageSelNameEl) stageSelNameEl.textContent = meta ? meta.name : stageName(stageSelectIdx);
+    if (stageSelTagEl) stageSelTagEl.textContent = meta ? meta.tag : '';
+    if (meta && stageSelectScreen) stageSelectScreen.style.setProperty('--stage-accent', meta.accent);
+    if (!silent) SoundFX.playMenuSelect();
+    const S3 = stage3d();
+    if (S3) {
+      if (stageProgressFill) stageProgressFill.style.width = S3.isLoaded(stageSelectIdx) ? '100%' : '4%';
+      S3.setWeather(meta ? meta.weather[0] : 'sunny');
+      S3.load(stageSelectIdx);
+    }
+    if (onlineRole === 'host' && stageSelectCtx && !stageSelectCtx.readonly) {
+      const now = Date.now();
+      if (now - stageHoverSentAt > 150) {
+        stageHoverSentAt = now;
+        OnlineManager.sendBroadcast('stage_hover', { stageIdx: stageSelectIdx });
+      }
+    }
+  }
+
+  // stage3d.js is an ES module (deferred), so it may register after this script runs
+  function attachStage3DListeners() {
+    if (!window.Stage3D || attachStage3DListeners.done) return;
+    attachStage3DListeners.done = true;
+    window.Stage3D.on('progress', ({ idx, value }) => {
+      if (gameMode === 'STAGE_SELECT' && idx === stageSelectIdx && stageProgressFill) {
+        stageProgressFill.style.width = `${Math.max(4, Math.round(value * 100))}%`;
+      }
+    });
+  }
+  attachStage3DListeners();
+  window.addEventListener('stage3d-ready', attachStage3DListeners);
+
+  function openStageSelect({ kicker = 'CHOOSE YOUR BATTLEGROUND', onConfirm, onBack, readonly = false, autoSeconds = 0, note = '' }) {
+    buildStageGrid();
+    stageSelectCtx = { onConfirm, onBack, readonly };
+    gameMode = 'STAGE_SELECT';
+    hudEl.classList.add('hidden');
+    const k = document.getElementById('stage-sel-kicker');
+    if (k) k.textContent = kicker;
+    stageSelectScreen.classList.toggle('readonly', !!readonly);
+    if (btnStageConfirm) btnStageConfirm.classList.toggle('hidden', !!readonly);
+    if (btnStageRandom) btnStageRandom.classList.toggle('hidden', !!readonly);
+    if (btnStageBack) btnStageBack.classList.toggle('hidden', !onBack);
+    if (stageSelNoteEl) stageSelNoteEl.textContent = note;
+    showOnlyScreen(stageSelectScreen);
+    highlightStage(readonly ? stageSelectIdx : (currentStageIdx || 0), { silent: true });
+    if (stageSelectTimer) clearInterval(stageSelectTimer);
+    stageSelectTimer = null;
+    if (autoSeconds > 0) {
+      let left = autoSeconds;
+      if (stageSelNoteEl) stageSelNoteEl.textContent = `${note} AUTO-PICK IN ${left}s`;
+      stageSelectTimer = setInterval(() => {
+        left--;
+        if (gameMode !== 'STAGE_SELECT') { clearInterval(stageSelectTimer); stageSelectTimer = null; return; }
+        if (stageSelNoteEl) stageSelNoteEl.textContent = `${note} AUTO-PICK IN ${Math.max(0, left)}s`;
+        if (left <= 0) { clearInterval(stageSelectTimer); stageSelectTimer = null; confirmStageSelect(); }
+      }, 1000);
+    }
+  }
+
+  function confirmStageSelect() {
+    if (!stageSelectCtx || stageSelectCtx.readonly || gameMode !== 'STAGE_SELECT') return;
+    if (stageSelectTimer) { clearInterval(stageSelectTimer); stageSelectTimer = null; }
+    SoundFX.playMenuConfirm();
+    const cb = stageSelectCtx.onConfirm;
+    stageSelectCtx = null;
+    if (cb) cb(stageSelectIdx);
+  }
+
+  function handleStageSelectKey(code) {
+    if (!stageSelectCtx || stageSelectCtx.readonly) return;
+    const cols = stageGridEl ? Math.max(1, Math.round(stageGridEl.clientWidth / ((stageGridEl.firstElementChild && stageGridEl.firstElementChild.clientWidth) || 1))) : 4;
+    if (code === 'ArrowRight' || code === 'KeyD') highlightStage(stageSelectIdx + 1);
+    else if (code === 'ArrowLeft' || code === 'KeyA') highlightStage(stageSelectIdx - 1);
+    else if (code === 'ArrowDown') highlightStage(stageSelectIdx + cols);
+    else if (code === 'ArrowUp') highlightStage(stageSelectIdx - cols);
+    else if (code === 'KeyR') highlightStage(Math.floor(Math.random() * stageCount()));
+    else if (code === 'Enter' || code === 'Space') confirmStageSelect();
+    else if (code === 'Escape' && stageSelectCtx.onBack) { const b = stageSelectCtx.onBack; stageSelectCtx = null; b(); }
+  }
+
+  if (btnStageConfirm) btnStageConfirm.addEventListener('click', confirmStageSelect);
+  if (btnStageRandom) btnStageRandom.addEventListener('click', () => {
+    let r = Math.floor(Math.random() * stageCount());
+    if (r === stageSelectIdx) r = (r + 1) % stageCount();
+    highlightStage(r);
+  });
+  if (btnStageBack) btnStageBack.addEventListener('click', () => {
+    if (stageSelectTimer) { clearInterval(stageSelectTimer); stageSelectTimer = null; }
+    const b = stageSelectCtx && stageSelectCtx.onBack;
+    stageSelectCtx = null;
+    SoundFX.playMenuSelect();
+    if (b) b();
+  });
+
+  function startOnlineMatchOnStage(idx, weather) {
+    pendingOnlineStage = null;
+    nextStageIdx = idx;
+    if (weatherSystem && weather) weatherSystem.setPreset(weather);
+    startMatch(getFighterById(onlineHostFighterId), getFighterById(onlineGuestFighterId));
+    if (weather && weatherSystem && weatherSystem.preset !== weather) pickStage(idx, weather);
+  }
+
+  function handleRemoteStagePick(payload) {
+    if (onlineRole !== 'guest' || !payload || typeof payload.stageIdx !== 'number') return;
+    if (gameMode === 'STAGE_SELECT') startOnlineMatchOnStage(payload.stageIdx, payload.weather);
+    else pendingOnlineStage = payload;
+  }
+
+  function handleRemoteStageHover(payload) {
+    if (onlineRole !== 'guest' || gameMode !== 'STAGE_SELECT' || !payload) return;
+    highlightStage(payload.stageIdx, { silent: true });
+  }
+
+  function startArcadeLadder(playerFighter, firstStageIdx = null) {
     onlineRole = null;
     arcadeScore = 0;
     liveMatchScore = 0;
@@ -1462,6 +1659,8 @@
     const boss = getFighterById('vickey');
     arcadeOpponents = [nonBossPool[0], nonBossPool[1], nonBossPool[2], nonBossPool[3], boss];
     arcadeStage = 1;
+    stageDeck = [];
+    nextStageIdx = typeof firstStageIdx === 'number' ? firstStageIdx : null;
     startMatch(playerFighter, arcadeOpponents[0]);
   }
 
@@ -1528,7 +1727,10 @@
     particles = [];
     floatingTexts = [];
 
-    pickRandomStageBackground();
+    pickStage(nextStageIdx);
+    nextStageIdx = null;
+    VIEW.camX = 480;
+    VIEW.zoom = 1;
     p1 = createFighterState(f1Data, 260, 1, false);
     p2 = createFighterState(f2Data, 700, -1, !onlineRole);
     if (!onlineRole && arcadeStage === 5) {
@@ -1549,6 +1751,7 @@
         vsStageBadge.textContent =
           arcadeStage === 5 ? 'FINAL STAGE • CLASS BOSS' : `STAGE ${arcadeStage} OF 5`;
       }
+      vsStageBadge.textContent += ` • ${stageName(currentStageIdx)}`;
     }
     document.getElementById('vs-p1-name').textContent = onlineRole
       ? `${onlineHostName.toUpperCase()} (${f1Data.name.toUpperCase()})`
@@ -2664,56 +2867,17 @@
     }
   }
 
-  // Stage Background (random photo from assets/background1..10.jpg, aspect-safe without stretching)
+  // 2D fallback stage (only used when WebGL is unavailable; the real stage is 3D in stage3d.js)
   let mobileStageCacheCanvas = null;
   let mobileStageCacheKey = '';
 
   function renderStageToContext(targetCtx) {
-    const bg = currentStageBg;
-    if (bg && bg.complete && bg.naturalWidth > 0) {
-      const iw = bg.naturalWidth;
-      const ih = bg.naturalHeight;
-
-      if (iw >= ih) {
-        // Landscape photo: cover cleanly, biased slightly upward so faces stay visible
-        const scale = Math.max(STAGE.width / iw, STAGE.height / ih);
-        const dw = iw * scale;
-        const dh = ih * scale;
-        const dx = (STAGE.width - dw) / 2;
-        const dy = (STAGE.height - dh) * 0.25;
-        targetCtx.drawImage(bg, dx, dy, dw, dh);
-      } else {
-        // Portrait photo: skip expensive GPU blur on mobile for 60 FPS performance
-        if (!isMobileDevice()) {
-          targetCtx.save();
-          targetCtx.filter = 'blur(14px) brightness(0.42)';
-          const coverScale = Math.max(STAGE.width / iw, STAGE.height / ih);
-          const cw = iw * coverScale;
-          const ch = ih * coverScale;
-          targetCtx.drawImage(bg, (STAGE.width - cw) / 2, (STAGE.height - ch) / 2, cw, ch);
-          targetCtx.restore();
-        } else {
-          targetCtx.fillStyle = '#0b0d14';
-          targetCtx.fillRect(0, 0, STAGE.width, STAGE.floorTopY);
-        }
-
-        const containScale = Math.min(STAGE.width / iw, STAGE.height / ih);
-        const dw = iw * containScale;
-        const dh = ih * containScale;
-        targetCtx.drawImage(bg, (STAGE.width - dw) / 2, (STAGE.height - dh) / 2, dw, dh);
-      }
-
-      // Subtle dark contrast overlay so fighters & HUD stay crisp
-      targetCtx.fillStyle = 'rgba(7, 8, 14, 0.34)';
-      targetCtx.fillRect(0, 0, STAGE.width, STAGE.floorTopY);
-    } else {
-      const sky = targetCtx.createLinearGradient(0, 0, 0, STAGE.floorTopY);
-      sky.addColorStop(0, '#07080d');
-      sky.addColorStop(0.55, '#151824');
-      sky.addColorStop(1, '#261822');
-      targetCtx.fillStyle = sky;
-      targetCtx.fillRect(0, 0, STAGE.width, STAGE.floorTopY);
-    }
+    const sky = targetCtx.createLinearGradient(0, 0, 0, STAGE.floorTopY);
+    sky.addColorStop(0, '#07080d');
+    sky.addColorStop(0.55, '#151824');
+    sky.addColorStop(1, '#261822');
+    targetCtx.fillStyle = sky;
+    targetCtx.fillRect(0, 0, STAGE.width, STAGE.floorTopY);
 
     // Polished Wooden Dojo Floor (starts at floorTopY; fighters stand in the middle at groundY)
     const floorH = STAGE.height - STAGE.floorTopY;
@@ -2753,9 +2917,13 @@
   }
 
   function drawStage() {
+    if (stage3d()) {
+      // 3D stage renders behind this transparent canvas
+      ctx.clearRect(-40, -40, STAGE.width + 80, STAGE.height + 80);
+      return;
+    }
     if (isMobileDevice()) {
-      const bg = currentStageBg;
-      const cacheKey = bg && bg.complete && bg.naturalWidth > 0 ? bg.src : 'fallback';
+      const cacheKey = 'fallback';
       if (!mobileStageCacheCanvas || mobileStageCacheKey !== cacheKey) {
         if (!mobileStageCacheCanvas) {
           mobileStageCacheCanvas = document.createElement('canvas');
@@ -2773,7 +2941,7 @@
   }
 
   function drawBackgroundProps() {
-    if (!bgProps.length) return;
+    if (!bgProps.length || stage3d()) return;
     ctx.save();
     for (let i = 0; i < bgProps.length; i++) {
       const prop = bgProps[i];
@@ -2793,7 +2961,7 @@
   }
 
   function drawBackgroundSpectators() {
-    if (!bgSpectators.length) return;
+    if (!bgSpectators.length || stage3d()) return;
     const excited =
       gameMode === 'ROUND_END' ||
       (p1 && p1.comboCount >= 2) ||
@@ -3191,7 +3359,7 @@
       roundNumber,
       roundTimer,
       lastWinner: !lastRoundWinner ? 'draw' : lastRoundWinner === p1 ? 'p1' : 'p2',
-      stageIdx: currentStageBgIdx,
+      stageIdx: currentStageIdx,
       weather: weatherSystem ? weatherSystem.preset : 'sunny',
       p1: packFighterState(p1),
       p2: packFighterState(p2)
@@ -3203,10 +3371,10 @@
     if (!st || onlineRole !== 'guest') return;
     if (
       typeof st.stageIdx === 'number' &&
-      (st.stageIdx !== currentStageBgIdx ||
+      (st.stageIdx !== currentStageIdx ||
         (weatherSystem && st.weather && weatherSystem.preset !== st.weather))
     ) {
-      pickRandomStageBackground(st.stageIdx, st.weather || null);
+      pickStage(st.stageIdx, st.weather || null);
     }
     const rNum = st.roundNumber ?? roundNumber;
     if (st.gameMode && st.gameMode !== gameMode) {
@@ -3262,6 +3430,69 @@
       lastGuestHudSig = sig;
       updateHUD();
     }
+  }
+
+  // ---- Tekken-style world camera ----
+  function isFightView() {
+    return (
+      !!p1 &&
+      !!p2 &&
+      (gameMode === 'ROUND_INTRO' ||
+        gameMode === 'FIGHT' ||
+        gameMode === 'ROUND_END' ||
+        gameMode === 'POST_MATCH_BANNER' ||
+        gameMode === 'MATCH_END')
+    );
+  }
+
+  function clampCamX(x, zoom) {
+    const half = STAGE.width / 2 / zoom;
+    const lo = STAGE.leftBound - VIEW.wallMargin + half;
+    const hi = STAGE.rightBound + VIEW.wallMargin - half;
+    if (lo > hi) return (STAGE.leftBound + STAGE.rightBound) / 2;
+    return Math.max(lo, Math.min(hi, x));
+  }
+
+  function updateViewCamera() {
+    let tx = STAGE.width / 2;
+    let tz = 1;
+    if (isFightView()) {
+      // Zoom out as the fighters separate, back in when they close the distance
+      const sep = Math.abs(p1.x - p2.x);
+      tz = Math.max(VIEW.minZoom, Math.min(VIEW.maxZoom, STAGE.width / (sep + 520)));
+      tx = (p1.x + p2.x) / 2;
+    }
+    const k = isFightView() ? 0.085 : 0.3;
+    VIEW.zoom += (tz - VIEW.zoom) * k * 0.75;
+    VIEW.camX = clampCamX(VIEW.camX + (clampCamX(tx, tz) - VIEW.camX) * k, VIEW.zoom);
+  }
+
+  // Screen = (world - cam) * zoom, anchored on the ground line so fighters stay planted
+  function applyWorldTransform(c) {
+    c.translate(STAGE.width / 2, STAGE.groundY);
+    c.scale(VIEW.zoom, VIEW.zoom);
+    c.translate(-VIEW.camX, -STAGE.groundY);
+  }
+
+  let lastShakeSeen = 0;
+  function syncStage3D() {
+    const S3 = stage3d();
+    if (!S3) return;
+    let m = 'menu';
+    if (gameMode === 'VS' || gameMode === 'BOSS_INTRO') m = 'intro';
+    else if (gameMode === 'FIGHT' || gameMode === 'ROUND_INTRO') m = 'fight';
+    else if (gameMode === 'ROUND_END' || gameMode === 'POST_MATCH_BANNER' || gameMode === 'MATCH_END' || gameMode === 'VICTORY_CUTSCENE') m = 'ko';
+    S3.setMode(m);
+    S3.setView(VIEW.camX, VIEW.zoom);
+    if (p1 && p2 && isFightView()) S3.setFocus(p1.x, p2.x);
+    // Hits shake the 3D camera too and get the 3D crowd roaring
+    if (shakeFrames > lastShakeSeen) {
+      S3.shake(Math.min(0.3, (shakeIntensity || 4) * 0.02));
+      S3.cheer(Math.min(1, 0.45 + (shakeIntensity || 4) * 0.06));
+    }
+    lastShakeSeen = shakeFrames;
+    if ((p1 && p1.comboCount >= 2) || (p2 && p2.comboCount >= 2)) S3.cheer(0.5);
+    if (m === 'ko') S3.cheer(0.9);
   }
 
   // Main Loop: PC runs 1 step/rAF (untouched); Mobile uses snappy 80Hz delta-time + cached stage + zero HUD thrashing
@@ -3441,7 +3672,12 @@
       updateHUD();
     }
 
-    if (weatherSystem) weatherSystem.update();
+    if (weatherSystem) {
+      weatherSystem.skyless = !!stage3d();
+      weatherSystem.update();
+    }
+    updateViewCamera();
+    syncStage3D();
     ctx.save();
     if (shakeFrames > 0) {
       shakeFrames--;
@@ -3463,10 +3699,13 @@
       p1 &&
       p2
     ) {
+      ctx.save();
+      applyWorldTransform(ctx);
       drawFighter(ctx, p1, globalTime);
       drawFighter(ctx, p2, globalTime);
       drawDebugBoxes();
       renderEffects();
+      ctx.restore();
       if (weatherSystem) weatherSystem.drawForegroundWeather(ctx);
     } else if (gameMode === 'VICTORY_CUTSCENE' && p1) {
       drawTrophyCutscene(ctx, p1, globalTime);
