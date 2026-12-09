@@ -1919,11 +1919,8 @@ kbd {
 
 .touch-actions {
   display: grid;
-  grid-template-columns: repeat(2, 68px);
+  grid-template-columns: repeat(3, 68px);
   gap: 10px;
-}
-.act-j {
-  border-color: rgba(120, 220, 140, 0.7);
 }
 
 .act-btn {
@@ -1972,7 +1969,7 @@ kbd {
     height: 132px;
   }
   .touch-actions {
-    grid-template-columns: repeat(2, 56px);
+    grid-template-columns: repeat(3, 56px);
     gap: 8px;
   }
   .act-btn {

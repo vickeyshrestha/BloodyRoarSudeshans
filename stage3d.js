@@ -42,13 +42,13 @@ const NPC = {
   shadowDragon: { file: 'chovar_ko_putali.glb', fwd: 'z', size: 11, flap: 1.15 },
   violetDragon: { file: 'stage2_2_mid.glb', fwd: 'z', size: 12, flap: 0.9 },
   antlerBeast: { file: 'stage2_2_boss.glb', fwd: 'z', size: 3.6 },
-  raptor: { file: 'stage2_2_raptor.glb', fwd: 'z', size: 3.4 },
-  trike: { file: 'stage2_2_trike.glb', fwd: 'z', size: 8 },
-  stego: { file: 'stage2_2_stego.glb', fwd: 'z', size: 9 },
+  raptor: { file: 'stage2_2_raptor.glb', fwd: 'z', size: 3.4, gait: { legs: 2, hip: 0.5, amp: 0.55, freq: 7.5 } },
+  trike: { file: 'stage2_2_trike.glb', fwd: 'z', size: 8, gait: { legs: 4, hip: 0.42, amp: 0.32, freq: 3.2 } },
+  stego: { file: 'stage2_2_stego.glb', fwd: 'z', size: 9, gait: { legs: 4, hip: 0.4, amp: 0.3, freq: 2.8 } },
   rhino: { file: 'depressed_3d_rhino.glb', fwd: 'x', size: 4.2, anim: 'all' },
   rooster: { file: 'chitwan_rooster_hen.glb', fwd: 'z', size: 0.9 },
   monkey: { file: 'temple_monkey.glb', fwd: 'z', size: 1.1, anim: 'Idle', moveAnim: 'Run' },
-  trex: { file: 'trex.glb', fwd: '-z', size: 13, proc: 'trex' }
+  trex: { file: 'trex.glb', fwd: '-z', size: 34, proc: 'trex' }
 };
 
 // 3D spectators (static scans brought to life procedurally). split: one person per mesh.
@@ -162,7 +162,8 @@ const STAGES = [
     hemi: ['#e8f0ff', '#3f3a36', 1.1], sun: ['#ffffff', 1.4, [0.5, 0.6, 0.3]],
     floor: { glb: 'floor_rock.glb', ground: '#5d5953' }, edge: 'pillar',
     props: [
-      { file: 'mountain.glb', fit: ['x', 240], pos: [-10, -6, -160], rotY: 0.4, ground: 0.25, cull: true },
+      { file: 'mountain.glb', fit: ['x', 240], pos: [-10, -6, -160], rotY: 0.4, ground: 0.25, cull: true, retex: { 'TT_checker_4096x4096_UV_GRID': 'grass' } },
+      { file: 'trees.glb', scatter: [[-66.8, -71.2, 9.0, 0.74], [-61.7, -45.5, 8.8, 1.56], [-15.3, -36.8, 8.5, 2.82], [6.9, -35.8, 12.9, 5.43], [-31.0, -75.1, 10.2, 5.55], [64.1, -97.3, 9.1, 1.46], [-37.3, -69.3, 11.5, 1.65], [-69.4, -74.8, 10.2, 3.56], [63.4, -52.0, 11.1, 3.88], [24.7, -105.5, 13.4, 4.9]] },
       { file: 'medieval.glb', fit: ['y', 40], pos: [38, 0, -105], rotY: -0.5, ground: 0.0, groundAt: 0 }
     ],
     lights: [['#ff9a4a', 1.6, [-WALL_X, 3.4, -1], 12, 'flicker'], ['#ff9a4a', 1.6, [WALL_X, 3.4, -1], 12, 'flicker']],
@@ -190,9 +191,12 @@ const STAGES = [
     sky: ['#4c87c4', '#e9f0d8', '#7d8f6a'], fog: ['#d9e3c8', 70, 480],
     hemi: ['#fffbe8', '#4d5a33', 1.1], sun: ['#fff0c8', 1.7, [0.4, 0.7, 0.2]], sunDisc: true,
     floor: { glb: 'floor_trail.glb', ground: '#5b5a3c' }, edge: 'rocks',
-    props: [{ file: 'mountain.glb', fit: ['x', 170], pos: [10, -3, -115], rotY: 2.1, ground: 0.25, cull: true }],
+    props: [
+      { file: 'mountain.glb', fit: ['x', 170], pos: [10, -3, -115], rotY: 2.1, ground: 0.25, cull: true, retex: { 'TT_checker_4096x4096_UV_GRID': 'grass' } },
+      { file: 'trees.glb', scatter: [[-24.7, -79.4, 14.2, 0.45], [5.0, -64.4, 9.5, 3.19], [-64.8, -59.6, 9.6, 0.57], [-52.7, -74.4, 14.0, 5.95], [10.8, -62.2, 16.8, 0.29], [50.2, -69.7, 10.2, 0.74], [-44.7, -49.3, 14.1, 2.34], [6.7, -85.6, 9.5, 1.29], [25.3, -60.1, 11.5, 3.68], [-6.6, -69.0, 15.4, 4.39], [-35.8, -49.8, 13.2, 5.5], [32.1, -69.8, 16.8, 0.74], [-11.5, -37.0, 10.2, 3.07], [-64.5, -43.2, 15.1, 3.6], [52.6, -68.0, 14.6, 3.73], [11.2, -58.1, 15.7, 5.93], [-3.6, -43.5, 9.5, 4.41], [45.1, -70.1, 12.1, 4.2]] }
+    ],
     npcs: [
-      { type: 'trex', mode: 'patrol', z: -14, x: [-15, 15], speed: 2.4, roar: true },
+      { type: 'trex', mode: 'patrol', z: -29, x: [-24, 24], speed: 3.6, roar: true, zAmp: 3 },
       { type: 'raptor', mode: 'patrol', z: -10, x: [-12, 12], speed: 6 },
       { type: 'trike', mode: 'patrol', z: -17, x: [-18, 18], speed: 2, startDir: -1 },
       { type: 'stego', mode: 'patrol', z: -25, x: [-24, 24], speed: 1.5 },
@@ -588,8 +592,10 @@ function getGlowTex() {
 // ---------------------------------------------------------------------------
 // Loading helpers
 // ---------------------------------------------------------------------------
+const ASSET_V = '20261210'; // bump when a .glb changes (long-lived CDN cache)
 function loadGLB(url, onProgress) {
   return new Promise((resolve, reject) => {
+    url += (url.includes('?') ? '&' : '?') + 'v=' + ASSET_V;
     loader.load(url, resolve, (e) => { if (onProgress && e.total) onProgress(e.loaded / e.total); }, reject);
   });
 }
@@ -629,6 +635,12 @@ function prepareModel(root, opts = {}) {
       if ('metalness' in m && !m.metalnessMap) m.metalness = Math.min(m.metalness, IS_MOBILE ? 0.12 : 0.45);
       if ('roughness' in m && !m.roughnessMap) m.roughness = Math.max(m.roughness, IS_MOBILE ? 0.55 : 0.35);
       if (opts.alphaTest) { m.alphaTest = opts.alphaTest; m.transparent = false; }
+      // Foliage cards authored as alpha-BLEND sort badly (shards / holes): render as cut-outs
+      if (m.transparent && m.map && /leaf|leaves|foliage|grass|plant|bush|fern|ivy|tree/i.test(m.name || '')) {
+        m.transparent = false; m.alphaTest = 0.45; m.depthWrite = true; m.side = THREE.DoubleSide;
+        // Sparse leaf atlases lose their alpha in the mip chain (leaves fade to grey or vanish)
+        m.map.generateMipmaps = false; m.map.minFilter = THREE.LinearFilter; m.map.needsUpdate = true;
+      }
       return liteMaterial(m, !!opts.phong);
     });
     o.material = Array.isArray(o.material) ? out : out[0];
@@ -724,6 +736,65 @@ function levelObject(obj) {
   const qL = new THREE.Quaternion().setFromUnitVectors(n, new THREE.Vector3(0, 1, 0));
   obj.quaternion.premultiply(qL);
   obj.updateMatrixWorld(true);
+}
+// Meshes exported without UVs: box-project fresh UVs in world space and use a procedural texture
+function retexture(obj, map) {
+  const mats = {};
+  obj.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const nm = new THREE.Matrix3();
+  obj.traverse((o) => {
+    if (!o.isMesh) return;
+    const kind = map[[].concat(o.material)[0]?.name];
+    if (!kind) return;
+    const g = o.geometry = toFloatGeometry(o.geometry);
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const pos = g.attributes.position, nor = g.attributes.normal;
+    nm.getNormalMatrix(o.matrixWorld);
+    const uv = new Float32Array(pos.count * 2);
+    const tile = kind === 'grass' ? 9 : 4;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+      n.fromBufferAttribute(nor, i).applyMatrix3(nm);
+      const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+      const [a, b] = ay >= ax && ay >= az ? [v.x, v.z] : ax >= az ? [v.z, v.y] : [v.x, v.y];
+      uv[i * 2] = a / tile;
+      uv[i * 2 + 1] = b / tile;
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    if (!mats[kind]) {
+      const tex = canvasTex(512, kind === 'grass' ? PROC.grass : PROC.stone, 1);
+      mats[kind] = std({ map: tex, color: kind === 'grass' ? '#c8cfa0' : '#d8d2c8', roughness: 1 });
+    }
+    o.material = mats[kind];
+  });
+}
+// Scatter clones of the tree kinds in a file: [x, z, heightMetres, rotY] each
+function scatterTrees(src, list) {
+  const g = new THREE.Group();
+  const kinds = src.children.map((k) => {
+    const holder = new THREE.Group();
+    const c = k.clone(true);
+    holder.add(c);
+    let b = new THREE.Box3().setFromObject(holder);
+    let sz = b.getSize(new THREE.Vector3());
+    if (sz.z > sz.y * 1.3) { c.rotation.x -= Math.PI / 2; b = new THREE.Box3().setFromObject(holder); sz = b.getSize(new THREE.Vector3()); }
+    const ctr = b.getCenter(new THREE.Vector3());
+    c.position.x -= ctr.x; c.position.z -= ctr.z; c.position.y -= b.min.y;
+    holder.userData.h = sz.y;
+    holder.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    return holder;
+  });
+  list.forEach(([x, z, h, ry], i) => {
+    const k = kinds[i % kinds.length];
+    const t = k.clone(true);
+    t.scale.setScalar(h / Math.max(0.01, k.userData.h));
+    t.position.set(x, -0.05, z);
+    t.rotation.y = ry;
+    g.add(t);
+  });
+  return g;
 }
 function fitObject(obj, p) {
   if (p.level) levelObject(obj);
@@ -905,9 +976,9 @@ function buildPlatform(st, ctx) {
   const g = new THREE.Group();
   const f = st.floor;
   // Big enough that the fight line stays on the deck whichever way the arena has rotated
-  const W = 28;
-  const D = f.elevated ? 27 : 23;
-  const CZ = f.elevated ? -4.5 : -3;
+  const W = 42;
+  const D = f.elevated ? 38 : 36;
+  const CZ = f.elevated ? -6 : -5;
   if (f.proc) {
     const tex = canvasTex(1024, PROC[f.proc], 1);
     tex.repeat.set(f.proc === 'helipad' ? 1 : f.proc === 'grass' || f.proc === 'concrete' ? 4 : 2, f.proc === 'grass' || f.proc === 'concrete' ? 2 : 1);
@@ -949,8 +1020,8 @@ function buildPlatform(st, ctx) {
     // Plateau: the arena sits on a raised earth shelf overlooking the backdrop below
     const cliffTex = canvasTex(512, PROC.ground(f.cliff), 1);
     cliffTex.repeat.set(8, 6);
-    const shelf = new THREE.Mesh(new THREE.BoxGeometry(60, 50, 30), std({ map: cliffTex, roughness: 1 }));
-    shelf.position.set(0, -25.13, -6);
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(80, 50, 44), std({ map: cliffTex, roughness: 1 }));
+    shelf.position.set(0, -25.13, -8);
     shelf.receiveShadow = true;
     g.add(shelf);
   }
@@ -969,6 +1040,8 @@ function buildPlatform(st, ctx) {
 // Physical features at the invisible walls so the arena edge reads as a real boundary
 function buildEdges(st, loaded, ctx) {
   const g = new THREE.Group();
+  // Invisible walls (Tekken style): nothing marks the arena edge
+  if (!st.edgeProps) return g;
   for (const sideSign of [-1, 1]) {
     const e = new THREE.Group();
     const x = sideSign * WALL_X;
@@ -1108,18 +1181,25 @@ async function buildStage(idx, token) {
     const size = b0.max.clone().sub(b0.min);
     if (size.z > size.x) fl.rotation.y = Math.PI / 2;
     const longSide = Math.max(size.x, size.z);
-    const sxz = 32 / longSide;
+    const sxz = 48 / longSide;
     const sy = Math.min(sxz, 0.3 / Math.max(size.y, 1e-3));
     fl.scale.set(sxz, sy, sxz);
     const b = robustBounds(fl, 0.5);
-    fl.position.set(-(b.min.x + b.max.x) / 2, -b.ground - 0.03, -2.5 - (b.min.z + b.max.z) / 2);
+    fl.position.set(-(b.min.x + b.max.x) / 2, -b.ground - 0.03, -5 - (b.min.z + b.max.z) / 2);
     fl.traverse((o) => { if (o.isMesh) { (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (m && !ctx.floorMats.includes(m)) ctx.floorMats.push(m); }); } });
     group.add(fl);
   }
   // Backdrop props (same file may be instanced twice)
   const used = new Set();
   for (const p of st.props) {
+    if (p.scatter) { group.add(scatterTrees(loaded[p.file].scene, p.scatter)); continue; }
     let obj = loaded[p.file].scene;
+    if (p.dropMats) {
+      const drop = [];
+      obj.traverse((o) => { if (o.isMesh && [].concat(o.material).some((m) => m && p.dropMats.includes(m.name))) drop.push(o); });
+      drop.forEach((o) => o.parent.remove(o));
+    }
+    if (p.retex) retexture(obj, p.retex);
     if (used.has(p.file)) obj = obj.clone(true);
     used.add(p.file);
     fitObject(obj, p);
@@ -1343,7 +1423,7 @@ function rigPerson(geos, H) {
 }
 
 const CROWD_ARC = [-Math.PI + 0.3, -0.3];
-const CROWD_R = [8.3, 10.2];
+const CROWD_R = [14.2, 16.6];
 const CROWD_MOVES_CALM = ['idle', 'clap', 'dance', 'point', 'idle', 'clap'];
 const CROWD_MOVES_HYPE = ['cheer', 'pump', 'jump', 'clap', 'wave', 'cheer', 'dance'];
 function buildCrowd(st, persons, ctx) {
@@ -1554,6 +1634,7 @@ async function getTemplate(type) {
       try {
         if (def.wheels) extractWheels(gl.scene, def.fwd);
         if (def.flap) applyWingFlap(gl.scene, def);
+        if (def.gait) applyLegGait(gl.scene, def);
       } catch (e) { console.warn('[Stage3D] model rig failed', type, e); }
       markShared(gl.scene);
       return gl;
@@ -1712,6 +1793,74 @@ function applyWingFlap(root, def) {
   }));
 }
 
+// Static (unrigged) dinosaur scans: a vertex-shader walk cycle. Feet are found from the lowest
+// vertices; each leg swings about its hip, quadrupeds in a diagonal gait, bipeds alternating.
+function applyLegGait(root, def) {
+  const meshes = bakeToRoot(root);
+  const box = new THREE.Box3();
+  meshes.forEach((m) => { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox); });
+  const size = box.getSize(new THREE.Vector3());
+  const c = box.getCenter(new THREE.Vector3());
+  const fa = def.fwd.replace('-', '');
+  const li = fa === 'x' ? 'z' : 'x';
+  const g = def.gait;
+  const footY = box.min.y + size.y * 0.12;
+  // foot centres along the forward axis, per leg (lateral side, front/back)
+  const acc = {};
+  const v = new THREE.Vector3();
+  meshes.forEach((m) => {
+    const pos = m.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i += 3) {
+      v.fromBufferAttribute(pos, i);
+      if (v.y > footY) continue;
+      const sl = v[li] >= c[li] ? 1 : 0;
+      const sf = g.legs === 4 ? (v[fa] >= c[fa] ? 1 : 0) : 0;
+      const k = sl * 2 + sf;
+      (acc[k] = acc[k] || [0, 0])[0] += v[fa];
+      acc[k][1]++;
+    }
+  });
+  const fc = [0, 1, 2, 3].map((k) => (acc[k] && acc[k][1] ? acc[k][0] / acc[k][1] : c[fa]));
+  const len = size[fa];
+  const hipY = box.min.y + size.y * g.hip;
+  const band = size.y * 0.14;
+  const latIn = size[li] * 0.05;
+  const latOut = size[li] * 0.16;
+  const rad = len * (g.legs === 4 ? 0.13 : 0.12);
+  const f = (n) => n.toFixed(4);
+  const done = new Set();
+  meshes.forEach((m) => [].concat(m.material).forEach((mat) => {
+    if (done.has(mat)) return;
+    done.add(mat);
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uFlapTime = flapUniforms.uFlapTime;
+      sh.vertexShader = 'uniform float uFlapTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        {
+          float lat = transformed.${li} - ${f(c[li])};
+          float fw = transformed.${fa};
+          float sl = lat >= 0.0 ? 1.0 : 0.0;
+          float sf = ${g.legs === 4 ? `fw >= ${f(c[fa])} ? 1.0 : 0.0` : '0.0'};
+          float k = sl * 2.0 + sf;
+          float fcv = k < 0.5 ? ${f(fc[0])} : k < 1.5 ? ${f(fc[1])} : k < 2.5 ? ${f(fc[2])} : ${f(fc[3])};
+          float mLeg = (1.0 - smoothstep(${f(rad)}, ${f(rad * 1.7)}, abs(fw - fcv)))
+                     * smoothstep(${f(latIn)}, ${f(latOut)}, abs(lat))
+                     * (1.0 - smoothstep(${f(hipY - band)}, ${f(hipY)}, transformed.y));
+          float ph = ${g.legs === 4 ? '(abs(sl - sf) < 0.5 ? 0.0 : 3.14159)' : '(sl > 0.5 ? 0.0 : 3.14159)'};
+          float sw = sin(uFlapTime * ${f(g.freq)} + ph);
+          float ang = sw * ${f(g.amp)} * mLeg;
+          // lift the swinging foot a little
+          float lift = max(0.0, sw) * ${f(size.y * 0.05)} * mLeg * (1.0 - smoothstep(${f(box.min.y)}, ${f(hipY)}, transformed.y));
+          vec2 p = vec2(fw - fcv, transformed.y - ${f(hipY)});
+          float cs = cos(ang), sn = sin(ang);
+          transformed.${fa} = fcv + p.x * cs - p.y * sn;
+          transformed.y = ${f(hipY)} + p.x * sn + p.y * cs + lift;
+        }`);
+    };
+    mat.customProgramCacheKey = () => 'gait-' + def.file;
+    mat.needsUpdate = true;
+  }));
+}
+
 // Fliers are far away: their shadows would never land in the arena
 const NPC_NO_SHADOW = new Set(['jet', 'ufo', 'chopper', 'crystalDragon', 'violetDragon', 'shadowDragon', 'sanctumDragon']);
 const FWD_ANGLE = { z: 0, x: Math.PI / 2, '-x': -Math.PI / 2, '-z': Math.PI };
@@ -1720,7 +1869,7 @@ async function spawnNPC(cfg, ctx) {
   const def = NPC[cfg.type];
   if (!def) return null;
   // Ground patrols run behind the spectator ring
-  if (cfg.mode === 'patrol' && cfg.z > -14.5 && cfg.z < -7 && def.size > 2) cfg = { ...cfg, z: -14.5 - (def.size > 6 ? 1.5 : 0) };
+  if (cfg.mode === 'patrol' && cfg.z > -19.5 && cfg.z < -7 && def.size > 2) cfg = { ...cfg, z: -19.5 - (def.size > 6 ? 2 : 0) };
   const gltf = await getTemplate(cfg.type);
   const model = cloneSkinned(gltf.scene);
   model.traverse((o) => { o.userData.shared = true; });
@@ -1813,7 +1962,11 @@ function updateProcRig(n, dt, moving) {
   if (r.roar > 0) r.roar -= dt;
   const roarK = r.roar > 0 ? Math.sin(Math.min(1, (2.6 - r.roar) / 2.6) * Math.PI) : 0;
   n.roaring = roarK > 0.05;
-  const stride = Math.sin(t) * 0.42 * w * (1 - roarK);
+  const stride = Math.sin(t) * 0.5 * w * (1 - roarK);
+  // Giant footfalls rumble the camera
+  const foot = Math.sign(Math.sin(t));
+  if (w && r.lastFoot !== undefined && foot !== r.lastFoot) shakeAmt = Math.max(shakeAmt, 0.012);
+  r.lastFoot = foot;
   poseBone(r.thighL, stride, 0, 0);
   poseBone(r.thighR, -stride, 0, 0);
   poseBone(r.shinL, Math.max(0, -Math.sin(t)) * 0.45 * w, 0, 0);
@@ -1847,7 +2000,7 @@ function updateNPCs(dt) {
       const [a, b] = c.x;
       if (n.roaring) { shakeAmt = Math.max(shakeAmt, 0.015); continue; }
       o.position.x += n.dir * c.speed * dt;
-      const zAmp = c.zAmp ?? (c.z < -8 ? Math.max(0.3, Math.min(n.def.size > 6 ? 2.5 : 1.2, -c.z - 8.8)) : 0.8);
+      const zAmp = c.zAmp ?? (c.z < -8 ? Math.max(0.3, Math.min(n.def.size > 6 ? 2.5 : 1.2, -c.z - 18.2)) : 0.8);
       const zPrev = o.position.z;
       o.position.z = c.z + Math.sin(n.t * 0.35 + (n.seed || (n.seed = Math.random() * 6))) * zAmp;
       n.vz = (o.position.z - zPrev) / Math.max(dt, 1e-4);
