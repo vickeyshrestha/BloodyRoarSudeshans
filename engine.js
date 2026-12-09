@@ -2736,8 +2736,12 @@
   function spawnBlockDust(x, y, away) {
     const S3 = stage3d();
     if (S3 && S3.flash) S3.flash(x, y, '#dfe6ee', 0.45);
+    // Real 3D silver dust in the arena when the 3D stage is running; 2D fallback otherwise
+    // The 3D cloud sits behind the 2D sprites, so a light 2D sparkle layer stays in front of them
+    const in3D = !!(S3 && S3.blockDust);
+    if (in3D) S3.blockDust(x, y, away);
     const silver = ['#f4f6fa', '#dfe4eb', '#c4cad4', '#a9b1bd', '#eef1f6'];
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < (in3D ? 12 : 24); i++) {
       const ang = (away > 0 ? 0 : Math.PI) + (Math.random() - 0.5) * 2.4;
       const spd = 1.4 + Math.random() * 4.6;
       particles.push({
@@ -2748,7 +2752,7 @@
         color: silver[i % silver.length], size: 2 + Math.random() * 3
       });
     }
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < (in3D ? 0 : 4); i++) {
       particles.push({
         x: x + away * (4 + Math.random() * 10), y: y + (Math.random() - 0.5) * 22,
         vx: away * (0.6 + Math.random() * 1.2), vy: -0.3 - Math.random() * 0.4,
