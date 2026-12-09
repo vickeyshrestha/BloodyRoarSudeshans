@@ -5,9 +5,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>Bloody Roar: Sudeshans</title>
-  <link rel="stylesheet" href="style.css?v=20261211e" />
+  <link rel="stylesheet" href="style.css?v=20261212a" />
 </head>
 <body>
+  <!-- Launch sequence (intro.js): presents card -> SUDESHANS ROAR title -> press start -> main menu -->
+  <div id="intro-seq">
+    <div class="presents-screen">
+      <div class="presents-logo">VICKEY ENTERTAINMENT</div>
+      <div class="presents-sub">PRESENTS</div>
+    </div>
+    <div class="roar-screen hidden">
+      <div class="roar-embers"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="roar-logo">
+        <div class="roar-claws"><b></b><b></b><b></b></div>
+        <div class="roar-word roar-top">SUDESHANS</div>
+        <div class="roar-word roar-main" data-text="ROAR">ROAR</div>
+      </div>
+      <button id="btn-press-start" class="press-start-btn" type="button">PRESS START / TOUCH HERE</button>
+      <div class="roar-copy">&copy; 2026 A GAME BY VICKEY SHRESTHA &bull; ALL RIGHTS RESERVED</div>
+    </div>
+  </div>
   <div id="game-shell">
     <div id="arcade-frame">
       <canvas id="game-canvas" width="960" height="540"></canvas>
@@ -517,9 +534,10 @@
   <script src="online.js?v=20261209"></script>
   <script src="fighters.js?v=20261209b"></script>
   <script src="weather.js?v=20261209"></script>
-  <script src="ai.js?v=20261211e"></script>
-  <script src="engine.js?v=20261211e"></script>
+  <script src="intro.js?v=20261212a"></script>
+  <script src="ai.js?v=20261212a"></script>
+  <script src="engine.js?v=20261212a"></script>
   <script type="importmap">{ "imports": { "three": "./lib/three/three.module.min.js" } }</script>
-  <script type="module" src="stage3d.js?v=20261211e"></script>
+  <script type="module" src="stage3d.js?v=20261212a"></script>
 </body>
 </html>

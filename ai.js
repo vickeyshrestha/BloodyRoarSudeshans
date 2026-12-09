@@ -24,11 +24,12 @@
   // sidestepChance     chance to sidestep a reacted-to swing instead of blocking
   // attackGapMs        minimum pause between the end of one string and the next attack
   // adapt              how strongly it learns the player's habits (mashing / turtling)
+  // beastIQ            how readily it spends Beast gauge on a good moment (scales every Beast urge)
   const AI_TUNING = {
-    easy:   { reactionTimeMs: 300, aggressionWeight: 0.32, blockChance: 0.22, whiffPunishChance: 0.18, comboLengthMax: 2, sidestepChance: 0.06, attackGapMs: 600, adapt: 0.25 },
-    medium: { reactionTimeMs: 240, aggressionWeight: 0.45, blockChance: 0.42, whiffPunishChance: 0.42, comboLengthMax: 2, sidestepChance: 0.12, attackGapMs: 420, adapt: 0.55 },
-    hard:   { reactionTimeMs: 190, aggressionWeight: 0.56, blockChance: 0.6,  whiffPunishChance: 0.66, comboLengthMax: 3, sidestepChance: 0.18, attackGapMs: 330, adapt: 0.85 },
-    brutal: { reactionTimeMs: 150, aggressionWeight: 0.66, blockChance: 0.74, whiffPunishChance: 0.85, comboLengthMax: 3, sidestepChance: 0.24, attackGapMs: 260, adapt: 1.0 }
+    easy:   { reactionTimeMs: 300, aggressionWeight: 0.32, blockChance: 0.22, whiffPunishChance: 0.18, comboLengthMax: 2, sidestepChance: 0.06, attackGapMs: 600, adapt: 0.25, beastIQ: 0.5 },
+    medium: { reactionTimeMs: 240, aggressionWeight: 0.45, blockChance: 0.42, whiffPunishChance: 0.42, comboLengthMax: 2, sidestepChance: 0.12, attackGapMs: 420, adapt: 0.55, beastIQ: 0.8 },
+    hard:   { reactionTimeMs: 190, aggressionWeight: 0.56, blockChance: 0.6,  whiffPunishChance: 0.66, comboLengthMax: 3, sidestepChance: 0.18, attackGapMs: 330, adapt: 0.85, beastIQ: 1.0 },
+    brutal: { reactionTimeMs: 150, aggressionWeight: 0.66, blockChance: 0.74, whiffPunishChance: 0.85, comboLengthMax: 3, sidestepChance: 0.24, attackGapMs: 260, adapt: 1.0, beastIQ: 1.2 }
   };
   // Arcade ramp: each stage after Stage 1 gets a little sharper (the Stage 5 boss also jumps a tier)
   const AI_STAGE_RAMP = { reactionTimeMs: -12, aggressionWeight: 0.03, blockChance: 0.03, whiffPunishChance: 0.04, attackGapMs: -25 };
@@ -148,9 +149,22 @@
     m.t++;
 
     // ---- Beast Mode: save the gauge for a strategic moment ----
+    // Urges are per second and add up; transforming point-blank launches the opponent across
+    // the arena, so it doubles as a combo breaker when the player is pressing in close.
     if (!cpu.isBeast && cpu.beastGauge >= 50 && grounded && !busy) {
-      if (hpFrac < 0.5 || player.state === 'knockdown' || (player.isBeast && Math.random() < 0.02)) m.beastWanted = true;
-      if (m.beastWanted && dist > punchR * 0.8 && Math.random() < 0.25) { m.beastWanted = false; out.transform = true; return out; }
+      const pHp = player.health / Math.max(1, player.maxHealth || 100);
+      const close = dist < 160;
+      const pressed = isAttack(player.state) || cpu.state === 'block' || m.streak >= 1;
+      let urge = 0.35;                                        // it will get round to it soon
+      if (cpu.beastGauge >= 99) urge += 0.9;                  // full gauge: don't sit on it
+      if (player.isBeast) urge += 1.8;                        // answer a Beast with a Beast
+      if (hpFrac < 0.6) urge += 0.7;
+      if (hpFrac < pHp - 0.15) urge += 0.6;                   // losing: swing momentum back
+      if (player.state === 'knockdown') urge += 2.5;          // free, safe transform
+      if (close && pressed) urge += 2.4;                      // burst: launch them off
+      else if (close) urge += 0.5 + 0.5 * T.beastIQ;          // fish for the point-blank launch
+      if (m.beastWanted) urge += 2.0;
+      if (Math.random() < (urge * T.beastIQ) / (window.GAME_SIM_HZ || SIM_HZ)) { m.beastWanted = false; out.transform = true; return out; }
     }
 
     // ---- reactive defence: respond to a swing only once it has been "seen" ----
