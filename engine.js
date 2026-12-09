@@ -2132,6 +2132,7 @@
 
     const holdingBack = (f.facing === 1 && left && !right) || (f.facing === -1 && right && !left);
     f.holdingBack = holdingBack;
+    f.holdingDown = !!down;   // block_high vs block_low pose
 
     if (transform && f.beastGauge >= 50 && !f.isBeast && grounded) {
       triggerTransform(f, opponent);
@@ -2412,6 +2413,10 @@
       if (spec.heavy) {
         shakeFrames = 8;
         shakeIntensity = 5;
+      } else if (attacker.data.humanSheet && !attacker.isBeast) {
+        // photo-sheet fighters: a subtle camera kick on every landed light hit too
+        shakeFrames = Math.max(shakeFrames, 3);
+        shakeIntensity = Math.max(shakeIntensity, 2);
       }
     }
 

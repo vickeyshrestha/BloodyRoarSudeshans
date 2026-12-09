@@ -116,6 +116,9 @@ const FIGHTERS = [
     name: 'Adheesh Bhandari',
     beastName: 'Elephant',
     portraitSrc: 'assets/Adheesh.jpg',
+    // Human form uses the 14-pose photo sheet (see HUMAN_SHEET_POSES / drawSheetFighter);
+    // the Elephant beast form still uses the classic sprite set.
+    humanSheet: true,
     desc: 'Towering juggernaut with thick wrinkled hide, ivory tusks & crushing power.',
     stats: { speed: 4, power: 10, range: 9, health: 132, jumpForce: -11.8, scale: 1.16 },
     palette: {
@@ -230,7 +233,7 @@ function getFighterById(id) {
 // Preload multi-action PNG sprites from assets/sprites/
 // Actions: '' (idle), '_punch', '_kick' for both 'human' and 'beast' forms
 const SPRITE_CACHE = {};
-const SPRITE_VERSION = '3';
+const SPRITE_VERSION = '4';
 
 function preloadAllSprites() {
   const loadSpriteKey = (key) => {
@@ -253,6 +256,11 @@ function preloadAllSprites() {
         loadSpriteKey(`${f.id}_${form}${action}`);
       });
     });
+  });
+
+  // 14-pose human sheets: the extra key poses beyond the classic set
+  FIGHTERS.forEach((f) => {
+    if (f.humanSheet) HUMAN_SHEET_EXTRA.forEach((a) => loadSpriteKey(`${f.id}_human${a}`));
   });
 
   // Custom crouching & low-attack sprites for Vickey, Krishna & Adheesh (human & beast forms)
@@ -282,7 +290,6 @@ function preloadAllSprites() {
     'krishna_beast_low_punch',
     'krishna_beast_low_kick',
     'krishna_beast_ko',
-    'adheesh_human_crouch',
     'adheesh_human_low_punch',
     'adheesh_human_low_kick',
     'adheesh_human_ko',
@@ -324,6 +331,24 @@ function preloadAllSprites() {
     'suwas_beast_ko'
   ].forEach(loadSpriteKey);
 }
+
+// ---------------------------------------------------------------------------
+// 14-pose human sprite sheets (Adheesh). One key pose per move, brought to life procedurally.
+// Pose sheet -> sprite key suffix (assets/sprites/<id>_human<suffix>.png, all bottom-centre
+// anchored on the torso, same pixel scale, facing right):
+//   idle ''  walk_forward _walk  walk_backward _walk_back  block_high _block  block_low _block_low
+//   jump _jump  jump_punch _jump_punch  jump_kick _jump_kick  low_punch _low_punch  low_kick _low_kick
+//   mid_punch _punch  mid_kick _kick  knockback _hit  ko_dead _ko
+// ---------------------------------------------------------------------------
+const HUMAN_SHEET_EXTRA = ['_walk_back', '_block', '_block_low', '_jump', '_jump_punch', '_jump_kick', '_hit'];
+// Engine frame data (getAttackSpec): startup / active / recovery in sim frames
+const SHEET_ATTACK = {
+  punch: [6, 6, 10],
+  low_punch: [5, 5, 8],
+  kick: [10, 8, 14],
+  low_kick: [8, 8, 13]
+};
+const SHEET_FLOOR_Y = 487;
 
 preloadAllSprites();
 
@@ -517,6 +542,8 @@ function computePose(state, timer, isBeast) {
 }
 
 function drawFighter(ctx, f, globalTime) {
+  // Photo-sheet human form (the transform flash keeps the classic human<->beast swap below)
+  if (f.data.humanSheet && !f.isBeast && f.state !== 'transform' && drawSheetFighter(ctx, f, globalTime)) return;
   const idleImg =
     getFighterSprite(f.data.id, f.isBeast, '') ||
     getFighterSprite(f.data.id, f.isBeast, '_walk') ||
@@ -598,7 +625,8 @@ function drawSpriteFighter(
   img,
   globalTime,
   customHeightScale = 1.0,
-  hasCustomLowSprite = false
+  hasCustomLowSprite = false,
+  fx = null
 ) {
   const data = f.data;
   const pal = data.palette;
@@ -665,7 +693,10 @@ function drawSpriteFighter(
   const kickActive = 8;
   const kickRecovery = 14;
 
-  switch (f.state) {
+  if (fx) {
+    offsetX = fx.offsetX || 0; offsetY = fx.offsetY || 0; rot = fx.rot || 0;
+    sx = fx.sx || 1; sy = fx.sy || 1; spriteAlpha = fx.alpha == null ? 1 : fx.alpha;
+  } else switch (f.state) {
     case 'idle':
       sy = 1 + Math.sin(t) * 0.022;
       sx = 1 - Math.sin(t) * 0.012;
@@ -790,6 +821,9 @@ function drawSpriteFighter(
   if (f.hitFlash > 0) {
     const tinted = getTintedSprite(img, drawW, drawH, f.hitFlash % 2 === 0 ? '#ff2e4c' : '#550912', 0.6);
     ctx.drawImage(tinted, -drawW / 2, -drawH, drawW, drawH);
+  } else if (fx && fx.tint) {
+    const tinted = getTintedSprite(img, drawW, drawH, fx.tint, fx.tintAlpha || 0.4);
+    ctx.drawImage(tinted, -drawW / 2, -drawH, drawW, drawH);
   } else if (f.state === 'transform' && f.stateFrame < 100) {
     const flashPeak = 1 - Math.abs(f.stateFrame - 50) / 50;
     const tinted = getTintedSprite(img, drawW, drawH, '#ffffff', Math.max(0.12, 0.72 * flashPeak));
@@ -800,6 +834,164 @@ function drawSpriteFighter(
   // (block feedback is the silver guard-dust burst spawned on impact - no shield arc)
 
   ctx.restore();
+}
+
+// Sheet controller: picks the key pose for the fighter's state and layers the game-feel on top
+// (breathing, walk bob, attack anticipation/snap/recovery, jump tilt + landing squash, block
+// recoil jitter, knockback arc with red flashes, KO ground bounce). Returns false if the sheet
+// hasn't loaded yet so the caller can fall back to the classic sprites.
+function drawSheetFighter(ctx, f, globalTime) {
+  const id = f.data.id;
+  const pose = (suffix) => getFighterSprite(id, false, suffix);
+  const idle = pose('');
+  if (!idle) return false;
+  const deg = Math.PI / 180;
+  const now = performance.now();
+  const airborne = f.y < SHEET_FLOOR_Y;
+  const t = (globalTime + f.animOffset) * 0.1;
+  let img = idle;
+  let offsetX = 0, offsetY = 0, rot = 0, sx = 1, sy = 1, alpha = 1, tint = null, tintAlpha = 0;
+  let lowSprite = false;
+
+  // landing squash (render-side: notices the air -> ground edge)
+  if (airborne) f.__sheetAir = true;
+  else if (f.__sheetAir) { f.__sheetAir = false; f.__sheetLandAt = now; }
+  const sinceLand = (now - (f.__sheetLandAt || -1e9)) / 1000;
+
+  // Attack phase helper: 0 startup (wind-up), 1 active (snap), 2 recovery
+  const phaseOf = (kind) => {
+    const [su, act, rec] = SHEET_ATTACK[kind];
+    const fr = f.stateFrame || 0;
+    if (fr < su) return { ph: 0, p: fr / su };
+    if (fr < su + act) return { ph: 1, p: (fr - su) / act };
+    return { ph: 2, p: Math.min(1, (fr - su - act) / rec) };
+  };
+
+  switch (f.state) {
+    case 'idle':
+    case 'victory':
+      sy = 1 + Math.sin(t) * 0.025;            // breathing: ~2.5% squash/stretch
+      sx = 1 - Math.sin(t) * 0.012;
+      break;
+
+    case 'walk': {
+      const back = f.vx * f.facing < -0.01;
+      const wf = f.walkFrame || 0;
+      const step = Math.floor(wf / 9) % 2 === 1;
+      img = step ? (pose(back ? '_walk_back' : '_walk') || idle) : idle;
+      const speedK = Math.min(1, Math.abs(f.vx) / 3 + (f.sidewalking ? 0.6 : 0));
+      const ph = (wf * Math.PI) / 9;               // one bob per step, synced to the stride
+      offsetY = -Math.abs(Math.sin(ph)) * 4 * speedK;
+      rot = ((back ? -3.5 : 4) + Math.sin(ph) * 1.2) * deg * speedK;   // lean into the direction of travel
+      break;
+    }
+
+    case 'crouch':
+      img = pose('_block_low') || idle;
+      lowSprite = true;
+      sy = 1 + Math.sin(t) * 0.015;
+      break;
+
+    case 'block': {
+      img = f.holdingDown ? pose('_block_low') || idle : pose('_block') || idle;
+      lowSprite = !!f.holdingDown;
+      const rc = f.blockRecoil || 0;               // 8 -> 0 sim frames after absorbing a hit
+      offsetX = -rc * 1.3 + (rc > 0 ? Math.sin(globalTime * 3.3) * rc * 0.55 : 0);   // push-back + jitter
+      rot = -2.5 * deg;
+      sx = 0.985; sy = 0.985;
+      break;
+    }
+
+    case 'jump': {
+      img = pose('_jump') || idle;
+      // nose up on the way up, tipping forward on the way down
+      rot = Math.max(-5, Math.min(6, (f.vy || 0) * 0.45)) * deg;
+      sy = 1.03; sx = 0.97;
+      break;
+    }
+
+    case 'punch':
+    case 'kick':
+    case 'low_punch':
+    case 'low_kick': {
+      const kind = f.state;
+      const isLow = kind === 'low_punch' || kind === 'low_kick';
+      const isKick = kind === 'kick' || kind === 'low_kick';
+      const { ph, p } = phaseOf(kind);
+      const strike = airborne
+        ? pose(isKick ? '_jump_kick' : '_jump_punch')
+        : pose(isLow ? (isKick ? '_low_kick' : '_low_punch') : isKick ? '_kick' : '_punch');
+      const rest = airborne ? pose('_jump') || idle : isLow ? pose('_block_low') || idle : idle;
+      lowSprite = isLow && !airborne;
+      const lunge = isKick ? 14 : 12;
+      if (ph === 0) {
+        // Startup: anticipation - draw back and coil
+        img = rest;
+        offsetX = -6 * p;
+        rot = (isKick ? -4 : -3) * deg * p;
+        sy = 1 - 0.03 * p;
+      } else if (ph === 1) {
+        // Active: abrupt snap forward (the engine adds hit-stop + shake when it connects)
+        img = strike || rest;
+        offsetX = lunge;
+        rot = (isLow ? 3 : isKick ? -2 : 2) * deg;
+        sx = 1.02;
+      } else {
+        // Recovery: hold the strike briefly, then ease back to guard
+        img = p < 0.6 ? strike || rest : rest;
+        offsetX = lunge * (1 - p);
+        rot = (isLow ? 3 : isKick ? -2 : 2) * deg * (1 - p);
+      }
+      if (airborne) rot += Math.max(-4, Math.min(4, (f.vy || 0) * 0.3)) * deg;
+      break;
+    }
+
+    case 'hitstun': {
+      img = pose('_hit') || idle;
+      // short parabolic hop backwards (the engine supplies the push; this sells the arc)
+      const k = Math.max(0, Math.min(1, 1 - (f.hitstunFrames || 0) / 16));
+      offsetY = -Math.sin(k * Math.PI) * 7;
+      offsetX = -4 - Math.sin(k * Math.PI) * 3;
+      rot = (-7 + k * 4) * deg;
+      break;
+    }
+
+    case 'knockdown':
+    case 'ko': {
+      if (airborne) {
+        // launched: knockback pose tumbling back along the arc, flashing red
+        img = pose('_hit') || idle;
+        rot = -(10 + Math.min(32, Math.abs(f.vy || 0) * 3.2)) * deg;
+        if (Math.floor(globalTime / 4) % 2 === 0) { tint = '#ff2e4c'; tintAlpha = 0.38; }
+        f.__sheetKoLand = 0;
+      } else {
+        // flat on the floor line, with a small bounce on impact
+        img = pose('_ko') || idle;
+        lowSprite = true;
+        if (!f.__sheetKoLand) f.__sheetKoLand = now;
+        const s = (now - f.__sheetKoLand) / 1000;
+        offsetY = 2 - (s < 0.55 ? Math.abs(Math.sin(s * Math.PI / 0.2)) * 10 * Math.exp(-s * 6) : 0);
+        alpha = f.state === 'ko' ? 0.96 : 1;
+      }
+      break;
+    }
+
+    default:
+      break;
+  }
+
+  // 4-frame landing squash (~70ms) layered on whatever pose follows the landing
+  if (!airborne && sinceLand < 0.07 && f.state !== 'ko' && f.state !== 'knockdown') {
+    const k = 1 - sinceLand / 0.07;
+    sy *= 1 - 0.1 * k;
+    sx *= 1 + 0.06 * k;
+  }
+  if (f.state !== 'ko' && f.state !== 'knockdown') f.__sheetKoLand = 0;
+
+  // Every pose shares the sheet's pixel scale: size relative to the idle pose
+  const rel = (img.naturalHeight || 1) / (idle.naturalHeight || 1);
+  drawSpriteFighter(ctx, f, img, globalTime, rel, lowSprite || rel < 0.8, { offsetX, offsetY, rot, sx, sy, alpha, tint, tintAlpha });
+  return true;
 }
 
 function drawVectorFighter(ctx, f, globalTime) {
