@@ -2429,7 +2429,8 @@ function preload(idx) {
 // wherever CSS places it (letterboxed landscape, or portrait with sky above / floor below).
 // ---------------------------------------------------------------------------
 function measure() {
-  const fr = frameEl.getBoundingClientRect();
+  // Reference = the 3D canvas itself (on portrait phones it stops above the touch-control deck)
+  const fr = glCanvas.getBoundingClientRect();
   const cr = gameCanvasEl.getBoundingClientRect();
   const cs = getComputedStyle(gameCanvasEl);
   const scale = Math.min(cr.width / STAGE_W, cr.height / STAGE_H);
