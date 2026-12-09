@@ -1919,7 +1919,7 @@ kbd {
 
 .touch-actions {
   display: grid;
-  grid-template-columns: repeat(3, 68px);
+  grid-template-columns: repeat(2, 68px);
   gap: 10px;
 }
 
@@ -1969,7 +1969,7 @@ kbd {
     height: 132px;
   }
   .touch-actions {
-    grid-template-columns: repeat(3, 56px);
+    grid-template-columns: repeat(2, 56px);
     gap: 8px;
   }
   .act-btn {
@@ -2150,46 +2150,5 @@ kbd {
   .stage-card-tag { display: none; }
   .stage-select-actions { margin-top: 6px; }
 }
-
-/* ---------------- 3D FIGHT (BETA) ---------------- */
-.btn-3d { background: linear-gradient(180deg, #ff9a3c, #d9461b) !important; border-color: #ffd08a !important; }
-body.fight3d #hud > *:not(#touch-controls) { display: none !important; }
-#f3d-hud { position: absolute; inset: 0; pointer-events: none; z-index: 30; font-family: inherit; color: #fff; }
-#f3d-hud.hidden { display: none; }
-.f3d-top { position: absolute; top: 10px; left: 14px; right: 14px; display: flex; align-items: flex-start; gap: 12px; }
-.f3d-side { flex: 1; display: flex; flex-direction: column; gap: 4px; }
-.f3d-side.r { align-items: flex-end; }
-.f3d-name { font-weight: 900; font-size: 15px; letter-spacing: 1px; text-shadow: 0 2px 3px #000; }
-.f3d-bar { position: relative; width: 100%; height: 18px; background: #1a0d12; border: 2px solid #f4f4f4; border-radius: 3px; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,0.6); }
-.f3d-side.r .f3d-bar { transform: scaleX(-1); }
-.f3d-hp, .f3d-red { position: absolute; left: 0; top: 0; bottom: 0; transition: width 0.08s linear; }
-.f3d-red { background: #c62828; transition: width 0.6s ease-out; }
-.f3d-hp { background: linear-gradient(180deg, #ffe066, #f0a020); }
-.f3d-gauge { width: 70%; height: 8px; background: #111a2a; border: 1px solid #6b7da8; border-radius: 4px; overflow: hidden; }
-.f3d-side.r .f3d-gauge { transform: scaleX(-1); }
-.f3d-gauge > div { height: 100%; background: #3fa9ff; transition: width 0.15s; }
-.f3d-gauge > div.full { background: #ffd84a; animation: f3dpulse 0.5s infinite alternate; }
-.f3d-gauge > div.beast { background: #ff5a2a; }
-@keyframes f3dpulse { from { filter: brightness(1); } to { filter: brightness(1.6); } }
-.f3d-pips { display: flex; gap: 5px; }
-.f3d-pips span { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #fff; background: #222; }
-.f3d-pips span.on { background: #ffd84a; }
-.f3d-timer { min-width: 56px; text-align: center; font-size: 30px; font-weight: 900; padding: 2px 8px; background: rgba(0,0,0,0.55); border: 2px solid #f4f4f4; border-radius: 6px; text-shadow: 0 2px 3px #000; }
-.f3d-combo { position: absolute; top: 96px; font-size: 26px; font-weight: 900; font-style: italic; color: #ffd84a; text-shadow: 0 3px 0 #b3261e, 0 0 10px rgba(0,0,0,0.8); }
-.f3d-combo.l { left: 20px; } .f3d-combo.r { right: 20px; }
-.f3d-banner { position: absolute; left: 0; right: 0; top: 38%; text-align: center; font-size: 56px; font-weight: 900; font-style: italic; letter-spacing: 3px; color: #fff; text-shadow: 0 4px 0 #b3261e, 0 0 18px rgba(0,0,0,0.9); opacity: 0; transform: scale(1.4); transition: opacity 0.2s, transform 0.25s; }
-.f3d-banner.show { opacity: 1; transform: scale(1); }
-.f3d-banner.name { font-size: 40px; top: auto; bottom: 18%; }
-.f3d-banner.fight { color: #ffd84a; }
-.f3d-banner.ko { color: #ff4040; font-size: 80px; }
-.f3d-help { position: absolute; left: 10px; right: 230px; bottom: 8px; font-size: 11px; color: #e6e6e6; text-shadow: 0 1px 2px #000; opacity: 0.85; }
-.f3d-exit { position: absolute; left: 50%; transform: translateX(-50%); top: 58px; pointer-events: auto; padding: 4px 10px; font-weight: 800; font-size: 12px; background: rgba(0,0,0,0.6); color: #fff; border: 1px solid #aaa; border-radius: 4px; cursor: pointer; }
-.f3d-menu { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; gap: 10px; padding: 20px 28px; background: rgba(8,10,20,0.86); border: 2px solid #ffd08a; border-radius: 10px; pointer-events: auto; }
-.f3d-menu.hidden { display: none; }
-.f3d-menu-title { text-align: center; font-size: 34px; font-weight: 900; color: #ffd84a; margin-bottom: 4px; }
-@media (hover: none) and (pointer: coarse) { .f3d-help { display: none; } }
-@media (orientation: portrait) and (max-width: 700px) {
-  .f3d-name { font-size: 11px; } .f3d-bar { height: 12px; } .f3d-timer { font-size: 20px; min-width: 40px; }
-  .f3d-banner { font-size: 34px; } .f3d-banner.name { font-size: 22px; } .f3d-banner.ko { font-size: 48px; }
-  .f3d-combo { top: 70px; font-size: 18px; }
-}
+.act-d { border-color: rgba(90, 200, 255, 0.75); }
+.act-d span { font-size: 0.85em; }

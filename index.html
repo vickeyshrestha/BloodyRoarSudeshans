@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>Bloody Roar: Sudeshans</title>
-  <link rel="stylesheet" href="style.css?v=20261210c" />
+  <link rel="stylesheet" href="style.css?v=20261211a" />
 </head>
 <body>
   <div id="game-shell">
@@ -118,7 +118,7 @@
           <div id="hud-key-S" class="hud-ctrl-pill"><kbd>S</kbd> <span>Kick (Heavy Knockback)</span></div>
           <div id="hud-key-X" class="hud-ctrl-pill"><kbd>X</kbd> <span>Beast (&ge;50% Gauge)</span></div>
           <div class="hud-ctrl-pill"><kbd>&uarr;</kbd><kbd>&darr;</kbd> <span>Jump / Crouch</span></div>
-          <div class="hud-ctrl-pill"><kbd>&uarr;&uarr;</kbd><kbd>&darr;&darr;</kbd> <span>Sidestep in 3D (hold to circle)</span></div>
+          <div class="hud-ctrl-pill"><kbd>D</kbd> <span>3D Sidestep (hold to circle)</span></div>
         </div>
 
         <!-- Mobile Touch Controls -->
@@ -140,6 +140,7 @@
             <button type="button" class="touch-btn act-btn act-a" data-key="KeyA"><span>A</span><small>PUNCH</small></button>
             <button type="button" class="touch-btn act-btn act-s" data-key="KeyS"><span>S</span><small>KICK</small></button>
             <button type="button" class="touch-btn act-btn act-x" data-key="KeyX"><span>X</span><small>BEAST</small></button>
+            <button type="button" class="touch-btn act-btn act-d" data-key="KeyD"><span>3D</span><small>STEP</small></button>
           </div>
         </div>
       </div>
@@ -163,7 +164,7 @@
             <div class="controls-grid">
               <div><kbd>←</kbd> <kbd>→</kbd> Walk / Hold Back to Block</div>
               <div><kbd>↑</kbd> Jump &nbsp; <kbd>↓</kbd> Crouch (+A/S: Low)</div>
-              <div><kbd>↑↑</kbd> / <kbd>↓↓</kbd> Sidestep into / out of the screen (hold to circle)</div>
+              <div><kbd>D</kbd> 3D Sidestep through the arena (hold to circle)</div>
               <div><kbd>A</kbd> Punch (chains into Kick)</div>
               <div><kbd>S</kbd> Kick (heavy knockback)</div>
               <div><kbd>X</kbd> Beast Transform (&ge;50% gauge)</div>
@@ -183,7 +184,6 @@
           </div>
           <div class="menu-buttons">
             <button id="btn-mode-arcade" class="arcade-btn primary">1. ARCADE MODE (5 STAGES)</button>
-            <button id="btn-mode-3d" class="arcade-btn primary btn-3d">&#9733; 3D FIGHT (BETA) &bull; VICKEY vs BEEMAL</button>
             <button id="btn-mode-online" class="arcade-btn secondary">2. MULTIPLAYER ONLINE</button>
             <button id="btn-mode-options" class="arcade-btn secondary">3. OPTIONS</button>
             <button id="btn-mode-credits" class="arcade-btn secondary">4. CREDITS</button>
@@ -517,9 +517,9 @@
   <script src="online.js?v=20261209"></script>
   <script src="fighters.js?v=20261209b"></script>
   <script src="weather.js?v=20261209"></script>
-  <script src="engine.js?v=20261210c"></script>
+  <script src="ai.js?v=20261211a"></script>
+  <script src="engine.js?v=20261211a"></script>
   <script type="importmap">{ "imports": { "three": "./lib/three/three.module.min.js" } }</script>
-  <script type="module" src="stage3d.js?v=20261210c"></script>
-  <script type="module" src="fight3d.js?v=20261210e"></script>
+  <script type="module" src="stage3d.js?v=20261211a"></script>
 </body>
 </html>
