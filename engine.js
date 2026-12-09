@@ -3819,8 +3819,9 @@
     if (m === 'ko') S3.cheer(0.9);
   }
 
-  // Main Loop: PC runs 1 step/rAF (untouched); Mobile uses snappy 80Hz delta-time + cached stage + zero HUD thrashing
+  // Main Loop: fixed-step simulation (PC 60 Hz, Mobile snappy 80 Hz) + cached stage + zero HUD thrashing
   const MOBILE_STEP_MS = 1000 / 80;
+  const PC_STEP_MS = 1000 / 60;
   let mobileLastTime = performance.now();
   let mobileAccumulator = 0;
 
@@ -3977,20 +3978,21 @@
   }
 
   function loop(now) {
-    if (isMobileDevice()) {
+    // Fixed 60 Hz simulation on every device: low frame rates no longer cause slow motion and
+    // high-refresh monitors (120/144 Hz) no longer speed the fight up
+    {
       const ts = now || performance.now();
       const dt = Math.min(80, Math.max(0, ts - mobileLastTime));
       mobileLastTime = ts;
       mobileAccumulator += dt;
       let steps = 0;
-      while (mobileAccumulator >= MOBILE_STEP_MS - 0.5 && steps < 3) {
+      const stepMs = isMobileDevice() ? MOBILE_STEP_MS : PC_STEP_MS;
+      while (mobileAccumulator >= stepMs - 0.5 && steps < 3) {
         stepSimulation();
-        mobileAccumulator -= MOBILE_STEP_MS;
+        mobileAccumulator -= stepMs;
         if (mobileAccumulator < 0) mobileAccumulator = 0;
         steps++;
       }
-    } else {
-      stepSimulation();
     }
 
     if (
