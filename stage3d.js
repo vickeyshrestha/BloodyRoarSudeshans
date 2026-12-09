@@ -41,12 +41,13 @@ const NPC = {
   sanctumDragon: { file: 'sanctum_dragon_boss.glb', fwd: 'z', size: 14, flap: 1 },
   shadowDragon: { file: 'chovar_ko_putali.glb', fwd: 'z', size: 11, flap: 1.15 },
   violetDragon: { file: 'stage2_2_mid.glb', fwd: 'z', size: 12, flap: 0.9 },
-  antlerBeast: { file: 'stage2_2_boss.glb', fwd: 'z', size: 3.6 },
+  antlerBeast: { file: 'stage2_2_boss.glb', fwd: '-x', size: 3.6, gait: { legs: 4, hip: 0.45, amp: 0.35, freq: 4.5 } },
   raptor: { file: 'stage2_2_raptor.glb', fwd: 'z', size: 3.4, gait: { legs: 2, hip: 0.5, amp: 0.55, freq: 7.5 } },
   trike: { file: 'stage2_2_trike.glb', fwd: 'z', size: 8, gait: { legs: 4, hip: 0.42, amp: 0.32, freq: 3.2 } },
   stego: { file: 'stage2_2_stego.glb', fwd: 'z', size: 9, gait: { legs: 4, hip: 0.4, amp: 0.3, freq: 2.8 } },
   rhino: { file: 'depressed_3d_rhino.glb', fwd: 'x', size: 4.2, anim: 'all' },
-  rooster: { file: 'chitwan_rooster_hen.glb', fwd: 'z', size: 0.9 },
+  rooster: { file: 'chitwan_rooster_hen.glb', fwd: 'z', size: 0.75, bird: 0, waddle: 1, gait: { legs: 2, hip: 0.4, amp: 0.6, freq: 11 } },
+  hen: { file: 'chitwan_rooster_hen.glb', fwd: 'z', size: 0.55, bird: 1, waddle: 1, gait: { legs: 2, hip: 0.38, amp: 0.6, freq: 12 } },
   monkey: { file: 'temple_monkey.glb', fwd: 'z', size: 1.1, anim: 'Idle', moveAnim: 'Run' },
   trex: { file: 'trex.glb', fwd: '-z', size: 34, proc: 'trex' }
 };
@@ -138,7 +139,8 @@ const STAGES = [
     props: [{ file: 'schwerin.glb', fit: ['x', 230], pos: [30, -9, -260], rotY: 0.5, ground: 0.08, cull: true }],
     npcs: [
       { type: 'crystalDragon', mode: 'orbit', center: [30, 32, -180], radius: [70, 35], speed: 0.12 },
-      { type: 'rooster', mode: 'patrol', z: -4.2, x: [-6.5, -3], speed: 0.6 }
+      { type: 'rooster', mode: 'patrol', z: -4.2, x: [-6.5, -3], speed: 0.6 },
+      { type: 'hen', mode: 'patrol', z: -5.0, x: [-7, -2.5], speed: 0.55, startDir: -1 }
     ],
     weather: ['sunny', 'sunny', 'rain'], accent: '#ffcf8a'
   },
@@ -242,7 +244,8 @@ const STAGES = [
     npcs: [
       { type: 'excavator', mode: 'patrol', z: -13, x: [-13, 13], speed: 2.2 },
       { type: 'utilityTruck', mode: 'idle', pos: [12.5, 0, -10], heading: -2.2 },
-      { type: 'rooster', mode: 'patrol', z: -4.2, x: [-6.5, -3], speed: 0.6 }
+      { type: 'rooster', mode: 'patrol', z: -4.2, x: [-6.5, -3], speed: 0.6 },
+      { type: 'hen', mode: 'patrol', z: -5.0, x: [-7, -2.5], speed: 0.55, startDir: -1 }
     ],
     weather: ['sunny', 'rain'], accent: '#e0c27a'
   }
@@ -358,6 +361,8 @@ function init() {
   sun.shadow.radius = 4;
   skyMesh = makeSky();
   scene.add(skyMesh);
+  horizonMesh = makeHorizon();
+  scene.add(horizonMesh);
   // Hit flashes light up the arena (one permanent light: no shader recompiles)
   flashLight = new THREE.PointLight(0xffffff, 0, 9, 1.6);
   flashLight.position.set(0, 1.4, 0.6);
@@ -592,7 +597,7 @@ function getGlowTex() {
 // ---------------------------------------------------------------------------
 // Loading helpers
 // ---------------------------------------------------------------------------
-const ASSET_V = '20261210b'; // bump when a .glb changes (long-lived CDN cache)
+const ASSET_V = '20261211a'; // bump when a .glb changes (long-lived CDN cache)
 function loadGLB(url, onProgress) {
   return new Promise((resolve, reject) => {
     url += (url.includes('?') ? '&' : '?') + 'v=' + ASSET_V;
@@ -783,7 +788,7 @@ function scatterTrees(src, list) {
     const ctr = b.getCenter(new THREE.Vector3());
     c.position.x -= ctr.x; c.position.z -= ctr.z; c.position.y -= b.min.y;
     holder.userData.h = sz.y;
-    holder.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    holder.traverse((o) => { if (o.isMesh) { o.castShadow = !IS_MOBILE; o.receiveShadow = true; } });
     return holder;
   });
   list.forEach(([x, z, h, ry], i) => {
@@ -795,6 +800,27 @@ function scatterTrees(src, list) {
     g.add(t);
   });
   return g;
+}
+// GPU-instanced scatter (grass/flowers/pebbles) can be millions of tris: keep an even subset per mesh
+function thinInstances(root, cap) {
+  const m4 = new THREE.Matrix4(), c = new THREE.Color();
+  root.traverse((o) => {
+    if (!o.isInstancedMesh) return;
+    const g = o.geometry;
+    const tris = (g.index ? g.index.count : g.attributes.position.count) / 3;
+    const keep = Math.max(4, Math.floor(cap / Math.max(1, tris)));
+    if (o.count <= keep) return;
+    for (let i = 0; i < keep; i++) {
+      const j = Math.floor(i * o.count / keep);
+      o.getMatrixAt(j, m4); o.setMatrixAt(i, m4);
+      if (o.instanceColor) { o.getColorAt(j, c); o.setColorAt(i, c); }
+    }
+    o.count = keep;
+    o.instanceMatrix.needsUpdate = true;
+    if (o.instanceColor) o.instanceColor.needsUpdate = true;
+    o.computeBoundingSphere(); o.computeBoundingBox();
+    o.castShadow = false;
+  });
 }
 function fitObject(obj, p) {
   if (p.level) levelObject(obj);
@@ -833,6 +859,125 @@ function markShared(root) {
     const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
     mats.forEach((m) => { m.userData.shared = true; });
   });
+}
+
+
+// ---------------------------------------------------------------------------
+// Horizon ring: a 360-degree band of layered distant silhouettes (ranges, treelines, skylines,
+// islands) that rides with the camera just inside the sky dome. Classic arcade-fighter trick:
+// whatever way the arena turns, the frame edges show land meeting sky instead of empty fog.
+// One draw call, no shadows, no textures; colours derive from the stage's fog/sky so the
+// layers fade into the haze exactly like real distance.
+// ---------------------------------------------------------------------------
+const HORIZON_R = 3600;
+// mode: 0 hills/ranges, 1 jagged peaks, 2 city skyline, 3 treeline, 4 open sea (scattered islands)
+const HORIZON = {
+  jackpot: { mode: 2, h: 330 }, skydeck: { mode: 2, h: 420 }, overpass: { mode: 2, h: 300 },
+  bonegate: { mode: 3, h: 240 }, swanlake: { mode: 0, h: 170 }, tidebreaker: { mode: 4, h: 130 },
+  ironhold: { mode: 1, h: 950 }, vermilion: { mode: 0, h: 420 }, raptor: { mode: 1, h: 700 },
+  westminster: { mode: 2, h: 260 }, aldermoor: { mode: 3, h: 260 }, stonehaven: { mode: 0, h: 360 }
+};
+let horizonMesh = null;
+function makeHorizon() {
+  const geo = new THREE.CylinderGeometry(HORIZON_R, HORIZON_R, 1, 160, 1, true);
+  geo.translate(0, 0.5, 0); // y in [0, 1]: scaled per stage, base dips below eye level
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, transparent: true, depthWrite: false, fog: false,
+    uniforms: {
+      uMode: { value: 0 }, uSeed: { value: 0 }, uNight: { value: 0 }, uH: { value: 400 }, uBase: { value: -300 },
+      uFog: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uDark: { value: new THREE.Color() }
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vL;
+      void main() {
+        vL = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uMode; uniform float uSeed; uniform float uNight; uniform float uH; uniform float uBase;
+      uniform vec3 uFog; uniform vec3 uSky; uniform vec3 uDark;
+      varying vec3 vL;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float vnoise(vec2 p) {
+        vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+      }
+      float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * vnoise(p); p *= 2.03; a *= 0.5; } return s; }
+      // Ridge height (0..1 of uH) for layer L (0 = far/tall/hazy .. 2 = near/low/dark) at angle a
+      float ridge(float a, float L) {
+        vec2 c = vec2(cos(a), sin(a));
+        vec2 o = vec2(uSeed * 3.7 + L * 11.0, L * 5.3);
+        if (uMode > 1.5 && uMode < 2.5) {
+          // Skyline: integer column count around the circle, so the seam at -PI/PI matches
+          float n = 150.0 + L * 90.0;
+          float id = floor((a + 3.14159265) / 6.2831853 * n);
+          float h = hash(vec2(id, L + uSeed));
+          float cluster = fbm(c * 2.2 + o);
+          float tall = h * h * (0.35 + 0.9 * cluster);
+          float spire = step(0.93, hash(vec2(id * 1.7, L + 3.0))) * 0.25;
+          return (0.12 + tall + spire) * (0.95 - L * 0.22);
+        }
+        if (uMode > 3.5) {
+          // Open sea: mostly flat water line with a few low islands / far headlands
+          float isl = smoothstep(0.58, 0.8, fbm(c * 3.0 + o));
+          return isl * (0.25 + 0.75 * fbm(c * 14.0 + o)) * (1.0 - L * 0.25) + 0.004;
+        }
+        float f = fbm(c * (1.6 + L * 1.4) + o);
+        if (uMode > 0.5 && uMode < 1.5) { float r = 1.0 - abs(2.0 * fbm(c * (2.4 + L) + o) - 1.0); f = mix(f, r * r, 0.65); }
+        if (uMode > 2.5) f = f * 0.55 + vnoise(c * 260.0 + o) * 0.18 + vnoise(c * 90.0 + o) * 0.2; // treeline crowns
+        return f * (1.0 - L * 0.24) + 0.03;
+      }
+      void main() {
+        float y = vL.y * uH * 1.6 + uBase;    // metres above the water / ground line
+        float a = atan(vL.x, vL.z);
+        float v = y / uH;
+        float px = fwidth(v) * 1.5;
+        vec3 near = mix(uDark, uFog, 0.38);
+        vec3 col = vec3(0.0); float alpha = 0.0;
+        for (int i = 0; i < 3; i++) {
+          float L = float(i);
+          float k = 1.0 - smoothstep(-px, px, v - ridge(a, L));
+          // Each layer further back sinks into the haze / sky colour
+          vec3 lc = L < 0.5 ? mix(near, uSky, 0.72) : L < 1.5 ? mix(near, uFog, 0.5) : near;
+          if (uMode > 1.5 && uMode < 2.5 && uNight > 0.5) {
+            // Night skyline: scattered lit windows (warmer on the nearer layers)
+            vec2 w = vec2(a * ${HORIZON_R.toFixed(1)} / (16.0 - L * 3.0), y / (11.0 - L * 2.0));
+            float lit = step(0.72, hash(floor(w) + L * 17.0)) * step(0.35, fract(w.x)) * step(0.4, fract(w.y));
+            lc += vec3(1.0, 0.78, 0.45) * lit * (0.25 + L * 0.3);
+          }
+          col = mix(col, lc, k);
+          alpha = max(alpha, k);
+        }
+        // Haze where the land meets the water/ground line
+        col = mix(col, uFog, (1.0 - smoothstep(0.0, 0.18, v)) * 0.55);
+        if (y < 0.0) { col = uFog; alpha = 1.0; } // below the horizon line: distant ground / sea haze
+        if (alpha < 0.004) discard;
+        gl_FragColor = vec4(col, alpha);
+        #include <colorspace_fragment>
+      }`
+  });
+  const m = new THREE.Mesh(geo, mat);
+  m.frustumCulled = false;
+  m.renderOrder = -2;
+  return m;
+}
+function configureHorizon(st) {
+  if (!horizonMesh) return;
+  const cfg = st.horizon === false ? null : (st.horizon || HORIZON[st.id] || { mode: 0, h: 380 });
+  horizonMesh.visible = !!cfg;
+  if (!cfg) return;
+  const u = horizonMesh.material.uniforms;
+  u.uMode.value = cfg.mode;
+  u.uSeed.value = (st.id.length * 7.13) % 10;
+  u.uNight.value = st.night ? 1 : 0;
+  u.uH.value = cfg.h;
+  u.uBase.value = -cfg.h * 0.6;
+  horizonMesh.scale.set(1, cfg.h * 1.6, 1);
+  horizonMesh.position.y = -cfg.h * 0.6;
+  u.uFog.value.copy(scene.fog.color);
+  u.uSky.value.copy(skyMesh.material.uniforms.horizon.value);
+  // Silhouette tone: the stage's ground bounce colour, dimmed at night
+  u.uDark.value.set(st.hemi[1]).multiplyScalar(st.night ? 0.55 : 0.8).lerp(scene.fog.color, st.night ? 0.25 : 0.12);
 }
 
 // ---------------------------------------------------------------------------
@@ -888,6 +1033,7 @@ function applyAtmosphere(st) {
   baseLight.sun = sun.intensity;
   baseLight.horizon.copy(u.horizon.value);
   baseLight.top.copy(u.top.value);
+  configureHorizon(st);
   applySurfaceWeather();
 }
 
@@ -1171,7 +1317,7 @@ async function buildStage(idx, token) {
   await Promise.all(files.map((f, i) => loadGLB(S + f, (v) => { prog[i] = v; report(); }).then((gl) => { prog[i] = 1; report(); loaded[f] = gl; prepareModel(gl.scene, f === st.floor.glb ? { alphaTest: st.floor.alphaTest, receive: true } : f.startsWith('decor_') ? { cast: true, receive: true } : {}); })));
   if (token !== loadToken) { Object.values(loaded).forEach((gl) => disposeTree(gl.scene)); return null; }
 
-  group.add(buildPlatform(st, ctx));
+  { const pf = buildPlatform(st, ctx); pf.userData.cat = 'platform'; group.add(pf); }
   if (st.water) group.add(buildWater(st.water, st, ctx));
 
   // Scanned hero floor under the fighters (flattened so relief stays subtle)
@@ -1187,12 +1333,12 @@ async function buildStage(idx, token) {
     const b = robustBounds(fl, 0.5);
     fl.position.set(-(b.min.x + b.max.x) / 2, -b.ground - 0.03, -5 - (b.min.z + b.max.z) / 2);
     fl.traverse((o) => { if (o.isMesh) { (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (m && !ctx.floorMats.includes(m)) ctx.floorMats.push(m); }); } });
-    group.add(fl);
+    fl.userData.cat = 'floor'; group.add(fl);
   }
   // Backdrop props (same file may be instanced twice)
   const used = new Set();
   for (const p of st.props) {
-    if (p.scatter) { group.add(scatterTrees(loaded[p.file].scene, p.scatter)); continue; }
+    if (p.scatter) { const sc = scatterTrees(loaded[p.file].scene, p.scatter); sc.userData.cat = 'scatter'; group.add(sc); continue; }
     let obj = loaded[p.file].scene;
     if (p.dropMats) {
       const drop = [];
@@ -1200,10 +1346,11 @@ async function buildStage(idx, token) {
       drop.forEach((o) => o.parent.remove(o));
     }
     if (p.retex) retexture(obj, p.retex);
+    thinInstances(obj, p.instCap || (IS_MOBILE ? 25000 : 45000));
     if (used.has(p.file)) obj = obj.clone(true);
     used.add(p.file);
     fitObject(obj, p);
-    group.add(obj);
+    obj.userData.cat = 'prop:' + p.file; group.add(obj);
   }
   const edges = buildEdges(st, loaded, ctx);
   edges.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
@@ -1222,7 +1369,8 @@ async function buildStage(idx, token) {
   try {
     const persons = await crowdP;
     if (token !== loadToken) return group;
-    group.add(buildCrowd(st, persons, ctx));
+    { const cg = buildCrowd(st, persons, ctx); cg.userData.cat = 'crowd'; group.add(cg); }
+    if (st.crowd !== false) { const bb = buildCrowdBillboards(st, ctx); bb.userData.cat = 'crowdBB'; group.add(bb); }
   } catch (e) {
     console.warn('[Stage3D] crowd failed', e);
   }
@@ -1231,7 +1379,7 @@ async function buildStage(idx, token) {
     try {
       const inst = await spawnNPC(n, ctx);
       if (token !== loadToken) return group;
-      if (inst) group.add(inst.obj);
+      if (inst) { inst.obj.userData.cat = 'npc:' + n.type; group.add(inst.obj); }
     } catch (e) {
       console.warn('[Stage3D] NPC failed', n.type, e);
     }
@@ -1424,8 +1572,8 @@ function rigPerson(geos, H) {
 
 const CROWD_ARC = [-Math.PI + 0.3, -0.3];
 const CROWD_R = [14.2, 16.6];
-const CROWD_MOVES_CALM = ['idle', 'clap', 'dance', 'point', 'idle', 'clap'];
-const CROWD_MOVES_HYPE = ['cheer', 'pump', 'jump', 'clap', 'wave', 'cheer', 'dance'];
+const CROWD_MOVES_CALM = ['clap', 'dance', 'point', 'hop', 'clap', 'cheer', 'dance', 'idle'];
+const CROWD_MOVES_HYPE = ['cheer', 'pump', 'jump', 'hop', 'spin', 'headbang', 'jump', 'clap', 'wave', 'cheer', 'dance', 'pump'];
 function buildCrowd(st, persons, ctx) {
   const g = new THREE.Group();
   if (!persons.length || st.crowd === false) return g;
@@ -1449,10 +1597,131 @@ function buildCrowd(st, persons, ctx) {
       obj: holder, inner, b, H: tpl.userData.legLen ? tpl.userData.legLen / 0.5 : 1,
       action: CROWD_MOVES_CALM[Math.floor(Math.random() * CROWD_MOVES_CALM.length)],
       side: Math.random() < 0.5 ? 1 : -1,
-      phase: Math.random() * 10, speed: 0.85 + Math.random() * 0.35, swapAt: 2 + Math.random() * 6, blend: 1, prev: null
+      phase: Math.random() * 10, speed: 1.15 + Math.random() * 0.45, swapAt: 0.5 + Math.random() * 2.5, blend: 1, prev: null
     });
   }
   return g;
+}
+
+// Back rows: one InstancedMesh of camera-facing spectator cut-outs (procedural atlas: 4 builds x
+// arms down / arms up). All motion runs in the vertex shader (bounce, sway, arm pumps, lunges), so
+// 100+ extra fans cost one draw call and zero CPU per fan.
+function crowdAtlas() {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 512;
+  const g = cv.getContext('2d');
+  // R = shading, G = skin mask, B = trousers mask
+  const body = (cx, w, h, up, hat) => {
+    const top = 256 - h * 236;
+    const grd = g.createLinearGradient(cx - w, 0, cx + w, 0);
+    grd.addColorStop(0, 'rgb(150,0,0)'); grd.addColorStop(0.45, 'rgb(255,0,0)'); grd.addColorStop(1, 'rgb(120,0,0)');
+    const hr = 15 * w / 26;
+    // legs
+    g.fillStyle = 'rgb(200,0,255)';
+    g.fillRect(cx - w * 0.62, 256 - h * 108, w * 0.55, h * 108); g.fillRect(cx + w * 0.07, 256 - h * 108, w * 0.55, h * 108);
+    // torso
+    g.fillStyle = grd;
+    g.beginPath(); g.roundRect(cx - w * 0.72, top + hr * 2 + 4, w * 1.44, h * 112, 10); g.fill();
+    // arms
+    g.lineCap = 'round'; g.lineWidth = w * 0.34; g.strokeStyle = 'rgb(210,0,0)';
+    const sy = top + hr * 2 + 14;
+    g.beginPath();
+    if (up) { g.moveTo(cx - w * 0.62, sy); g.lineTo(cx - w * 1.05, sy - 38); g.lineTo(cx - w * 0.95, sy - 78);
+      g.moveTo(cx + w * 0.62, sy); g.lineTo(cx + w * 1.05, sy - 38); g.lineTo(cx + w * 0.95, sy - 78); }
+    else { g.moveTo(cx - w * 0.68, sy); g.lineTo(cx - w * 0.9, sy + 48); g.lineTo(cx - w * 0.82, sy + 92);
+      g.moveTo(cx + w * 0.68, sy); g.lineTo(cx + w * 0.9, sy + 48); g.lineTo(cx + w * 0.82, sy + 92); }
+    g.stroke();
+    // fists / head (skin)
+    g.fillStyle = 'rgb(255,255,0)';
+    if (up) { g.beginPath(); g.arc(cx - w * 0.95, sy - 82, w * 0.2, 0, 7); g.arc(cx + w * 0.95, sy - 82, w * 0.2, 0, 7); g.fill(); }
+    g.beginPath(); g.ellipse(cx, top + hr, hr * 0.9, hr, 0, 0, 7); g.fill();
+    if (hat) { g.fillStyle = 'rgb(90,0,0)'; g.fillRect(cx - hr * 1.2, top + hr * 0.25, hr * 2.4, hr * 0.35); g.fillRect(cx - hr * 0.8, top - hr * 0.35, hr * 1.6, hr * 0.7); }
+  };
+  const builds = [[24, 0.95, 0], [30, 0.92, 1], [21, 0.86, 0], [27, 1.0, 0]];
+  for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) {
+    g.save(); g.translate(c * 128, r * 256);
+    const [w, h, hat] = builds[c];
+    body(64, w, h, r === 1, hat);
+    g.restore();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter;
+  return tex;
+}
+function buildCrowdBillboards(st, ctx) {
+  const n = IS_MOBILE ? 48 : 110;
+  const geo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+  const aData = new Float32Array(n * 4);
+  const aTint = new Float32Array(n * 3);
+  const mat = new THREE.ShaderMaterial({
+    fog: true,
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+      map: { value: crowdAtlas() }, time: { value: 0 }, uExcite: { value: 0.4 }, uSurge: { value: 0 },
+      uLight: { value: new THREE.Color(st.hemi[0]).lerp(new THREE.Color(st.sun[0]), 0.5).multiplyScalar(Math.min(1.1, 0.35 + st.hemi[2] * 0.45)) }
+    }]),
+    vertexShader: /* glsl */ `
+      attribute vec4 aData; attribute vec3 aTint;
+      uniform float time; uniform float uExcite; uniform float uSurge;
+      varying vec2 vUv; varying vec3 vTint; varying float vSkin;
+      #include <fog_pars_vertex>
+      void main() {
+        vec3 base = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+        float ph = aData.y, sc = aData.w;
+        float t = time * aData.z + ph;
+        vec3 toCam = cameraPosition - base; toCam.y = 0.0;
+        vec3 fw = normalize(toCam);
+        vec3 right = vec3(fw.z, 0.0, -fw.x);
+        // Calm: sway + small bob. Hype: bouncing jumps, arms-up pumps. Events: lunge forward.
+        float e = uExcite;
+        float bounce = max(0.0, sin(t * (4.0 + 5.0 * e))) * (0.05 + 0.32 * e * e);
+        float armsUp = step(0.0, sin(t * (1.3 + 2.4 * e) + ph * 2.0) + (e - 0.55) * 2.2);
+        float lunge = uSurge * (0.55 + 0.45 * sin(ph * 3.1));
+        vec3 inward = normalize(vec3(-base.x, 0.0, -base.z - 5.0));
+        vec3 p = base + right * (position.x * 0.89 * sc * (aData.x < 0.0 ? -1.0 : 1.0))
+               + vec3(0.0, position.y * 1.78 * sc + bounce + lunge * 0.25, 0.0)
+               + right * sin(t * 2.2) * 0.07 * position.y * (0.4 + e)
+               + inward * lunge * 0.9;
+        vUv = vec2((position.x + 0.5 + floor(abs(aData.x))) * 0.25, (position.y + (1.0 - armsUp)) * 0.5);
+        vTint = aTint;
+        vSkin = fract(ph * 7.31);
+        vec4 mvPosition = viewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D map; uniform vec3 uLight;
+      varying vec2 vUv; varying vec3 vTint; varying float vSkin;
+      #include <fog_pars_fragment>
+      void main() {
+        vec4 tx = texture2D(map, vUv);
+        if (tx.a < 0.5) discard;
+        vec3 skin = mix(vec3(0.36, 0.24, 0.17), vec3(0.93, 0.76, 0.62), vSkin);
+        vec3 c = mix(vTint, skin, tx.g);
+        c = mix(c, vec3(0.13, 0.14, 0.2), tx.b);
+        gl_FragColor = vec4(c * (0.35 + 0.75 * tx.r) * uLight, 1.0);
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`
+  });
+  const mesh = new THREE.InstancedMesh(geo, mat, n);
+  const m4 = new THREE.Matrix4();
+  const shirts = ['#c0392b', '#2e86c1', '#f1c40f', '#27ae60', '#8e44ad', '#ecf0f1', '#e67e22', '#1abc9c', '#34495e', '#d35400', '#ff6fa8', '#7f8c8d'].map((h) => new THREE.Color(h));
+  const rows = [[16.9, 0], [17.9, 0.02], [18.9, 0.04]];
+  for (let i = 0; i < n; i++) {
+    const [r, y] = rows[i % rows.length];
+    const ang = CROWD_ARC[0] + 0.06 + Math.random() * (CROWD_ARC[1] - CROWD_ARC[0] - 0.12);
+    m4.makeTranslation(Math.cos(ang) * (r + Math.random() * 0.4), y, Math.sin(ang) * (r + Math.random() * 0.4));
+    mesh.setMatrixAt(i, m4);
+    aData.set([(Math.random() < 0.5 ? -1 : 1) * (Math.floor(Math.random() * 4) + 0.01), Math.random() * 50, 0.8 + Math.random() * 0.5, 0.88 + Math.random() * 0.2], i * 4);
+    const c = shirts[Math.floor(Math.random() * shirts.length)];
+    aTint.set([c.r, c.g, c.b], i * 3);
+  }
+  geo.setAttribute('aData', new THREE.InstancedBufferAttribute(aData, 4));
+  geo.setAttribute('aTint', new THREE.InstancedBufferAttribute(aTint, 3));
+  mesh.frustumCulled = false; // vertices are displaced in the shader
+  ctx.animMats.push(mat);
+  ctx.crowdBB = mesh;
+  return mesh;
 }
 
 // Joint targets for one move at time t, excitement e. Arms hang along -Y in the rest pose:
@@ -1492,7 +1761,7 @@ function crowdPose(p, t, e) {
       const crouch = ph < 0.35 ? Math.sin((ph / 0.35) * Math.PI) : 0;
       const air = ph >= 0.35 && ph < 0.8 ? Math.sin(((ph - 0.35) / 0.45) * Math.PI) : 0;
       P.knee = 0.55 * crouch * A + 0.25 * air;
-      P.rootY = air * (0.18 + 0.3 * e);
+      P.rootY = air * (0.3 + 0.35 * e);
       P.sLx = -1.3 * air - 0.3 * crouch; P.sRx = -1.3 * air - 0.3 * crouch; P.sLz = 0.15 * air; P.sRz = -0.15 * air;
       P.eLx = -0.4 - 1.2 * air; P.eRx = -0.4 - 1.2 * air; P.headX = -0.2 * air;
       break;
@@ -1518,8 +1787,25 @@ function crowdPose(p, t, e) {
       P.chestX = 0.08; P.headX = 0.05; P.knee = 0.04;
       break;
     }
+    case 'hop': { // bouncing on the spot, fists going
+      const k = Math.abs(Math.sin(t * 6.5));
+      P.rootY = k * (0.08 + 0.1 * e); P.knee = 0.18 * (1 - k);
+      P.sLx = -0.9 - 0.3 * k; P.sRx = -0.9 - 0.3 * (1 - k); P.eLx = -1.6; P.eRx = -1.6; P.headX = -0.1 * k;
+      break;
+    }
+    case 'spin': { // twirl (the body yaw is spun in updateCrowd)
+      const k = Math.sin(t * 8);
+      P.sLz = 0.3; P.sRz = -0.3; P.sLx = -0.6; P.sRx = -0.6; P.knee = 0.1 + 0.06 * k; P.rootY = 0.03 * Math.abs(k);
+      break;
+    }
+    case 'headbang': {
+      const k = Math.sin(t * 9);
+      P.headX = 0.35 * k; P.neckX = 0.2 * k; P.chestX = 0.12 * k; P.knee = 0.1 + 0.08 * Math.abs(k);
+      P.sLx = -1.3; P.sLz = 0.25; P.eLx = -1.6; P.sRx = 0.1 * k;
+      break;
+    }
     case 'walk': {
-      const g = Math.sin(t * 7.0);
+      const g = Math.sin(t * 7.0 * Math.max(1, (p.walkSpeed || 1) / 1.2));
       P.walk = g;
       P.sLx = -0.5 * g; P.sRx = 0.5 * g; P.eLx = -0.35; P.eRx = -0.35;
       P.pelvisZ = 0.04 * g; P.spineY = 0.08 * g; P.rootY = 0.03 * Math.abs(Math.cos(t * 7.0));
@@ -1541,12 +1827,71 @@ function lerpPose(a, b, k) {
   for (const key in b) o[key] = a[key] + (b[key] - a[key]) * k;
   return o;
 }
+// Crowd reactions (Tekken Tag-style): a hit/knockdown/beast change ripples outward from where it
+// happened; each spectator lunges toward the rail on a spring, throws an arms-up move, then settles.
+const REACT = {
+  hit: { share: 0.4, surge: 0.28, hold: 0.25, moves: ['pump', 'cheer'], excite: 0.7 },
+  knockdown: { share: 1, surge: 0.85, hold: 0.7, moves: ['jump', 'pump', 'cheer'], excite: 1 },
+  beast: { share: 1, surge: 0.6, hold: 0.9, moves: ['cheer', 'jump', 'headbang'], excite: 1 },
+  ko: { share: 1, surge: 1.0, hold: 1.4, moves: ['jump', 'cheer', 'pump'], excite: 1 }
+};
+let crowdBB = null;           // instanced billboard back rows (GPU-animated)
+let crowdSurge = 0;           // shared surge for the billboard rows
+const crowdFrustum = new THREE.Frustum();
+const crowdPV = new THREE.Matrix4();
+const crowdSphere = new THREE.Sphere();
+function crowdReact(kind, arenaX) {
+  const R = REACT[kind];
+  if (!R) return;
+  excitement = Math.max(excitement, R.excite);
+  const src = arenaToWorld(arenaX ?? focusX, 0);
+  for (const p of crowd) {
+    if (Math.random() > R.share) continue;
+    const d = Math.hypot(p.obj.position.x - src.x, p.obj.position.z - src.z);
+    p.react = { at: d / 26 + Math.random() * 0.12, R };   // ripple at ~26 m/s
+  }
+  crowdSurge = Math.max(crowdSurge, R.surge);
+}
 function updateCrowd(dt) {
-  excitement = Math.max(mode === 'ko' ? 0.85 : 0.18, excitement - dt * 0.3);
+  // Background crowd never stands still: a fight keeps them buzzing, hits / KOs push them into full hype
+  excitement = Math.max(mode === 'ko' ? 0.9 : mode === 'fight' ? 0.55 : 0.4, excitement - dt * 0.25);
   const e = excitement;
   const fw = arenaToWorld(focusX, 0);
+  crowdPV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  crowdFrustum.setFromProjectionMatrix(crowdPV);
+  crowdSurge = Math.max(0, crowdSurge - dt * 0.9);
+  if (crowdBB) { const u = crowdBB.material.uniforms; u.uExcite.value = e; u.uSurge.value += (crowdSurge - u.uSurge.value) * Math.min(1, dt * 10); }
   for (const p of crowd) {
     const t = elapsed * p.speed + p.phase;
+    if (p.react) {
+      p.react.at -= dt;
+      if (p.react.at <= 0) {
+        const R = p.react.R;
+        p.prev = p.last; p.blend = 0;
+        p.action = R.moves[Math.floor(Math.random() * R.moves.length)];
+        p.walkDone = false; p.side = Math.random() < 0.5 ? 1 : -1;
+        p.swapAt = R.hold + 0.6 + Math.random() * 0.8;
+        p.surgeT = R.surge * (0.75 + Math.random() * 0.4);
+        p.surgeHold = R.hold;
+        p.react = null;
+      }
+    }
+    // Spring lunge toward the rail (local +z faces the fight), then ease back
+    p.surgeHold = (p.surgeHold || 0) - dt;
+    if (p.surgeHold <= 0) p.surgeT = 0;
+    const k = 70, sv = p.surgeV || 0, sx = p.surge || 0;
+    const acc = k * ((p.surgeT || 0) - sx) - 2 * Math.sqrt(k) * sv;
+    p.surgeV = sv + acc * dt;
+    p.surge = sx + p.surgeV * dt;
+    p.inner.position.z = (p.z0 ?? (p.z0 = p.inner.position.z)) + p.surge;
+    // Off-screen spectators: skip rendering, and only pose them at ~15 Hz
+    crowdSphere.center.set(p.obj.position.x, p.obj.position.y + 1, p.obj.position.z);
+    crowdSphere.radius = 1.8;
+    const onScreen = crowdFrustum.intersectsSphere(crowdSphere);
+    p.obj.visible = onScreen;
+    p.acc = (p.acc || 0) + dt;
+    if (!onScreen && p.acc < 0.066 && p.action !== 'walk') continue;
+    const pdt = p.acc; p.acc = 0;
     // Wander: walk to a new spot along the crowd zone, then turn back to the fight and react
     if (p.action === 'walk') {
       const o = p.obj;
@@ -1566,7 +1911,7 @@ function updateCrowd(dt) {
       p.blend = 0;
       const list = e > 0.5 ? CROWD_MOVES_HYPE : CROWD_MOVES_CALM;
       p.action = list[Math.floor(Math.random() * list.length)];
-      if (!p.walkDone && Math.random() < (e > 0.5 ? 0.22 : 0.4)) {
+      if (!p.walkDone && Math.random() < (e > 0.75 ? 0.18 : 0.35)) {
         // pick a free spot in the crowd zone (keeps clear of neighbours)
         for (let k = 0; k < 8; k++) {
           const a0 = Math.atan2(p.obj.position.z, p.obj.position.x) + (Math.random() - 0.5) * 0.7;
@@ -1575,16 +1920,16 @@ function updateCrowd(dt) {
           const tx = Math.cos(aa) * rr;
           const tz = Math.sin(aa) * rr;
           if (crowd.every((q) => q === p || Math.hypot((q.action === 'walk' ? q.tx : q.obj.position.x) - tx, (q.action === 'walk' ? q.tz : q.obj.position.z) - tz) > 0.9)) {
-            p.action = 'walk'; p.tx = tx; p.tz = tz; p.walkSpeed = 0.9 + Math.random() * 0.6;
+            p.action = 'walk'; p.tx = tx; p.tz = tz; p.walkSpeed = 1.7 + Math.random() * 1.1;
             break;
           }
         }
       }
       p.walkDone = false;
       p.side = Math.random() < 0.5 ? 1 : -1;
-      p.swapAt = 3 + Math.random() * 6;
+      p.swapAt = 1.4 + Math.random() * 2.6;
     }
-    p.blend = Math.min(1, p.blend + dt * 3);
+    p.blend = Math.min(1, p.blend + pdt * 3);
     const P = lerpPose(p.prev, crowdPose(p, t, e), p.blend * p.blend * (3 - 2 * p.blend));
     p.last = P;
     const b = p.b;
@@ -1619,7 +1964,8 @@ function updateCrowd(dt) {
     const target = p.action === 'walk' ? Math.atan2(p.tx - o.position.x, p.tz - o.position.z) : Math.atan2(fw.x - o.position.x, fw.z - o.position.z);
     let d = target - o.rotation.y;
     d = Math.atan2(Math.sin(d), Math.cos(d));
-    o.rotation.y += d * Math.min(1, dt * 2.5);
+    if (p.action === 'spin') o.rotation.y += pdt * 7;
+    else o.rotation.y += d * Math.min(1, pdt * (p.surge > 0.2 ? 8 : 4));
   }
 }
 
@@ -1632,6 +1978,7 @@ async function getTemplate(type) {
     npcTemplates.set(type, loadGLB(N + def.file).then((gl) => {
       prepareModel(gl.scene, { phong: true, cast: !NPC_NO_SHADOW.has(type) });
       try {
+        if (def.bird !== undefined) splitBird(gl.scene, def.bird);
         if (def.wheels) extractWheels(gl.scene, def.fwd);
         if (def.flap) applyWingFlap(gl.scene, def);
         if (def.gait) applyLegGait(gl.scene, def);
@@ -1641,6 +1988,55 @@ async function getTemplate(type) {
     }));
   }
   return npcTemplates.get(type);
+}
+
+// The rooster + hen pack is ONE merged mesh: split it into connected islands, cluster the islands
+// into the two birds, keep one (0 = bigger rooster, 1 = hen) and turn it so the head faces +z.
+function splitBird(root, which) {
+  root.updateMatrixWorld(true);
+  let src = null;
+  root.traverse((o) => { if (!src && o.isMesh) src = o; });
+  if (!src) return;
+  const g = toFloatGeometry(src.geometry);
+  g.applyMatrix4(src.matrixWorld);
+  const pos = g.attributes.position;
+  const n = pos.count;
+  const index = g.index ? g.index.array : Array.from({ length: n }, (_, i) => i);
+  const par = new Int32Array(n).map((_, i) => i);
+  const find = (a) => { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; };
+  const unite = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) par[ra] = rb; };
+  for (let t = 0; t < index.length; t += 3) { unite(index[t], index[t + 1]); unite(index[t], index[t + 2]); }
+  const weld = new Map();
+  for (let i = 0; i < n; i++) { const k = pos.getX(i).toFixed(4) + ',' + pos.getY(i).toFixed(4) + ',' + pos.getZ(i).toFixed(4); const w = weld.get(k); if (w === undefined) weld.set(k, i); else unite(i, w); }
+  const all = new THREE.Box3().setFromBufferAttribute(pos);
+  const axis = all.max.x - all.min.x >= all.max.z - all.min.z ? 'x' : 'z';
+  const isl = new Map();
+  for (let i = 0; i < n; i++) { const r = find(i); const e = isl.get(r) || { s: 0, c: 0 }; e.s += axis === 'x' ? pos.getX(i) : pos.getZ(i); e.c++; isl.set(r, e); }
+  const cents = [...isl.entries()].map(([r, e]) => ({ r, v: e.s / e.c })).sort((a, b) => a.v - b.v);
+  let cut = 0, best = -1;
+  for (let i = 0; i + 1 < cents.length; i++) { const gap = cents[i + 1].v - cents[i].v; if (gap > best) { best = gap; cut = (cents[i].v + cents[i + 1].v) / 2; } }
+  const side = new Map(cents.map((e) => [e.r, e.v < cut ? 0 : 1]));
+  const tris = [[], []];
+  for (let t = 0; t < index.length; t += 3) tris[side.get(find(index[t]))].push(index[t], index[t + 1], index[t + 2]);
+  const heightOf = (I) => { let lo = Infinity, hi = -Infinity; for (const v of I) { const y = pos.getY(v); lo = Math.min(lo, y); hi = Math.max(hi, y); } return hi - lo; };
+  const order = heightOf(tris[0]) >= heightOf(tris[1]) ? [0, 1] : [1, 0];
+  const keep = tris[order[which]];
+  const geo = g.clone();
+  geo.setIndex(keep);
+  // head = highest vertices, forward of the body centre: rotate it onto +z
+  geo.computeBoundingBox();
+  const b = geo.boundingBox;
+  const c = b.getCenter(new THREE.Vector3());
+  let hx = 0, hz = 0, hc = 0;
+  const yTop = b.min.y + (b.max.y - b.min.y) * 0.8;
+  for (const v of keep) if (pos.getY(v) > yTop) { hx += pos.getX(v) - c.x; hz += pos.getZ(v) - c.z; hc++; }
+  geo.translate(-c.x, -b.min.y, -c.z);
+  if (hc) geo.rotateY(Math.atan2(-hx, hz)); // head direction -> +z
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, src.material);
+  mesh.castShadow = true;
+  while (root.children.length) root.remove(root.children[0]);
+  root.add(mesh);
 }
 
 // ---- Vehicle wheels: the vehicle models are single merged meshes, so find the tyres by
@@ -1877,10 +2273,21 @@ async function spawnNPC(cfg, ctx) {
   const inner = new THREE.Group();
   inner.add(model);
   holder.add(inner);
-  const box = new THREE.Box3().setFromObject(model);
+  // Bounds with the skeleton posed (world matrices updated first): measuring an un-updated SkinnedMesh collapsed it (monkeys scaled to 0)
+  const geoBox = (root) => {
+    root.updateMatrixWorld(true);
+    const b = new THREE.Box3();
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      if (o.isSkinnedMesh) { o.computeBoundingBox(); b.union(o.boundingBox.clone().applyMatrix4(o.matrixWorld)); }
+      else { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); b.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); }
+    });
+    return b;
+  };
+  let box = geoBox(model);
   const size = box.getSize(new THREE.Vector3());
   model.scale.multiplyScalar(def.size / Math.max(size.x, size.y, size.z, 1e-4));
-  box.setFromObject(model);
+  box = geoBox(model);
   const c = box.getCenter(new THREE.Vector3());
   model.position.x -= c.x;
   model.position.z -= c.z;
@@ -2000,6 +2407,11 @@ function updateNPCs(dt) {
       const [a, b] = c.x;
       if (n.roaring) { shakeAmt = Math.max(shakeAmt, 0.015); continue; }
       o.position.x += n.dir * c.speed * dt;
+      if (n.def.waddle) {
+        // birds: side-to-side waddle, little hops and the odd peck
+        const m = o.children[0] && o.children[0].children[0];
+        if (m) { m.rotation.z = Math.sin(n.t * 11) * 0.12; m.rotation.x = Math.max(0, Math.sin(n.t * 0.9 + (n.seed || 0)) - 0.85) * 3.5; m.position.y = Math.abs(Math.sin(n.t * 11)) * 0.035; }
+      }
       const zAmp = c.zAmp ?? (c.z < -8 ? Math.max(0.3, Math.min(n.def.size > 6 ? 2.5 : 1.2, -c.z - 18.2)) : 0.8);
       const zPrev = o.position.z;
       o.position.z = c.z + Math.sin(n.t * 0.35 + (n.seed || (n.seed = Math.random() * 6))) * zAmp;
@@ -2047,6 +2459,7 @@ function updateNPCs(dt) {
 }
 
 function clearStage() {
+  crowdBB = null;
   npcs.length = 0;
   mixers.length = 0;
   crowd.length = 0;
@@ -2071,6 +2484,15 @@ function load(idx) {
     try {
       const group = await buildStage(idx, token);
       if (!group || token !== loadToken) { if (group) disposeTree(group); return false; }
+      // Warm-up while the loading screen is up: compile every shader and upload every texture now,
+      // so nothing stalls the first time an NPC or prop scrolls into view mid-fight
+      try {
+        const texs = new Set();
+        group.traverse((o) => { if (o.isMesh) [].concat(o.material).forEach((m) => { if (m) for (const k in m) { const v = m[k]; if (v && v.isTexture) texs.add(v); } }); });
+        texs.forEach((t) => renderer.initTexture(t));
+        if (renderer.compileAsync) await renderer.compileAsync(group, camera, scene);
+      } catch (e) { console.warn('[Stage3D] warm-up skipped', e); }
+      if (token !== loadToken) { disposeTree(group); return false; }
       clearStage();
       const ctx = group.userData.ctx;
       npcs.push(...ctx.npcs);
@@ -2080,6 +2502,7 @@ function load(idx) {
       animatedMats.push(...ctx.animMats);
       floorMats.length = 0;
       stageEdges = ctx.edges || null;
+      crowdBB = ctx.crowdBB || null;
       floorMats.push(...ctx.floorMats);
       stageRoot = group;
       currentIdx = idx;
@@ -2138,8 +2561,8 @@ let pivotX = 0;
 const sunDir = new THREE.Vector3(0, 1, 0);
 let bloomStrength = 0.4;
 let bloomThreshold = 0.8;
-let debugCam = null; // [[pos],[target]]: camera override (3D fight mode / local inspection)
-let overrideFocus = null; // [x, z] world point the sun's shadow box follows when overridden
+let debugCam = null; // [[pos],[target]] for local inspection only
+let debugFollow = null; // NPC type the inspection camera follows from the side
 function updateCamera(dt) {
   modeT += dt;
   let yawGoal;
@@ -2196,6 +2619,10 @@ function updateCamera(dt) {
   }
   arenaFrame.rotation.y = arenaYawShown;
   if (stageEdges) stageEdges.rotation.y = arenaYawShown;
+  if (debugFollow) {
+    const n = npcs.find((q) => q.cfg.type === debugFollow);
+    if (n) { const p = n.obj.position, sz = n.def.size; camera.position.set(p.x + sz * (window.__fox ?? 0.6), p.y + sz * 0.9, p.z + sz * 1.3 + 2.5); camTarget.set(p.x, p.y + sz * 0.3, p.z); }
+  }
   if (debugCam) { camera.position.set(...debugCam[0]); camTarget.set(...debugCam[1]); }
   camera.lookAt(camTarget);
 
@@ -2325,7 +2752,7 @@ function createBloom() {
 const flashRGB = new THREE.Vector3();
 function updateLighting(dt) {
   // Sun shadow frustum follows the action
-  const pw = overrideFocus ? { x: overrideFocus[0], z: overrideFocus[1] - 2 } : arenaToWorld(pivotX, -4);
+  const pw = arenaToWorld(pivotX, -4);
   sun.target.position.set(pw.x, 0, pw.z);
   sun.position.copy(sun.target.position).addScaledVector(sunDir, 60);
   if (IS_MOBILE && renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = (shadowFrame++ & 1) === 0;
@@ -2371,6 +2798,7 @@ function tick(now) {
   const dt = Math.min(0.1, (now - lastNow) / 1000);
   lastNow = now;
   if (document.hidden) return;
+  if (renderer) { renderer.info.autoReset = false; renderer.info.reset(); }
   elapsed += dt;
   if (rectDirty || !rect) measure();
   if (!rect || rect.w < 2) return;
@@ -2391,6 +2819,7 @@ function tick(now) {
   updateCamera(dt);
   updateLighting(dt);
   skyMesh.position.copy(camera.position);
+  if (horizonMesh) { horizonMesh.position.x = camera.position.x; horizonMesh.position.z = camera.position.z; }
   if (bloom && bloom.enabled) bloom.render(bloomStrength * (1 + flashAmt * 0.6), bloomThreshold, flashRGB);
   else renderer.render(scene, camera);
   adaptResolution(dt);
@@ -2418,6 +2847,8 @@ window.Stage3D = {
   setFocus(p1x, p2x) { focusX = ((p1x + p2x) / 2 - STAGE_W / 2) / PX_PER_M; },
   shake(amount) { shakeAmt = Math.min(0.35, shakeAmt + amount); },
   cheer(level) { excitement = Math.max(excitement, Math.min(1, level)); },
+  // Crowd event: 'hit' | 'knockdown' | 'beast' | 'ko', at a 2D arena x (ripples out from there)
+  react(kind, xPx) { crowdReact(kind, xPx == null ? null : (xPx - STAGE_W / 2) / PX_PER_M); },
   // Fighters in 2D pixels: [{ x, y (feet), h (sprite height), ko }]. They cast real 3D shadows.
   setFighters(list) {
     for (let i = 0; i < fighterState.length; i++) {
@@ -2460,7 +2891,15 @@ window.Stage3D = {
   setWeather(p) { weatherPreset = p || 'sunny'; if (currentIdx >= 0) applyAtmosphere(STAGES[currentIdx]); },
   on(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
   refreshLayout() { rectDirty = true; },
-  debugInfo() { return npcs.map((n) => ({ type: n.cfg.type, wheels: n.wheels ? n.wheels.length : 0, r: n.wheels && n.wheels[0] ? +n.wheels[0].r.toFixed(2) : 0 })); },
+  debugInfo() {
+    return npcs.map((n) => {
+      const b = new THREE.Box3().setFromObject(n.obj);
+      const sz = b.getSize(new THREE.Vector3());
+      let meshes = 0, skinned = 0;
+      n.obj.traverse((o) => { if (o.isMesh) { meshes++; if (o.isSkinnedMesh) skinned++; } });
+      return { type: n.cfg.type, pos: n.obj.position.toArray().map((v) => +v.toFixed(1)), size: sz.toArray().map((v) => +v.toFixed(2)), meshes, skinned, anims: n.actions ? Object.keys(n.actions) : [], wheels: n.wheels ? n.wheels.length : 0 };
+    });
+  },
   debugCrowdLineup() {
     getCrowdTemplates().then((persons) => {
       persons.forEach((tpl, i) => {
@@ -2471,9 +2910,17 @@ window.Stage3D = {
     });
   },
   debugCamera(pos, target) { debugCam = pos ? [pos, target] : null; },
-  // Free 3D camera for the 3D fight mode: world-space position / target; focus [x, z] for shadows
-  setCameraOverride(pos, target, focus) { debugCam = pos ? [pos, target] : null; overrideFocus = pos && focus ? focus : null; },
-  get scene() { return scene; }
+  debugHide(cat) { scene.traverse((o) => { if (o.userData.cat && o.userData.cat.startsWith(cat)) o.visible = false; }); },
+  debugInstances() { const out = []; scene.traverseVisible((o) => { if (o.isInstancedMesh) { const g = o.geometry; out.push([[].concat(o.material)[0].name, o.count, Math.round((g.index ? g.index.count : g.attributes.position.count) / 3)]); } }); return out.sort((a, b) => b[1] * b[2] - a[1] * a[2]); },
+  debugBreakdown() {
+    const out = {};
+    const add = (k, t, sh) => { const e = out[k] || (out[k] = { tris: 0, casters: 0, meshes: 0 }); e.tris += t; e.meshes++; if (sh) e.casters += t; };
+    const label = (o) => { let x = o; while (x && x.parent && x.parent !== scene) { if (x.userData.cat) return x.userData.cat; x = x.parent; } return (x && x.userData.cat) || (x && x.name) || 'other'; };
+    scene.traverseVisible((o) => { if (!o.isMesh) return; const g = o.geometry; const t = (g.index ? g.index.count : g.attributes.position.count) / 3; add(label(o), Math.round(t), o.castShadow); });
+    return out;
+  },
+  debugPerf() { const r = renderer.info.render; return { calls: r.calls, tris: r.triangles, pr: +pixelRatio.toFixed(2), quality, shadows: renderer.shadowMap.enabled, bloom: !!(bloom && bloom.enabled) }; },
+  debugFollow(type) { debugFollow = type || null; const n = npcs.find((q) => q.cfg.type === type); return n ? { dir: n.dir, x: +n.obj.position.x.toFixed(1) } : null; }
 };
 init();
 window.dispatchEvent(new Event('stage3d-ready'));
