@@ -2152,3 +2152,46 @@ kbd {
 }
 .act-d { border-color: rgba(90, 200, 255, 0.75); }
 .act-d span { font-size: 0.85em; }
+
+/* ---------------------------------------------------------------------------
+   Portrait phones (how almost everyone plays): during a fight the screen splits like a
+   handheld - the arena view on top, a solid control deck with big thumb-sized buttons below.
+   Menus keep the full screen.
+   --------------------------------------------------------------------------- */
+@media (orientation: portrait) and (max-width: 900px) {
+  :root { --deck-h: clamp(236px, 36dvh, 340px); --pad: min(43vw, 210px); --btn: min(21.5vw, 98px); }
+  .touch-controls { display: none; }
+  body.in-fight #game-canvas {
+    height: calc(100% - var(--deck-h));
+    object-position: 50% 74%;
+  }
+  body.in-fight #stage3d-canvas {
+    bottom: auto;
+    height: calc(100% - var(--deck-h));
+  }
+  body.in-fight .screen-overlay { bottom: var(--deck-h); }
+  body.in-fight .touch-controls {
+    display: flex;
+    top: auto;
+    bottom: 0;
+    height: var(--deck-h);
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    background: linear-gradient(180deg, #121624 0%, #07080d 100%);
+    border-top: 2px solid rgba(201, 154, 59, 0.45);
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.6);
+    pointer-events: auto;
+  }
+  body.in-fight .genesis-dpad { width: var(--pad); height: var(--pad); flex: 0 0 auto; }
+  body.in-fight .dpad-ind { font-size: 22px; }
+  body.in-fight .touch-actions { grid-template-columns: repeat(2, var(--btn)); gap: 10px; flex: 0 0 auto; }
+  body.in-fight .act-btn { width: var(--btn); height: var(--btn); border-width: 3px; }
+  body.in-fight .act-btn span { font-size: 28px; }
+  body.in-fight .act-btn small { font-size: 11px; }
+  body.in-fight .act-a { background: rgba(150, 28, 40, 0.55); }
+  body.in-fight .act-s { background: rgba(110, 50, 150, 0.5); }
+  body.in-fight .act-x { background: rgba(120, 20, 20, 0.5); }
+  body.in-fight .act-d { background: rgba(20, 80, 120, 0.5); }
+  body.in-fight .utility-bar { display: none; }
+}

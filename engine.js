@@ -3442,6 +3442,7 @@
   }
 
   // ---- Tekken-style world camera ----
+  let lastInFightClass = null;
   function isFightView() {
     return (
       !!p1 &&
@@ -3798,6 +3799,9 @@
       weatherSystem.update();
     }
     updateViewCamera();
+    // Portrait phones: during a fight the screen splits into game view (top) + control deck (bottom)
+    const inFight = isFightView() || gameMode === 'VS' || gameMode === 'BOSS_INTRO';
+    if (inFight !== lastInFightClass) { lastInFightClass = inFight; document.body.classList.toggle('in-fight', inFight); }
     syncStage3D();
     ctx.save();
     if (shakeFrames > 0) {
