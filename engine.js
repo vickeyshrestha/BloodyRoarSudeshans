@@ -10,8 +10,8 @@
     floorTopY: 412, // Back horizon edge of the wooden floor
     groundY: 488,   // Fighters stand in the middle of the wooden floor (Street Fighter style)
     // Invisible arena walls: the world is wider than one screen (Tekken-style camera zooms out to fit)
-    leftBound: -224,
-    rightBound: 1184,
+    leftBound: -760,
+    rightBound: 1720,
     gravity: 0.42
   };
 
@@ -20,6 +20,7 @@
   // Tekken-style 3D arena: sidesteps / sidewalks rotate the fight axis inside the 3D world
   let arenaYaw = 0;
   const ARENA_YAW_MAX = 0.85;
+  const MAX_SEP = 880;
   const VIEW = { camX: 480, zoom: 1, minZoom: 0.56, maxZoom: 1.06, wallMargin: 150 };
   const STAGE_COUNT_FALLBACK = 12;
   function stage3d() {
@@ -406,7 +407,7 @@
       return;
     }
     const code = normalizeCode(e);
-    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'KeyD'].includes(code)) {
+    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(code)) {
       e.preventDefault();
     }
     if (!keysHeld.has(code)) {
@@ -1787,7 +1788,8 @@
     [p1, p2].forEach((f, idx) => {
       f.sideEvade = 0;
       f.sideBurst = 0;
-      f.sideHeld = 0;
+      f.sideMode = 0;
+      f.pendingJump = 0;
       f.x = idx === 0 ? 260 : 700;
       f.y = STAGE.groundY;
       f.vx = 0;
@@ -1808,6 +1810,8 @@
       f.hitFlash = 0;
       f.aiCooldown = 30;
       f.aiReactionTimer = 0;
+      f.aiMind = null;
+      f.aiSideFrames = 0;
     });
 
     particles = [];
@@ -2081,13 +2085,15 @@
     let kick = false;
     let transform = false;
     let jump = false;
+    let cpuSide = null;
+    let humanTaps = null;
 
     if (!f.isCPU && !(onlineRole === 'host' && f === p2)) {
-      jump = keysHeld.has('KeyD') || keysHeld.has('Space');
       left = keysHeld.has('ArrowLeft');
       right = keysHeld.has('ArrowRight');
-      up = keysHeld.has('ArrowUp');
-      down = keysHeld.has('ArrowDown');
+      humanTaps = { up: keysJustPressed.has('ArrowUp'), down: keysJustPressed.has('ArrowDown') };
+      up = keysHeld.has('ArrowUp') || humanTaps.up;
+      down = keysHeld.has('ArrowDown') || humanTaps.down;
       punch = keysJustPressed.has('KeyA');
       kick = keysJustPressed.has('KeyS');
       transform = keysJustPressed.has('KeyX');
@@ -2096,7 +2102,6 @@
       right = remoteInput.right;
       up = remoteInput.up;
       down = remoteInput.down;
-      jump = remoteInput.jump;
       punch = remoteInput.punch;
       kick = remoteInput.kick;
       transform = remoteInput.transform;
@@ -2108,8 +2113,7 @@
       left = ai.left;
       right = ai.right;
       jump = ai.up;
-      up = ai.sideIn;
-      down = ai.sideOut;
+      cpuSide = ai.sideIn ? -1 : ai.sideOut ? 1 : 0;
       punch = ai.punch;
       kick = ai.kick;
       transform = ai.transform;
@@ -2156,27 +2160,58 @@
       return;
     }
 
-    // ↑ / ↓ move the fighter through the 3D arena (into / out of the screen). The fight axis
-    // turns inside the 3D world and the camera orbits with it. A fresh tap is a quick
-    // sidestep that makes incoming attacks whiff; holding keeps sidewalking.
-    const side = up && !down ? -1 : down && !up ? 1 : 0;
-    let sidewalking = false;
-    if (side && grounded && !jump) {
-      if (f.sideHeld !== side) {
+    // ↑ = jump, ↓ = crouch. Double-tap ↑ / ↓ = Tekken sidestep into / out of the screen (the fight
+    // axis turns inside the 3D world and the camera orbits with it); keep holding the second tap to
+    // keep circling. A fresh sidestep briefly makes incoming linear attacks whiff.
+    f.inFrame = (f.inFrame || 0) + 1;
+    let side = 0;
+    let jumpNow = false;
+    if (cpuSide !== null) {
+      side = cpuSide;
+      jumpNow = jump;
+      if (side && f.sideMode !== side) { f.sideEvade = 16; f.sideBurst = 12; spawnDust(f.x, STAGE.groundY); }
+      f.sideMode = side;
+    } else {
+      // Human taps come from keydown events (a quick tap can be shorter than a frame)
+      const upPress = humanTaps ? humanTaps.up : up && !f.prevUp;
+      const downPress = humanTaps ? humanTaps.down : down && !f.prevDown;
+      f.prevUp = up;
+      f.prevDown = down;
+      let dbl = 0;
+      if (upPress) { if (f.inFrame - (f.lastUpTap ?? -99) <= 15) dbl = -1; f.lastUpTap = f.inFrame; }
+      if (downPress) { if (f.inFrame - (f.lastDownTap ?? -99) <= 15) dbl = 1; f.lastDownTap = f.inFrame; }
+      if (dbl && grounded) {
+        f.sideMode = dbl;
+        f.pendingJump = 0;
+        f.lastUpTap = f.lastDownTap = -99;
         f.sideEvade = 16;
         f.sideBurst = 12;
         spawnDust(f.x, STAGE.groundY);
       }
-      f.sideHeld = side;
+      if (f.sideMode && !(f.sideMode < 0 ? up : down)) f.sideMode = 0;
+      side = f.sideMode || 0;
+      if (upPress && !dbl) f.pendingJump = 8;
+      if (f.pendingJump > 0) {
+        f.pendingJump--;
+        // A held ↑ is a jump, not the first half of a double-tap: don't make it wait
+        if (f.pendingJump === 0 || (up && f.pendingJump <= 3)) { jumpNow = true; f.pendingJump = 0; }
+      } else if (up && !side && !upPress) jumpNow = true; // keep hopping while held
+    }
+    let sidewalking = false;
+    if (side && grounded) {
       const rate = f.sideBurst > 0 ? 0.034 : 0.016;
       arenaYaw = Math.max(-ARENA_YAW_MAX, Math.min(ARENA_YAW_MAX, arenaYaw + side * f.facing * rate));
       sidewalking = true;
-    } else {
-      f.sideHeld = 0;
     }
     f.sidewalking = sidewalking ? side : 0;
 
-    if (jump && grounded) {
+    if (!sidewalking && down && grounded && cpuSide === null) {
+      f.state = 'crouch';
+      f.vx = 0;
+      return;
+    }
+
+    if (jumpNow && grounded && !sidewalking) {
       // ~30% reduced jump velocity paired with lower gravity for weighty jump arcs
       f.vy = f.data.stats.jumpForce * 0.72;
       f.state = 'jump';
@@ -2217,107 +2252,243 @@
     }
   }
 
-  // CPU AI scaled by Options Difficulty (easy = original approachable AI)
-  function computeCPUInput(cpu, player) {
-    if (cpu.aiSideFrames > 0) {
-      cpu.aiSideFrames--;
-      return { left: false, right: false, up: false, down: false, block: false, punch: false, kick: false, transform: false, sideIn: cpu.aiSideDir < 0, sideOut: cpu.aiSideDir > 0 };
-    }
-    const out = {
-      left: false,
-      right: false,
-      up: false,
-      down: false,
-      block: false,
-      punch: false,
-      kick: false,
-      transform: false
+  // Tekken-style CPU: a per-round personality, spacing / footsies instead of constant chasing,
+  // whiff punishing, block punishing, sidestepping linear attacks, wall awareness and
+  // adapting to the player's habits. Scaled by Options Difficulty.
+  const AI_DIFF = {
+    easy:   { react: 15, block: 0.25, punish: 0.18, side: 0.10, adapt: 0.25, gap: 34, step: 0.55 },
+    medium: { react: 9,  block: 0.45, punish: 0.45, side: 0.20, adapt: 0.55, gap: 22, step: 0.75 },
+    hard:   { react: 5,  block: 0.66, punish: 0.72, side: 0.28, adapt: 0.85, gap: 14, step: 0.9 },
+    brutal: { react: 2,  block: 0.82, punish: 0.92, side: 0.34, adapt: 1.0,  gap: 9,  step: 1.0 }
+  };
+  const AI_STYLES = {
+    // weights for: pressure, footsie, poke, bait, turtle, circle, jumpin
+    rushdown: [0.42, 0.16, 0.14, 0.06, 0.04, 0.10, 0.08],
+    footsie:  [0.14, 0.34, 0.22, 0.12, 0.06, 0.10, 0.02],
+    counter:  [0.08, 0.26, 0.10, 0.20, 0.20, 0.14, 0.02],
+    wildcard: [0.24, 0.18, 0.14, 0.10, 0.08, 0.16, 0.10]
+  };
+  const AI_PLANS = ['pressure', 'footsie', 'poke', 'bait', 'turtle', 'circle', 'jumpin'];
+  const isAttackState = (s) => s === 'punch' || s === 'kick' || s === 'low_punch' || s === 'low_kick';
+
+  function newAiMind() {
+    const names = Object.keys(AI_STYLES);
+    return {
+      style: names[Math.floor(Math.random() * names.length)],
+      plan: 'footsie', planT: 40, holdDir: 0, holdT: 0,
+      queue: [], queueT: 0, atkCd: 30,
+      seenAtk: -1, defense: null, defenseT: 0, punished: false,
+      wasBlocking: false, lastPlayerX: null,
+      // what the player tends to do (decays over time)
+      habit: { attacks: 0, approach: 0, jumps: 0, blocks: 0, whiffs: 0 }
     };
+  }
+
+  function computeCPUInput(cpu, player) {
+    const out = { left: false, right: false, up: false, down: false, block: false, punch: false, kick: false, transform: false, sideIn: false, sideOut: false };
+    if (!cpu.aiMind) cpu.aiMind = newAiMind();
+    const m = cpu.aiMind;
 
     let diff = gameOptions.difficulty || 'medium';
     if (!onlineRole && arcadeStage === 5 && cpu === p2) {
       const bossTier = { easy: 'medium', normal: 'hard', medium: 'hard', hard: 'brutal', brutal: 'brutal' };
       diff = bossTier[diff] || 'medium';
     }
-    const diffCfg = {
-      easy: { minCd: 24, cdVar: 19, react: 12, blockProb: 0.25, aggro: 0.52 },
-      medium: { minCd: 16, cdVar: 13, react: 8, blockProb: 0.42, aggro: 0.66 },
-      hard: { minCd: 10, cdVar: 9, react: 4, blockProb: 0.62, aggro: 0.78 },
-      brutal: { minCd: 5, cdVar: 6, react: 1, blockProb: 0.80, aggro: 0.90 }
-    }[diff] || { minCd: 24, cdVar: 19, react: 12, blockProb: 0.25, aggro: 0.52 };
+    const D = AI_DIFF[diff] || AI_DIFF.medium;
 
     const dx = player.x - cpu.x;
     const dist = Math.abs(dx);
-    const dirToPlayer = dx >= 0 ? 1 : -1;
+    const toward = dx >= 0 ? 1 : -1;
+    const walk = (dir) => { if (dir > 0) { out.right = toward > 0; out.left = toward < 0; } else if (dir < 0) { out.left = toward > 0; out.right = toward < 0; } };
+    const punchR = getAttackSpec(cpu, 'punch').range + 30;
+    const kickR = getAttackSpec(cpu, 'kick').range + 34;
+    const theirKickR = getAttackSpec(player, 'kick').range + 34;
+    const footsieR = Math.max(theirKickR + 22, 150);
+    const grounded = cpu.y >= STAGE.groundY - 1;
+    const busy = isAttackState(cpu.state) || cpu.state === 'hitstun' || cpu.state === 'knockdown' || cpu.state === 'transform';
 
-    const playerAttacking =
-      player.state === 'punch' ||
-      player.state === 'kick' ||
-      player.state === 'low_punch' ||
-      player.state === 'low_kick';
-    if (playerAttacking && dist < 115) {
-      cpu.aiReactionTimer++;
-      if (cpu.aiReactionTimer >= diffCfg.react && cpu.aiAction === 'block_ready') {
-        out.left = cpu.facing === 1;
-        out.right = cpu.facing === -1;
-        return out;
-      }
-      if (cpu.aiReactionTimer === diffCfg.react) {
-        const rr = Math.random();
-        if (rr < diffCfg.blockProb * 0.35) {
-          // Dodge by sidestepping into / out of the screen
-          cpu.aiSideFrames = 8 + Math.floor(Math.random() * 10);
-          cpu.aiSideDir = Math.random() < 0.5 ? -1 : 1;
-          return out;
-        }
-        cpu.aiAction = rr < diffCfg.blockProb ? 'block_ready' : 'pause';
-      }
-    } else {
-      cpu.aiReactionTimer = 0;
-      if (cpu.aiAction === 'block_ready') cpu.aiAction = 'pause';
-    }
+    // ---- learn the player's habits (slow decay) ----
+    const h = m.habit;
+    for (const k in h) h[k] *= 0.9985;
+    if (isAttackState(player.state) && player.stateFrame === 1) h.attacks += 1;
+    if (player.y < STAGE.groundY - 30 && player.vy < 0 && m.lastVy >= 0) h.jumps += 1;
+    if (player.state === 'block') h.blocks += 0.05;
+    if (m.lastPlayerX != null && Math.sign(player.x - m.lastPlayerX) === -toward && Math.abs(player.x - m.lastPlayerX) > 1) h.approach += 0.02;
+    m.lastPlayerX = player.x;
+    m.lastVy = player.vy;
+    const spammy = Math.min(1, h.attacks / 12) * D.adapt;
+    const turtly = Math.min(1, h.blocks / 6) * D.adapt;
 
-    if (cpu.aiCooldown > 0) {
-      cpu.aiCooldown--;
-      if (cpu.aiAction === 'approach' && dist > 74) {
-        out.left = dirToPlayer < 0;
-        out.right = dirToPlayer > 0;
-      } else if (cpu.aiAction === 'retreat' && dist < 175) {
-        out.left = dirToPlayer > 0;
-        out.right = dirToPlayer < 0;
-      }
+    // ---- an ongoing sidestep / circle ----
+    if (cpu.aiSideFrames > 0) {
+      cpu.aiSideFrames--;
+      out.sideIn = cpu.aiSideDir < 0;
+      out.sideOut = cpu.aiSideDir > 0;
       return out;
     }
+    if (cpu.state === 'hitstun' || cpu.state === 'knockdown' || cpu.state === 'ko') { m.queue.length = 0; return out; }
+    if (m.atkCd > 0) m.atkCd--;
 
-    cpu.aiCooldown = diffCfg.minCd + Math.floor(Math.random() * diffCfg.cdVar);
-    const r = Math.random();
+    // ---- defence: read the player's attack once per swing ----
+    const pAtk = isAttackState(player.state);
+    if (pAtk && (player.state !== m.lastPS || player.stateFrame < m.lastPF)) m.swing = (m.swing || 0) + 1;
+    m.lastPS = player.state;
+    m.lastPF = player.stateFrame;
+    if (pAtk) {
+      const spec = getAttackSpec(player, player.state);
+      const inStartup = player.stateFrame < spec.startup + spec.active;
+      const threat = dist < spec.range + 70;
+      if (m.seenAtk !== m.swing && threat && inStartup) {
+        m.defenseT++;
+        if (m.defenseT >= D.react) {
+          m.seenAtk = m.swing;
+          m.defenseT = 0;
+          const r = Math.random();
+          const sideChance = D.side + spammy * 0.25;
+          if (grounded && r < sideChance) {
+            cpu.aiSideFrames = 12 + Math.floor(Math.random() * 8);
+            cpu.aiSideDir = Math.random() < 0.5 ? -1 : 1;
+            m.defense = 'side';
+            return out;
+          }
+          m.defense = r < sideChance + D.block + spammy * 0.15 ? 'block' : 'none';
+        }
+      }
+      if (m.defense === 'block' && player.stateFrame < spec.startup + spec.active + 2) { walk(-1); m.wasBlocking = true; return out; }
+      // Whiff punish: the swing missed and the attacker is stuck in recovery
+      if (!player.hasHitThisAttack && player.stateFrame >= spec.startup + spec.active && !m.punished && !busy) {
+        if (Math.random() < D.punish) {
+          m.punished = true;
+          h.whiffs += 1;
+          if (dist < punchR) out.punch = true;
+          else if (dist < kickR + 40) { walk(1); out.kick = dist < kickR; if (!out.kick) m.queue = ['kick']; }
+          m.atkCd = D.gap;
+          return out;
+        }
+        m.punished = true;
+      }
+    } else {
+      m.defenseT = 0;
+      m.defense = null;
+      m.punished = false;
+    }
 
-    if (!cpu.isBeast && cpu.beastGauge >= 50 && dist < 240 && r < (diff === 'brutal' ? 0.85 : 0.3)) {
+    // Block punish: just absorbed a hit on guard and the attacker is close
+    if (m.wasBlocking && cpu.state !== 'block' && !pAtk) {
+      m.wasBlocking = false;
+      if (dist < punchR + 6 && Math.random() < D.punish * 0.9) {
+        out.punch = true;
+        m.queue = Math.random() < 0.5 ? ['kick'] : [];
+        m.queueT = 9;
+        m.atkCd = D.gap;
+        return out;
+      }
+    }
+    if (cpu.state === 'block') m.wasBlocking = true;
+
+    // ---- queued string (punch, punch, kick ...) ----
+    if (m.queue.length) {
+      if (m.queueT > 0) m.queueT--;
+      else if (!busy || cpu.stateFrame > 9) {
+        const nxt = m.queue.shift();
+        if (dist < (nxt === 'kick' ? kickR : punchR) + 10) out[nxt] = true;
+        else { m.queue.length = 0; }
+        m.queueT = 8 + Math.floor(Math.random() * 5);
+        return out;
+      }
+    }
+    if (busy) return out;
+
+    // ---- Beast transform when it matters ----
+    const hpLead = cpu.health - player.health;
+    if (!cpu.isBeast && cpu.beastGauge >= 50 && dist < 300 && Math.random() < (hpLead < 0 ? 0.03 : 0.012) * (diff === 'brutal' ? 2 : 1)) {
       out.transform = true;
       return out;
     }
 
-    if (dist < 88) {
-      if (r < diffCfg.aggro * 0.58) out.punch = true;
-      else if (r < diffCfg.aggro) out.kick = true;
-      else if (r < 0.82) cpu.aiAction = 'pause';
-      else cpu.aiAction = 'retreat';
-    } else if (dist < 140) {
-      if (r < 0.16) out.punch = true;
-      else if (r < 0.30) out.kick = true;
-      else if (r < 0.72) cpu.aiAction = 'approach';
-      else if (r < 0.88) cpu.aiAction = 'pause';
-      else cpu.aiAction = 'retreat';
-    } else {
-      if (r < 0.6) cpu.aiAction = 'approach';
-      else if (r < 0.74) {
-        // Circle the opponent through the 3D arena
-        cpu.aiSideFrames = 20 + Math.floor(Math.random() * 40);
-        cpu.aiSideDir = Math.random() < 0.5 ? -1 : 1;
-      } else if (r < 0.92) cpu.aiAction = 'pause';
-      else out.up = true;
+    // ---- choose a plan ----
+    const nearWall = Math.min(cpu.x - STAGE.leftBound, STAGE.rightBound - cpu.x) < 140;
+    const wallBehind = (toward > 0 && cpu.x - STAGE.leftBound < 140) || (toward < 0 && STAGE.rightBound - cpu.x < 140);
+    if (--m.planT <= 0) {
+      const w = AI_STYLES[m.style].slice();
+      if (hpLead > 20) { w[1] += 0.12; w[4] += 0.08; }          // winning: play it safe
+      if (hpLead < -25) { w[0] += 0.14; w[6] += 0.04; }         // losing: take risks
+      if (spammy > 0.4) { w[3] += 0.12; w[4] += 0.1; w[5] += 0.08; } // player mashes: bait & guard
+      if (turtly > 0.4) { w[6] += 0.1; w[3] += 0.08; w[0] -= 0.08; } // player turtles: jump-ins / wait
+      if (wallBehind) { w[5] += 0.25; w[0] += 0.1; }             // cornered: sidestep out / push back
+      let tot = 0; for (let i = 0; i < w.length; i++) { w[i] = Math.max(0, w[i]); tot += w[i]; }
+      let r = Math.random() * tot, i = 0;
+      while (i < w.length - 1 && (r -= w[i]) > 0) i++;
+      m.plan = AI_PLANS[i];
+      m.planT = 50 + Math.floor(Math.random() * 90);
+      m.holdT = 0;
+      if (m.plan === 'circle' && grounded) {
+        cpu.aiSideFrames = 24 + Math.floor(Math.random() * 36);
+        cpu.aiSideDir = wallBehind ? (Math.random() < 0.5 ? -1 : 1) : (Math.random() < 0.5 ? -1 : 1);
+        m.planT = 20;
+        return out;
+      }
     }
 
+    // ---- execute the plan ----
+    const canAttack = m.atkCd <= 0;
+    switch (m.plan) {
+      case 'pressure': {
+        if (dist > punchR - 8) walk(1);
+        else if (canAttack) {
+          const r = Math.random();
+          if (r < 0.4) { out.punch = true; m.queue = ['punch', 'kick']; }
+          else if (r < 0.65) { out.punch = true; m.queue = ['kick']; }
+          else if (r < 0.85) out.kick = true;
+          else { cpu.aiSideFrames = 10; cpu.aiSideDir = Math.random() < 0.5 ? -1 : 1; } // pressure sidestep
+          m.queueT = 9;
+          m.atkCd = D.gap + Math.floor(Math.random() * D.gap);
+        }
+        break;
+      }
+      case 'footsie': {
+        // Dance around the edge of the player's range, stepping in and out
+        if (m.holdT-- <= 0) {
+          const want = dist > footsieR + 50 ? 1 : dist < footsieR - 25 ? -1 : (Math.random() < 0.5 ? 1 : Math.random() < 0.6 ? -1 : 0);
+          m.holdDir = want;
+          m.holdT = 8 + Math.floor(Math.random() * 18);
+        }
+        walk(m.holdDir);
+        if (canAttack && dist < kickR && dist > punchR && Math.random() < 0.05 * D.step) { out.kick = true; m.atkCd = D.gap * 2; }
+        break;
+      }
+      case 'poke': {
+        if (dist > kickR - 6) walk(1);
+        else if (canAttack) { out.kick = true; m.atkCd = D.gap * 2; m.plan = 'footsie'; m.holdDir = -1; m.holdT = 18; }
+        break;
+      }
+      case 'bait': {
+        // Step into range, then back off to make the player whiff
+        if (m.holdT === 0) m.holdT = 1;
+        if (m.holdT === 1) { walk(1); if (dist < theirKickR + 10) m.holdT = 2 + 16; }
+        else if (m.holdT > 1) { walk(-1); m.holdT--; if (m.holdT === 1) m.holdT = 0, m.planT = Math.min(m.planT, 10); }
+        break;
+      }
+      case 'turtle': {
+        if (dist < theirKickR + 40) walk(-1);
+        else if (dist > footsieR + 80) walk(1);
+        break;
+      }
+      case 'jumpin': {
+        if (dist > kickR + 120) walk(1);
+        else if (grounded && dist < kickR + 120 && dist > punchR) { walk(1); out.up = true; m.queue = ['kick']; m.queueT = 12; m.plan = 'pressure'; }
+        else if (dist <= punchR) m.plan = 'pressure';
+        break;
+      }
+      default: break;
+    }
+
+    // Never get pinned at the invisible wall with nowhere to go
+    if (wallBehind && dist < footsieR && !out.punch && !out.kick && Math.random() < 0.02 * D.step && grounded) {
+      cpu.aiSideFrames = 18;
+      cpu.aiSideDir = Math.random() < 0.5 ? -1 : 1;
+    }
+    void nearWall;
     return out;
   }
 
@@ -2680,6 +2851,9 @@
     const minX = f.state === 'knockdown' || f.state === 'ko' ? STAGE.leftBound + 20 : STAGE.leftBound;
     const maxX = f.state === 'knockdown' || f.state === 'ko' ? STAGE.rightBound - 20 : STAGE.rightBound;
     f.x = Math.max(minX, Math.min(maxX, f.x));
+    // Tekken-style: the camera keeps both fighters framed, so they can't drift further apart than this
+    const other = f === p1 ? p2 : p1;
+    if (other && f.state !== 'ko' && other.state !== 'ko') f.x = Math.max(other.x - MAX_SEP, Math.min(other.x + MAX_SEP, f.x));
 
     if (f.trailHealth > f.health) {
       f.trailHealth = Math.max(f.health, f.trailHealth - 0.55);
@@ -3715,7 +3889,7 @@
       const curRight = keysHeld.has('ArrowRight');
       const curUp = keysHeld.has('ArrowUp');
       const curDown = keysHeld.has('ArrowDown');
-      const curJump = keysHeld.has('KeyD') || keysHeld.has('Space');
+      const curJump = false;
       const hasTrigger =
         keysJustPressed.has('KeyA') || keysJustPressed.has('KeyS') || keysJustPressed.has('KeyX');
       const dirChanged =
