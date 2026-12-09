@@ -621,6 +621,7 @@ function drawSpriteFighter(
   ctx.save();
   ctx.translate(f.x, f.y);
   ctx.save();
+  if (f.__noGroundShadow) ctx.globalAlpha = 0;
   ctx.translate(0, heightAboveFloor);
   ctx.fillStyle = `rgba(0, 0, 0, ${(0.58 * shadowScale).toFixed(2)})`;
   ctx.beginPath();

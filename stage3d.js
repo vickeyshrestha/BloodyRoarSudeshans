@@ -47,7 +47,8 @@ const NPC = {
   stego: { file: 'stage2_2_stego.glb', fwd: 'z', size: 9 },
   rhino: { file: 'depressed_3d_rhino.glb', fwd: 'x', size: 4.2, anim: 'all' },
   rooster: { file: 'chitwan_rooster_hen.glb', fwd: 'z', size: 0.9 },
-  monkey: { file: 'temple_monkey.glb', fwd: 'z', size: 1.1, anim: 'Idle', moveAnim: 'Run' }
+  monkey: { file: 'temple_monkey.glb', fwd: 'z', size: 1.1, anim: 'Idle', moveAnim: 'Run' },
+  trex: { file: 'trex.glb', fwd: '-z', size: 13, proc: 'trex' }
 };
 
 // 3D spectators (static scans brought to life procedurally). split: one person per mesh.
@@ -192,6 +193,7 @@ const STAGES = [
     floor: { glb: 'floor_trail.glb', ground: '#5b5a3c' }, edge: 'rocks',
     props: [{ file: 'mountain.glb', fit: ['x', 170], pos: [10, -3, -115], rotY: 2.1, ground: 0.25, cull: true }],
     npcs: [
+      { type: 'trex', mode: 'patrol', z: -14, x: [-15, 15], speed: 2.4, roar: true },
       { type: 'raptor', mode: 'patrol', z: -10, x: [-12, 12], speed: 6 },
       { type: 'trike', mode: 'patrol', z: -17, x: [-18, 18], speed: 2, startDir: -1 },
       { type: 'stego', mode: 'patrol', z: -25, x: [-24, 24], speed: 1.5 },
@@ -276,6 +278,21 @@ let rect = null;
 let rectDirty = true;
 let ready = false;
 let initTried = false;
+// Lighting / post state
+let envRT = null;
+let pmrem = null;
+let bloom = null;
+let flashLight = null;
+let flashAmt = 0;
+let flashColor = new THREE.Color('#ffffff');
+let lightning = 0; // 0..1 current lightning flash level
+let nextLightning = 6;
+let shadowFrame = 0;
+let quality = IS_MOBILE ? 1 : 2; // 2: shadows+bloom+IBL, 1: mobile (cheaper), 0: survival
+const fighterProxies = [];
+const fighterState = [];
+const floorMats = [];
+const baseLight = { hemi: 1, sun: 1, horizon: new THREE.Color(), top: new THREE.Color() };
 const mixers = [];
 const npcs = [];
 const crowd = [];
@@ -307,6 +324,9 @@ function init() {
   }
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = IS_MOBILE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+  if (IS_MOBILE) renderer.shadowMap.autoUpdate = false; // refreshed every other frame
   pixelRatio = Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.5 : 2);
   renderer.setPixelRatio(pixelRatio);
 
@@ -315,8 +335,40 @@ function init() {
   hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
   sun = new THREE.DirectionalLight(0xffffff, 1);
   scene.add(hemi, sun, sun.target);
+  // Soft real-time sun shadows, tightly fitted around the arena (follows the camera pivot)
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(IS_MOBILE ? 1024 : 2048, IS_MOBILE ? 1024 : 2048);
+  const sc = sun.shadow.camera;
+  sc.left = -17; sc.right = 17; sc.top = 15; sc.bottom = -15; sc.near = 1; sc.far = 140;
+  sun.shadow.bias = -0.0006;
+  sun.shadow.normalBias = 0.03;
+  sun.shadow.radius = 4;
   skyMesh = makeSky();
   scene.add(skyMesh);
+  // Hit flashes light up the arena (one permanent light: no shader recompiles)
+  flashLight = new THREE.PointLight(0xffffff, 0, 9, 1.6);
+  flashLight.position.set(0, 1.4, 0.6);
+  scene.add(flashLight);
+  // Invisible fighter stand-ins: they only cast the 2D fighters' shadows onto the 3D world
+  const proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  for (let i = 0; i < 2; i++) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 1.0, 4, 10), proxyMat);
+    body.position.y = 0.85;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), proxyMat);
+    head.position.y = 1.72;
+    const legs = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.55, 4, 8), proxyMat);
+    legs.position.y = 0.35;
+    legs.scale.x = 1.9;
+    [body, head, legs].forEach((m) => { m.castShadow = true; m.frustumCulled = false; });
+    g.add(body, head, legs);
+    g.visible = false;
+    scene.add(g);
+    fighterProxies.push(g);
+    fighterState.push({ x: 0, y: 0, h: 1.9, on: false });
+  }
+  pmrem = new THREE.PMREMGenerator(renderer);
+  try { bloom = createBloom(); } catch (e) { bloom = null; console.warn('[Stage3D] bloom disabled', e); }
 
   const ro = new ResizeObserver(() => { rectDirty = true; });
   ro.observe(frameEl);
@@ -517,9 +569,20 @@ function loadGLB(url, onProgress) {
 }
 function std(params) { return liteMaterial(new THREE.MeshStandardMaterial(params)); }
 
-// Mobile: swap PBR for Lambert (same textures) to keep fill-rate cheap
-function liteMaterial(m) {
+// Mobile: swap PBR for Lambert (same textures) to keep fill-rate cheap; small hero models
+// (NPCs, crowd) get Blinn-Phong so they keep specular highlights.
+function liteMaterial(m, phong = false) {
   if (!IS_MOBILE || !m || !m.isMeshStandardMaterial) return m;
+  if (phong) {
+    const ph = new THREE.MeshPhongMaterial({
+      map: m.map, color: m.color, emissive: m.emissive, emissiveMap: m.emissiveMap, emissiveIntensity: m.emissiveIntensity,
+      transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest, side: m.side, vertexColors: m.vertexColors,
+      shininess: 8 + (1 - (m.roughness ?? 0.7)) * 70, specular: new THREE.Color(0.16, 0.16, 0.16).lerp(m.color || new THREE.Color(1, 1, 1), m.metalness ?? 0)
+    });
+    ph.name = m.name;
+    m.dispose();
+    return ph;
+  }
   const l = new THREE.MeshLambertMaterial({
     map: m.map, color: m.color, emissive: m.emissive, emissiveMap: m.emissiveMap, emissiveIntensity: m.emissiveIntensity,
     transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest, side: m.side, vertexColors: m.vertexColors
@@ -536,13 +599,15 @@ function prepareModel(root, opts = {}) {
     const out = mats.map((m) => {
       if (!m) return m;
       if (m.map) m.map.anisotropy = aniso;
-      // No environment map in this scene: metallic surfaces without a metalness map render black
-      if ('metalness' in m && !m.metalnessMap) m.metalness = Math.min(m.metalness, 0.12);
-      if ('roughness' in m && !m.roughnessMap) m.roughness = Math.max(m.roughness, 0.55);
+      // Metallic surfaces need the sky environment map (desktop IBL); without it they render black
+      if ('metalness' in m && !m.metalnessMap) m.metalness = Math.min(m.metalness, IS_MOBILE ? 0.12 : 0.45);
+      if ('roughness' in m && !m.roughnessMap) m.roughness = Math.max(m.roughness, IS_MOBILE ? 0.55 : 0.35);
       if (opts.alphaTest) { m.alphaTest = opts.alphaTest; m.transparent = false; }
-      return liteMaterial(m);
+      return liteMaterial(m, !!opts.phong);
     });
     o.material = Array.isArray(o.material) ? out : out[0];
+    if (opts.cast) o.castShadow = true;
+    if (opts.receive) o.receiveShadow = true;
   });
 }
 
@@ -655,7 +720,7 @@ function applyAtmosphere(st) {
   hemi.intensity = st.hemi[2];
   sun.color.set(st.sun[0]);
   sun.intensity = st.sun[1];
-  sun.position.copy(sd).multiplyScalar(100);
+  sunDir.copy(sd);
   if (weatherPreset === 'rain') {
     scene.fog.color.lerp(new THREE.Color('#3b4452'), 0.55);
     scene.fog.near *= 0.45; scene.fog.far *= 0.5;
@@ -667,40 +732,101 @@ function applyAtmosphere(st) {
     scene.fog.color.lerp(new THREE.Color('#dfe7f2'), 0.45);
     scene.fog.near *= 0.6; scene.fog.far *= 0.65;
   }
+  // Night scenes: strong bloom on neon/torches; daylight: subtle glow on the sun and highlights
+  bloomStrength = st.night ? 1.0 : weatherPreset === 'rain' ? 0.45 : 0.32;
+  bloomThreshold = st.night ? 0.62 : 0.82;
+  // Image-based light from this stage's own sky (global illumination + specular reflections)
+  if (!IS_MOBILE && pmrem) {
+    const envScene = new THREE.Scene();
+    const sky2 = new THREE.Mesh(skyMesh.geometry, skyMesh.material);
+    envScene.add(sky2);
+    envScene.add(new THREE.Mesh(new THREE.CircleGeometry(3800, 24).rotateX(-Math.PI / 2).translate(0, -60, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(st.hemi[1]).multiplyScalar(0.8) })));
+    const prev = envRT;
+    envRT = pmrem.fromScene(envScene, 0.02, 1, 4000);
+    if (prev) prev.dispose();
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = st.night ? 0.55 : 0.75;
+    hemi.intensity *= 0.72;
+    envScene.children[1].geometry.dispose();
+    envScene.children[1].material.dispose();
+  }
+  baseLight.hemi = hemi.intensity;
+  baseLight.sun = sun.intensity;
+  baseLight.horizon.copy(u.horizon.value);
+  baseLight.top.copy(u.top.value);
+  applySurfaceWeather();
+}
+
+// Rain: dark, glossy, reflective floors. Snow: frosted floors.
+function applySurfaceWeather() {
+  for (const m of floorMats) {
+    const ud = m.userData;
+    if (!ud.base) ud.base = { color: m.color.clone(), roughness: m.roughness };
+    m.color.copy(ud.base.color);
+    if ('roughness' in m) m.roughness = ud.base.roughness;
+    if (weatherPreset === 'rain') {
+      m.color.multiplyScalar(0.72);
+      if ('roughness' in m) m.roughness = Math.min(ud.base.roughness, 0.22);
+    } else if (weatherPreset === 'snow') {
+      m.color.lerp(new THREE.Color('#e8eef6'), 0.28);
+    }
+    m.needsUpdate = false;
+  }
 }
 
 // ---------------------------------------------------------------------------
 // Stage pieces
 // ---------------------------------------------------------------------------
 function buildWater(cfg, st, ctx) {
-  const geo = new THREE.PlaneGeometry(3000, 3000, 1, 1);
+  const g = new THREE.Group();
+  const far = makeWaterMesh(new THREE.PlaneGeometry(3000, 3000, 1, 1), cfg, st, ctx, 0);
+  far.position.set(0, cfg.y - 0.03, -1500 + (cfg.from ?? 0));
+  g.add(far);
+  // Near-field: densely subdivided ("tessellated") grid with real vertex waves
+  const seg = IS_MOBILE ? 72 : 140;
+  const nearW = 220, nearD = 120;
+  const near = makeWaterMesh(new THREE.PlaneGeometry(nearW, nearD, seg, Math.round(seg * nearD / nearW)), cfg, st, ctx, 1);
+  near.position.set(0, cfg.y, Math.min(-nearD / 2 - 4, -nearD / 2 + (cfg.from ?? 0) - 2));
+  if ((cfg.from ?? 0) < 0) g.add(near);
+  return g;
+}
+function makeWaterMesh(geo, cfg, st, ctx, displace) {
   geo.rotateX(-Math.PI / 2);
   const mat = new THREE.ShaderMaterial({
     fog: true,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-      time: { value: 0 }, deep: { value: new THREE.Color(cfg.color) }, sky: { value: new THREE.Color(st.sky[1]) }
+      time: { value: 0 }, deep: { value: new THREE.Color(cfg.color) }, sky: { value: new THREE.Color(st.sky[1]) },
+      sunDir: { value: sunDir }, sunColor: { value: new THREE.Color(st.sun[0]) }, displace: { value: displace }
     }]),
     vertexShader: /* glsl */ `
+      uniform float time; uniform float displace;
       varying vec3 vW;
       #include <fog_pars_vertex>
       void main() {
         vec4 w = modelMatrix * vec4(position, 1.0);
+        float edge = smoothstep(0.0, 0.18, uv.x) * smoothstep(1.0, 0.82, uv.x) * smoothstep(0.0, 0.25, uv.y) * smoothstep(1.0, 0.75, uv.y);
+        w.y += displace * edge * (sin(w.x * 0.45 + time * 1.4) * 0.16 + sin(w.z * 0.7 - time * 1.2) * 0.12 + sin((w.x + w.z) * 1.3 + time * 2.3) * 0.05);
         vW = w.xyz;
         vec4 mvPosition = viewMatrix * w;
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
     fragmentShader: /* glsl */ `
-      uniform float time; uniform vec3 deep; uniform vec3 sky;
+      uniform float time; uniform vec3 deep; uniform vec3 sky; uniform vec3 sunDir; uniform vec3 sunColor;
       varying vec3 vW;
       #include <fog_pars_fragment>
       float wave(vec2 p) { return sin(p.x * 0.35 + time * 1.3) * 0.5 + sin(p.y * 0.52 - time * 1.1) * 0.5 + sin((p.x + p.y) * 0.9 + time * 2.1) * 0.25; }
       void main() {
         float w = wave(vW.xz) + wave(vW.xz * 2.7 + 7.0) * 0.5;
+        vec3 n = normalize(cross(dFdx(vW), dFdy(vW)));
+        if (n.y < 0.0) n = -n;
+        n = normalize(n + vec3(cos(vW.x * 1.7 + time * 2.0), 0.0, sin(vW.z * 2.1 - time * 1.6)) * 0.06);
         vec3 v = normalize(cameraPosition - vW);
-        float fres = pow(1.0 - max(v.y, 0.0), 3.0);
+        float fres = pow(1.0 - max(dot(v, n), 0.0), 3.0);
         vec3 col = mix(deep, sky, clamp(fres * 0.75 + w * 0.06, 0.0, 1.0));
         col += vec3(smoothstep(1.05, 1.35, w)) * 0.35;
+        vec3 h = normalize(normalize(sunDir) + v);
+        col += sunColor * pow(max(dot(n, h), 0.0), 180.0) * 1.6;
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
         #include <fog_fragment>
@@ -708,15 +834,16 @@ function buildWater(cfg, st, ctx) {
   });
   ctx.animMats.push(mat);
   const m = new THREE.Mesh(geo, mat);
-  m.position.set(0, cfg.y, -1500 + (cfg.from ?? 0));
   m.renderOrder = -1;
   return m;
 }
 
-function buildPlatform(st) {
+function buildPlatform(st, ctx) {
   const g = new THREE.Group();
   const f = st.floor;
-  const W = 24, D = 13, CZ = -2.2;
+  const W = 24;
+  const D = f.elevated ? 21 : 13; // elevated decks reach back under the patrolling vehicles
+  const CZ = f.elevated ? -6.2 : -2.2;
   if (f.proc) {
     const tex = canvasTex(1024, PROC[f.proc], 1);
     tex.repeat.set(f.proc === 'helipad' ? 1 : f.proc === 'grass' ? 4 : 2, f.proc === 'grass' ? 2 : 1);
@@ -727,6 +854,8 @@ function buildPlatform(st) {
       side, side, side
     ]);
     top.position.set(0, -(f.elevated ? 0.3 : 0.15), CZ);
+    top.receiveShadow = true;
+    ctx.floorMats.push(top.material[2]);
     g.add(top);
     if (f.elevated) {
       // Rooftop / freeway deck: the building / pillar mass below + a back railing
@@ -758,12 +887,15 @@ function buildPlatform(st) {
     cliffTex.repeat.set(8, 6);
     const shelf = new THREE.Mesh(new THREE.BoxGeometry(60, 50, 30), std({ map: cliffTex, roughness: 1 }));
     shelf.position.set(0, -25.13, -6);
+    shelf.receiveShadow = true;
     g.add(shelf);
   }
   if (f.ground) {
     const gt = canvasTex(512, PROC.ground(f.ground), 80);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), std({ map: gt, roughness: 1 }));
     ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    ctx.floorMats.push(ground.material);
     ground.position.set(0, f.glb ? -0.12 : -0.31, -700);
     g.add(ground);
   }
@@ -889,7 +1021,7 @@ async function buildStage(idx, token) {
   const st = STAGES[idx];
   const group = new THREE.Group();
   group.name = 'stage-' + st.id;
-  const ctx = { npcs: [], mixers: [], flicker: [], animMats: [], crowd: [] };
+  const ctx = { npcs: [], mixers: [], flicker: [], animMats: [], crowd: [], floorMats: [] };
   group.userData.ctx = ctx;
   const files = [];
   if (st.floor.glb) files.push(st.floor.glb);
@@ -899,10 +1031,10 @@ async function buildStage(idx, token) {
   const report = () => emit('progress', { idx, value: 0.9 * prog.reduce((a, b) => a + b, 0) / files.length });
   const loaded = {};
   const crowdP = getCrowdTemplates();
-  await Promise.all(files.map((f, i) => loadGLB(S + f, (v) => { prog[i] = v; report(); }).then((gl) => { prog[i] = 1; report(); loaded[f] = gl; prepareModel(gl.scene, f === (st.floor.glb) ? { alphaTest: st.floor.alphaTest } : {}); })));
+  await Promise.all(files.map((f, i) => loadGLB(S + f, (v) => { prog[i] = v; report(); }).then((gl) => { prog[i] = 1; report(); loaded[f] = gl; prepareModel(gl.scene, f === st.floor.glb ? { alphaTest: st.floor.alphaTest, receive: true } : f.startsWith('decor_') ? { cast: true, receive: true } : {}); })));
   if (token !== loadToken) { Object.values(loaded).forEach((gl) => disposeTree(gl.scene)); return null; }
 
-  group.add(buildPlatform(st));
+  group.add(buildPlatform(st, ctx));
   if (st.water) group.add(buildWater(st.water, st, ctx));
 
   // Scanned hero floor under the fighters (flattened so relief stays subtle)
@@ -917,6 +1049,7 @@ async function buildStage(idx, token) {
     fl.scale.set(sxz, sy, sxz);
     const b = robustBounds(fl, 0.5);
     fl.position.set(-(b.min.x + b.max.x) / 2, -b.ground - 0.03, -2.6 - (b.min.z + b.max.z) / 2);
+    fl.traverse((o) => { if (o.isMesh) { (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (m && !ctx.floorMats.includes(m)) ctx.floorMats.push(m); }); } });
     group.add(fl);
   }
   // Backdrop props (same file may be instanced twice)
@@ -928,7 +1061,9 @@ async function buildStage(idx, token) {
     fitObject(obj, p);
     group.add(obj);
   }
-  group.add(buildEdges(st, loaded, ctx));
+  const edges = buildEdges(st, loaded, ctx);
+  edges.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  group.add(edges);
   // Coloured practical lights (neon, torches)
   (st.lights || []).forEach(([color, intensity, pos, dist, fx]) => {
     const l = new THREE.PointLight(color, intensity, dist, 1.4);
@@ -970,7 +1105,7 @@ function getCrowdTemplates() {
       for (const item of list) {
         if (!item) continue;
         const { src, gl } = item;
-        prepareModel(gl.scene);
+        prepareModel(gl.scene, { phong: true });
         gl.scene.updateMatrixWorld(true);
         const parts = [];
         if (src.split) gl.scene.traverse((o) => { if (o.isMesh) parts.push([o]); });
@@ -981,7 +1116,9 @@ function getCrowdTemplates() {
             const geo = m.geometry.clone();
             geo.applyMatrix4(m.matrixWorld);
             if (src.rotX) geo.rotateX(src.rotX);
-            person.add(new THREE.Mesh(geo, m.material));
+            const pm = new THREE.Mesh(geo, m.material);
+            pm.castShadow = true;
+            person.add(pm);
           }
           const box = new THREE.Box3().setFromObject(person);
           const size = box.getSize(new THREE.Vector3());
@@ -1060,7 +1197,7 @@ async function getTemplate(type) {
   if (!npcTemplates.has(type)) {
     const def = NPC[type];
     npcTemplates.set(type, loadGLB(N + def.file).then((gl) => {
-      prepareModel(gl.scene);
+      prepareModel(gl.scene, { phong: true, cast: !NPC_NO_SHADOW.has(type) });
       markShared(gl.scene);
       return gl;
     }));
@@ -1068,6 +1205,8 @@ async function getTemplate(type) {
   return npcTemplates.get(type);
 }
 
+// Fliers are far away: their shadows would never land in the arena
+const NPC_NO_SHADOW = new Set(['jet', 'ufo', 'chopper', 'crystalDragon', 'violetDragon', 'shadowDragon', 'sanctumDragon']);
 const FWD_ANGLE = { z: 0, x: Math.PI / 2, '-x': -Math.PI / 2, '-z': Math.PI };
 
 async function spawnNPC(cfg, ctx) {
@@ -1092,6 +1231,7 @@ async function spawnNPC(cfg, ctx) {
   holder.userData.shared = true;
 
   const inst = { cfg, def, obj: holder, inner, mixer: null, actions: {}, t: Math.random() * 100, dir: cfg.startDir || 1, wait: 0 };
+  if (def.proc) inst.rig = makeProcRig(model, def.proc);
   if (gltf.animations && gltf.animations.length) {
     inst.mixer = new THREE.AnimationMixer(model);
     gltf.animations.forEach((clip) => { inst.actions[clip.name] = inst.mixer.clipAction(clip); });
@@ -1123,6 +1263,58 @@ async function spawnNPC(cfg, ctx) {
   ctx.npcs.push(inst);
   return inst;
 }
+// Procedural skeletal animation for rigs shipped without clips (T-rex): walk cycle, tail sway,
+// breathing and periodic roars, layered on the rest pose.
+function makeProcRig(model, kind) {
+  const bones = {};
+  model.traverse((o) => { if (o.isBone) bones[o.name.replace(/[^A-Za-z0-9]/g, '')] = o; });
+  const pick = (re) => Object.keys(bones).filter((k) => re.test(k)).sort().map((k) => bones[k]);
+  const rig = {
+    kind,
+    tail: pick(/^tail\d+$/),
+    spine: pick(/^spine\d+$/),
+    thighL: bones.thighL, thighR: bones.thighR, shinL: bones.shinL, shinR: bones.shinR,
+    footL: bones.footL, footR: bones.footR,
+    face: bones.face,
+    phase: Math.random() * 10,
+    roar: 0, nextRoar: 5 + Math.random() * 6
+  };
+  const all = [...rig.tail, ...rig.spine, rig.thighL, rig.thighR, rig.shinL, rig.shinR, rig.footL, rig.footR, rig.face].filter(Boolean);
+  all.forEach((b) => { b.userData.rest = b.quaternion.clone(); });
+  rig.all = all;
+  return all.length ? rig : null;
+}
+const _q = new THREE.Quaternion();
+const _e = new THREE.Euler();
+function poseBone(b, x, y, z) {
+  if (!b) return;
+  _e.set(x, y, z);
+  b.quaternion.copy(b.userData.rest).multiply(_q.setFromEuler(_e));
+}
+function updateProcRig(n, dt, moving) {
+  const r = n.rig;
+  r.phase += dt * (moving ? 2.6 : 0.8);
+  const t = r.phase;
+  const w = moving ? 1 : 0;
+  // Roar: stop, rear up, throw the head back
+  r.nextRoar -= dt;
+  if (n.cfg.roar && r.nextRoar <= 0 && r.roar <= 0) { r.roar = 2.6; r.nextRoar = 9 + Math.random() * 8; }
+  if (r.roar > 0) r.roar -= dt;
+  const roarK = r.roar > 0 ? Math.sin(Math.min(1, (2.6 - r.roar) / 2.6) * Math.PI) : 0;
+  n.roaring = roarK > 0.05;
+  const stride = Math.sin(t) * 0.42 * w * (1 - roarK);
+  poseBone(r.thighL, stride, 0, 0);
+  poseBone(r.thighR, -stride, 0, 0);
+  poseBone(r.shinL, Math.max(0, -Math.sin(t)) * 0.45 * w, 0, 0);
+  poseBone(r.shinR, Math.max(0, Math.sin(t)) * 0.45 * w, 0, 0);
+  poseBone(r.footL, -stride * 0.6, 0, 0);
+  poseBone(r.footR, stride * 0.6, 0, 0);
+  r.tail.forEach((b, i) => poseBone(b, Math.sin(t * 0.5 + i * 0.35) * 0.025, 0, Math.sin(t * 0.5 - i * 0.45) * (0.05 + 0.03 * w)));
+  const breath = Math.sin(elapsed * 1.6 + r.phase * 0.1) * 0.02;
+  r.spine.forEach((b, i) => poseBone(b, breath + (i > r.spine.length - 4 ? -roarK * 0.22 : 0), Math.sin(t * 0.5 + i * 0.3) * 0.02 * w, 0));
+  poseBone(r.face, -roarK * 0.25 + breath, Math.sin(elapsed * 0.7) * 0.08 * (1 - roarK), 0);
+}
+
 function playAnim(inst, name) {
   const keys = Object.keys(inst.actions);
   if (!keys.length) return;
@@ -1139,14 +1331,16 @@ function updateNPCs(dt) {
     const c = n.cfg;
     const o = n.obj;
     n.t += dt;
+    if (n.rig) updateProcRig(n, dt, c.mode === 'patrol' && !n.roaring);
     if (c.mode === 'patrol') {
       const [a, b] = c.x;
+      if (n.roaring) { shakeAmt = Math.max(shakeAmt, 0.015); continue; }
       o.position.x += n.dir * c.speed * dt;
       if (o.position.x > b) { o.position.x = b; n.dir = -1; }
       if (o.position.x < a) { o.position.x = a; n.dir = 1; }
       const target = n.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
       o.rotation.y += (target - o.rotation.y) * Math.min(1, dt * 4);
-      if (!n.mixer) o.position.y = Math.abs(Math.sin(n.t * c.speed * 1.6)) * 0.04;
+      if (!n.mixer && !n.rig) o.position.y = Math.abs(Math.sin(n.t * c.speed * 1.6)) * 0.04;
     } else if (c.mode === 'orbit') {
       const w = c.speed;
       const ang = n.t * w;
@@ -1213,6 +1407,8 @@ function load(idx) {
       crowd.push(...ctx.crowd);
       flickers.push(...ctx.flicker);
       animatedMats.push(...ctx.animMats);
+      floorMats.length = 0;
+      floorMats.push(...ctx.floorMats);
       stageRoot = group;
       currentIdx = idx;
       scene.add(group);
@@ -1267,6 +1463,9 @@ let camYaw = 0;
 let camDist = CAM_DIST;
 let camH = CAM_HEIGHT;
 let pivotX = 0;
+const sunDir = new THREE.Vector3(0, 1, 0);
+let bloomStrength = 0.4;
+let bloomThreshold = 0.8;
 let debugCam = null; // [[pos],[target]] for local inspection only
 function updateCamera(dt) {
   modeT += dt;
@@ -1337,10 +1536,149 @@ function adaptResolution(dt) {
   let pr = pixelRatio;
   if (avg > 1 / 45) pr = Math.max(0.6, pr - 0.15);
   else if (avg < 1 / 58 && pr < maxPR) pr = Math.min(maxPR, pr + 0.1);
+  // Still too slow at the lowest resolution: shed the expensive effects (bloom, then shadows)
+  if (avg > 1 / 40 && pixelRatio <= 0.61 && quality > 0) {
+    quality -= 1;
+    if (quality <= 1 && bloom && IS_MOBILE) bloom.enabled = false;
+    if (quality === 0) { renderer.shadowMap.enabled = false; if (bloom) bloom.enabled = false; scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); }); }
+  }
   if (Math.abs(pr - pixelRatio) > 0.01) {
     pixelRatio = pr;
     renderer.setPixelRatio(pr);
     rectDirty = true;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Bloom: bright-pass at 1/4 resolution, separable blur at 1/4 and 1/8, additive composite.
+// Cheap enough for phones (a few small full-screen passes); adds glow to neon, torches, sun.
+// ---------------------------------------------------------------------------
+function createBloom() {
+  const caps = renderer.capabilities;
+  const type = caps.isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType;
+  const mk = (samples = 0) => new THREE.WebGLRenderTarget(2, 2, { type, samples, depthBuffer: samples >= 0, colorSpace: THREE.LinearSRGBColorSpace });
+  const sceneRT = mk(IS_MOBILE ? 0 : 4);
+  const a1 = mk(), b1 = mk(), a2 = mk(), b2 = mk();
+  [a1, b1, a2, b2].forEach((rt) => { rt.depthBuffer = false; });
+  const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const tri = new THREE.BufferGeometry();
+  tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+  tri.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
+  const vs = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+  const bright = new THREE.ShaderMaterial({
+    uniforms: { tex: { value: null }, threshold: { value: 0.8 }, texel: { value: new THREE.Vector2() } },
+    vertexShader: vs,
+    fragmentShader: `uniform sampler2D tex; uniform float threshold; uniform vec2 texel; varying vec2 vUv;
+      void main() {
+        vec3 c = texture2D(tex, vUv + texel * vec2(-1.0, -1.0)).rgb + texture2D(tex, vUv + texel * vec2(1.0, -1.0)).rgb
+               + texture2D(tex, vUv + texel * vec2(-1.0, 1.0)).rgb + texture2D(tex, vUv + texel * vec2(1.0, 1.0)).rgb;
+        c *= 0.25;
+        float l = max(c.r, max(c.g, c.b));
+        float k = smoothstep(threshold, threshold + 0.25, l);
+        gl_FragColor = vec4(c * k, 1.0);
+      }`,
+    depthTest: false, depthWrite: false
+  });
+  const blur = new THREE.ShaderMaterial({
+    uniforms: { tex: { value: null }, dir: { value: new THREE.Vector2() } },
+    vertexShader: vs,
+    fragmentShader: `uniform sampler2D tex; uniform vec2 dir; varying vec2 vUv;
+      void main() {
+        vec3 c = texture2D(tex, vUv).rgb * 0.227;
+        c += (texture2D(tex, vUv + dir * 1.385).rgb + texture2D(tex, vUv - dir * 1.385).rgb) * 0.316;
+        c += (texture2D(tex, vUv + dir * 3.231).rgb + texture2D(tex, vUv - dir * 3.231).rgb) * 0.070;
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+    depthTest: false, depthWrite: false
+  });
+  const comp = new THREE.ShaderMaterial({
+    uniforms: { base: { value: null }, b1: { value: null }, b2: { value: null }, strength: { value: 0.5 }, flash: { value: new THREE.Vector3() } },
+    vertexShader: vs,
+    fragmentShader: `uniform sampler2D base; uniform sampler2D b1; uniform sampler2D b2; uniform float strength; uniform vec3 flash; varying vec2 vUv;
+      void main() {
+        vec3 c = texture2D(base, vUv).rgb + (texture2D(b1, vUv).rgb * 0.65 + texture2D(b2, vUv).rgb * 0.55) * strength + flash;
+        gl_FragColor = vec4(c, 1.0);
+        #include <colorspace_fragment>
+      }`,
+    depthTest: false, depthWrite: false
+  });
+  const quad = new THREE.Mesh(tri, bright);
+  quad.frustumCulled = false;
+  const qScene = new THREE.Scene();
+  qScene.add(quad);
+  const size = new THREE.Vector2();
+  const pass = (mat, target) => { quad.material = mat; renderer.setRenderTarget(target); renderer.render(qScene, quadCam); };
+  return {
+    enabled: true,
+    render(strength, threshold, flashRGB) {
+      renderer.getDrawingBufferSize(size);
+      const w = Math.max(2, size.x), h = Math.max(2, size.y);
+      if (sceneRT.width !== w || sceneRT.height !== h) {
+        sceneRT.setSize(w, h);
+        a1.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2)); b1.setSize(a1.width, a1.height);
+        a2.setSize(Math.max(2, w >> 3), Math.max(2, h >> 3)); b2.setSize(a2.width, a2.height);
+      }
+      renderer.setRenderTarget(sceneRT);
+      renderer.render(scene, camera);
+      bright.uniforms.tex.value = sceneRT.texture;
+      bright.uniforms.threshold.value = threshold;
+      bright.uniforms.texel.value.set(1 / w, 1 / h);
+      pass(bright, a1);
+      blur.uniforms.tex.value = a1.texture; blur.uniforms.dir.value.set(1 / a1.width, 0); pass(blur, b1);
+      blur.uniforms.tex.value = b1.texture; blur.uniforms.dir.value.set(0, 1 / a1.height); pass(blur, a1);
+      blur.uniforms.tex.value = a1.texture; blur.uniforms.dir.value.set(2 / a2.width, 0); pass(blur, b2);
+      blur.uniforms.tex.value = b2.texture; blur.uniforms.dir.value.set(0, 2 / a2.height); pass(blur, a2);
+      comp.uniforms.base.value = sceneRT.texture;
+      comp.uniforms.b1.value = a1.texture;
+      comp.uniforms.b2.value = a2.texture;
+      comp.uniforms.strength.value = strength;
+      comp.uniforms.flash.value.copy(flashRGB);
+      pass(comp, null);
+    }
+  };
+}
+
+// Lightning in rain, hit flashes, fighter shadow stand-ins
+const flashRGB = new THREE.Vector3();
+function updateLighting(dt) {
+  // Sun shadow frustum follows the action
+  sun.target.position.set(pivotX, 0, -4);
+  sun.position.copy(sun.target.position).addScaledVector(sunDir, 60);
+  if (IS_MOBILE && renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = (shadowFrame++ & 1) === 0;
+
+  // Hit flash point light
+  flashAmt = Math.max(0, flashAmt - dt * 5.5);
+  flashLight.intensity = flashAmt * 14;
+  flashLight.color.copy(flashColor);
+
+  // Lightning (rain only): double-strike flicker that lights the whole scene
+  lightning = Math.max(0, lightning - dt * 3.2);
+  if (weatherPreset === 'rain') {
+    nextLightning -= dt;
+    if (nextLightning <= 0) {
+      lightning = 1;
+      nextLightning = 5 + Math.random() * 9;
+      setTimeout(() => { lightning = Math.max(lightning, 0.8); }, 140 + Math.random() * 120);
+      emit('lightning', {});
+    }
+  }
+  const L = lightning * lightning;
+  hemi.intensity = baseLight.hemi * (1 + L * 2.2);
+  sun.intensity = baseLight.sun * (1 + L * 1.5);
+  const u = skyMesh.material.uniforms;
+  u.horizon.value.copy(baseLight.horizon).lerp(new THREE.Color(0.85, 0.9, 1), L * 0.7);
+  u.top.value.copy(baseLight.top).lerp(new THREE.Color(0.6, 0.65, 0.8), L * 0.6);
+  flashRGB.set(L * 0.12, L * 0.13, L * 0.16);
+
+  // Fighter shadow casters
+  for (let i = 0; i < fighterProxies.length; i++) {
+    const f = fighterState[i];
+    const g = fighterProxies[i];
+    g.visible = f.on && (mode === 'fight' || mode === 'ko') && renderer.shadowMap.enabled;
+    if (!g.visible) continue;
+    g.position.set(f.x, f.y, 0);
+    const k = f.h / 1.9;
+    g.scale.set(f.ko ? 2.2 : 1, f.ko ? 0.22 : k, f.ko ? 1 : 1);
   }
 }
 
@@ -1366,8 +1704,10 @@ function tick(now) {
   for (const m of animatedMats) m.uniforms.time.value = elapsed;
   skyMesh.material.uniforms.time.value = elapsed;
   updateCamera(dt);
+  updateLighting(dt);
   skyMesh.position.copy(camera.position);
-  renderer.render(scene, camera);
+  if (bloom && bloom.enabled) bloom.render(bloomStrength * (1 + flashAmt * 0.6), bloomThreshold, flashRGB);
+  else renderer.render(scene, camera);
   adaptResolution(dt);
 }
 
@@ -1390,6 +1730,45 @@ window.Stage3D = {
   setFocus(p1x, p2x) { focusX = ((p1x + p2x) / 2 - STAGE_W / 2) / PX_PER_M; },
   shake(amount) { shakeAmt = Math.min(0.35, shakeAmt + amount); },
   cheer(level) { excitement = Math.max(excitement, Math.min(1, level)); },
+  // Fighters in 2D pixels: [{ x, y (feet), h (sprite height), ko }]. They cast real 3D shadows.
+  setFighters(list) {
+    for (let i = 0; i < fighterState.length; i++) {
+      const f = list && list[i];
+      const st = fighterState[i];
+      st.on = !!f;
+      if (!f) continue;
+      st.x = (f.x - STAGE_W / 2) / PX_PER_M;
+      st.y = Math.max(0, (GROUND_Y_2D - f.y) / PX_PER_M);
+      st.h = Math.max(0.8, (f.h || 190) / PX_PER_M);
+      st.ko = !!f.ko;
+    }
+  },
+  // Impact flash at a 2D pixel position: lights the floor, crowd and boosts bloom for a moment
+  flash(xPx, yPx, color = '#ffd27a', amount = 1) {
+    flashLight.position.set((xPx - STAGE_W / 2) / PX_PER_M, Math.max(0.3, (GROUND_Y_2D - yPx) / PX_PER_M), 0.8);
+    flashColor.set(color);
+    flashAmt = Math.min(1.5, Math.max(flashAmt, amount));
+  },
+  // Light info for lighting the 2D fighter sprites so they sit in the 3D scene
+  getLighting() {
+    const st = STAGES[currentIdx];
+    if (!st) return null;
+    const camRight = new THREE.Vector3(Math.cos(camYaw), 0, -Math.sin(camYaw));
+    const side = sunDir.dot(camRight);
+    const rain = weatherPreset === 'rain';
+    return {
+      keyColor: '#' + sun.color.getHexString(),
+      keySide: side >= 0 ? 1 : -1,
+      keyAmt: Math.min(1, Math.abs(side) * 0.8 + 0.2) * (rain ? 0.5 : 1) * Math.min(1.2, baseLight.sun / 1.4),
+      ambColor: '#' + hemi.groundColor.clone().lerp(hemi.color, 0.4).getHexString(),
+      shade: st.night ? 0.24 : rain ? 0.22 : 0.16,
+      rimColor: st.night ? st.accent : '#' + sun.color.getHexString(),
+      rimAmt: st.night ? 0.55 : 0.3,
+      lightning: lightning * lightning,
+      flash: flashAmt, flashColor: '#' + flashColor.getHexString(),
+      flashX: flashLight.position.x * PX_PER_M + STAGE_W / 2
+    };
+  },
   setWeather(p) { weatherPreset = p || 'sunny'; if (currentIdx >= 0) applyAtmosphere(STAGES[currentIdx]); },
   on(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
   refreshLayout() { rectDirty = true; },

@@ -2713,6 +2713,8 @@
   }
 
   function spawnHitSparks(x, y, color, count) {
+    const S3 = stage3d();
+    if (S3 && S3.flash) S3.flash(x, y, typeof color === 'string' && color[0] === '#' ? color : '#ffd27a', Math.min(1.3, 0.35 + count * 0.05));
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
       const spd = 2.2 + Math.random() * 5.8;
@@ -3475,6 +3477,105 @@
   }
 
   let lastShakeSeen = 0;
+  function fighterShadowInfo(f) {
+    const down = f.state === 'ko' || f.state === 'knockdown';
+    const crouch = f.state === 'crouch' || f.state === 'low_punch' || f.state === 'low_kick';
+    return { x: f.x, y: f.y, h: 250 * ((f.data && f.data.stats && f.data.stats.scale) || 1) * (crouch ? 0.75 : 1), ko: down };
+  }
+
+  // ---- 2D fighters lit by the 3D stage: key light from the sun side, cool ambient on the
+  // far side, a coloured rim light, lightning / impact flashes. Done per fighter in an
+  // offscreen buffer limited to the fighter's bounding box (cheap on phones).
+  let litCanvas = null;
+  let litCtx = null;
+  let rimCanvas = null;
+  let rimCtx = null;
+  function hexA(hex, a) {
+    const h = hex.replace('#', '');
+    const n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h, 16);
+    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
+  }
+  function drawLitFighter(c, f, time) {
+    const S3 = stage3d();
+    const L = S3 && S3.getLighting ? S3.getLighting() : null;
+    if (!L) { drawFighter(c, f, time); return; }
+    const W = c.canvas.width, H = c.canvas.height;
+    if (!litCanvas || litCanvas.width !== W || litCanvas.height !== H) {
+      litCanvas = document.createElement('canvas'); litCanvas.width = W; litCanvas.height = H;
+      rimCanvas = document.createElement('canvas'); rimCanvas.width = W; rimCanvas.height = H;
+      litCtx = litCanvas.getContext('2d');
+      rimCtx = rimCanvas.getContext('2d');
+    }
+    const T = c.getTransform();
+    // Fighter bounds in world px -> device px
+    const x0 = f.x - 240, x1 = f.x + 240, y0 = f.y - 360, y1 = f.y + 40;
+    const pts = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => [T.a * x + T.c * y + T.e, T.b * x + T.d * y + T.f]);
+    let bx = Math.floor(Math.max(0, Math.min(...pts.map((p) => p[0]))));
+    let by = Math.floor(Math.max(0, Math.min(...pts.map((p) => p[1]))));
+    const bx2 = Math.ceil(Math.min(W, Math.max(...pts.map((p) => p[0]))));
+    const by2 = Math.ceil(Math.min(H, Math.max(...pts.map((p) => p[1]))));
+    const bw = bx2 - bx, bh = by2 - by;
+    if (bw <= 2 || bh <= 2) return;
+    const scale = Math.hypot(T.a, T.b);
+
+    // Soft contact shadow stays on the main canvas; the directional shadow comes from the 3D sun
+    const air = Math.max(0, STAGE.groundY - f.y);
+    const k = Math.max(0.4, 1 - air / 260);
+    c.save();
+    c.fillStyle = `rgba(0,0,0,${(0.34 * k).toFixed(3)})`;
+    c.beginPath();
+    c.ellipse(f.x, STAGE.groundY + 3, 46 * k, 8 * k, 0, 0, Math.PI * 2);
+    c.fill();
+    c.restore();
+
+    litCtx.setTransform(1, 0, 0, 1, 0, 0);
+    litCtx.globalCompositeOperation = 'source-over';
+    litCtx.globalAlpha = 1;
+    litCtx.clearRect(bx, by, bw, bh);
+    litCtx.setTransform(T);
+    f.__noGroundShadow = true;
+    drawFighter(litCtx, f, time);
+    f.__noGroundShadow = false;
+    litCtx.setTransform(1, 0, 0, 1, 0, 0);
+
+    // Rim light: the sprite's edge band facing the light
+    const d = Math.max(2, Math.round(4 * scale));
+    rimCtx.setTransform(1, 0, 0, 1, 0, 0);
+    rimCtx.globalCompositeOperation = 'source-over';
+    rimCtx.clearRect(bx, by, bw, bh);
+    rimCtx.drawImage(litCanvas, bx, by, bw, bh, bx, by, bw, bh);
+    rimCtx.globalCompositeOperation = 'destination-out';
+    rimCtx.drawImage(litCanvas, bx, by, bw, bh, bx - L.keySide * d, by + d * 0.6, bw, bh);
+    rimCtx.globalCompositeOperation = 'source-in';
+    rimCtx.fillStyle = L.rimColor;
+    rimCtx.fillRect(bx, by, bw, bh);
+
+    // Shading (far side darker, tinted by the sky/ground bounce) + warm key on the lit side
+    litCtx.globalCompositeOperation = 'source-atop';
+    const cx = (bx + bx2) / 2;
+    const half = bw * 0.18;
+    const g = litCtx.createLinearGradient(cx - L.keySide * half, 0, cx + L.keySide * half, 0);
+    g.addColorStop(0, hexA(L.ambColor, L.shade));
+    g.addColorStop(1, hexA(L.keyColor, L.keyAmt * 0.16));
+    litCtx.fillStyle = g;
+    litCtx.fillRect(bx, by, bw, bh);
+    const fl = Math.max(L.lightning * 0.45, L.flash * 0.3 * Math.max(0, 1 - Math.abs(L.flashX - f.x) / 320));
+    if (fl > 0.01) {
+      litCtx.fillStyle = L.lightning * 0.45 >= L.flash * 0.3 ? `rgba(225,235,255,${fl.toFixed(3)})` : hexA(L.flashColor, fl);
+      litCtx.fillRect(bx, by, bw, bh);
+    }
+    litCtx.globalCompositeOperation = 'lighter';
+    litCtx.globalAlpha = L.rimAmt + L.lightning * 0.4;
+    litCtx.drawImage(rimCanvas, bx, by, bw, bh, bx, by, bw, bh);
+    litCtx.globalAlpha = 1;
+    litCtx.globalCompositeOperation = 'source-over';
+
+    c.save();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.drawImage(litCanvas, bx, by, bw, bh, bx, by, bw, bh);
+    c.restore();
+  }
+
   function syncStage3D() {
     const S3 = stage3d();
     if (!S3) return;
@@ -3484,7 +3585,10 @@
     else if (gameMode === 'ROUND_END' || gameMode === 'POST_MATCH_BANNER' || gameMode === 'MATCH_END' || gameMode === 'VICTORY_CUTSCENE') m = 'ko';
     S3.setMode(m);
     S3.setView(VIEW.camX, VIEW.zoom);
-    if (p1 && p2 && isFightView()) S3.setFocus(p1.x, p2.x);
+    if (p1 && p2 && isFightView()) {
+      S3.setFocus(p1.x, p2.x);
+      if (S3.setFighters) S3.setFighters([p1, p2].map(fighterShadowInfo));
+    } else if (S3.setFighters) S3.setFighters(null);
     // Hits shake the 3D camera too and get the 3D crowd roaring
     if (shakeFrames > lastShakeSeen) {
       S3.shake(Math.min(0.3, (shakeIntensity || 4) * 0.02));
@@ -3701,8 +3805,8 @@
     ) {
       ctx.save();
       applyWorldTransform(ctx);
-      drawFighter(ctx, p1, globalTime);
-      drawFighter(ctx, p2, globalTime);
+      drawLitFighter(ctx, p1, globalTime);
+      drawLitFighter(ctx, p2, globalTime);
       drawDebugBoxes();
       renderEffects();
       ctx.restore();
