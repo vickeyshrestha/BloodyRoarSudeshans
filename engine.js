@@ -265,6 +265,7 @@
 
   const btnStart = document.getElementById('btn-start');
   const btnModeArcade = document.getElementById('btn-mode-arcade');
+  const btnMode3D = document.getElementById('btn-mode-3d');
   const btnModeOnline = document.getElementById('btn-mode-online');
   const btnModeOptions = document.getElementById('btn-mode-options');
   const btnModeCredits = document.getElementById('btn-mode-credits');
@@ -488,6 +489,33 @@
     OnlineManager.disconnectChannel();
     pendingNextMode = 'arcade';
     goToStory();
+  });
+  // 3D FIGHT (BETA): fully 3D fighters vs CPU, run by fight3d.js on top of the 3D arena
+  if (btnMode3D) btnMode3D.addEventListener('click', async () => {
+    const S3 = stage3d();
+    if (!S3 || !window.Fight3D) { btnMode3D.textContent = '3D FIGHT NEEDS WEBGL'; return; }
+    syncPlayerNameFromInput(globalPlayerNameInput.value);
+    onlineRole = null;
+    SoundFX.stopBGM && SoundFX.stopBGM();
+    gameMode = 'FIGHT3D';
+    showOnlyScreen(null);
+    hudEl.classList.remove('hidden');
+    document.body.classList.add('fight3d');
+    const stage = Math.floor(Math.random() * S3.count);
+    try {
+      await window.Fight3D.start({
+        p1: 'vickey', p2: 'beemal', stage, keys: keysHeld,
+        onExit: () => {
+          document.body.classList.remove('fight3d');
+          SoundFX.stopBattleBGM();
+          goToMenu();
+        }
+      });
+    } catch (err) {
+      console.error(err);
+      document.body.classList.remove('fight3d');
+      goToMenu();
+    }
   });
   btnModeOnline.addEventListener('click', () => {
     syncPlayerNameFromInput(globalPlayerNameInput.value);
@@ -3797,7 +3825,7 @@
 
   function syncStage3D() {
     const S3 = stage3d();
-    if (!S3) return;
+    if (!S3 || gameMode === 'FIGHT3D') return;
     let m = 'menu';
     if (gameMode === 'VS' || gameMode === 'BOSS_INTRO') m = 'intro';
     else if (gameMode === 'FIGHT' || gameMode === 'ROUND_INTRO') m = 'fight';

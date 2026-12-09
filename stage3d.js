@@ -2138,7 +2138,8 @@ let pivotX = 0;
 const sunDir = new THREE.Vector3(0, 1, 0);
 let bloomStrength = 0.4;
 let bloomThreshold = 0.8;
-let debugCam = null; // [[pos],[target]] for local inspection only
+let debugCam = null; // [[pos],[target]]: camera override (3D fight mode / local inspection)
+let overrideFocus = null; // [x, z] world point the sun's shadow box follows when overridden
 function updateCamera(dt) {
   modeT += dt;
   let yawGoal;
@@ -2324,7 +2325,7 @@ function createBloom() {
 const flashRGB = new THREE.Vector3();
 function updateLighting(dt) {
   // Sun shadow frustum follows the action
-  const pw = arenaToWorld(pivotX, -4);
+  const pw = overrideFocus ? { x: overrideFocus[0], z: overrideFocus[1] - 2 } : arenaToWorld(pivotX, -4);
   sun.target.position.set(pw.x, 0, pw.z);
   sun.position.copy(sun.target.position).addScaledVector(sunDir, 60);
   if (IS_MOBILE && renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = (shadowFrame++ & 1) === 0;
@@ -2469,7 +2470,10 @@ window.Stage3D = {
       });
     });
   },
-  debugCamera(pos, target) { debugCam = pos ? [pos, target] : null; }
+  debugCamera(pos, target) { debugCam = pos ? [pos, target] : null; },
+  // Free 3D camera for the 3D fight mode: world-space position / target; focus [x, z] for shadows
+  setCameraOverride(pos, target, focus) { debugCam = pos ? [pos, target] : null; overrideFocus = pos && focus ? focus : null; },
+  get scene() { return scene; }
 };
 init();
 window.dispatchEvent(new Event('stage3d-ready'));
