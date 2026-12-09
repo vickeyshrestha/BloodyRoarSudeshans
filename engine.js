@@ -215,7 +215,6 @@
   const optionsScreen = document.getElementById('options-screen');
   const adminLoginScreen = document.getElementById('admin-login-screen');
   const adminPanelScreen = document.getElementById('admin-panel-screen');
-  const onlineScreen = document.getElementById('online-screen');
   const leaderboardScreen = document.getElementById('leaderboard-screen');
   const storyScreen = document.getElementById('story-screen');
   const selectScreen = document.getElementById('select-screen');
@@ -226,13 +225,6 @@
   const pauseScreen = document.getElementById('pause-screen');
 
   const globalPlayerNameInput = document.getElementById('global-player-name');
-  const onlinePlayerNameInput = document.getElementById('online-player-name');
-  const onlineSelectBar = document.getElementById('online-select-bar');
-  const onlineSelectTimerEl = document.getElementById('online-select-timer');
-  const onlineSelectOppEl = document.getElementById('online-select-opp');
-  const onlineRoomCodeInput = document.getElementById('online-room-code');
-  const onlineStatusEl = document.getElementById('online-status');
-  const onlineRoomsList = document.getElementById('online-rooms-list');
   const leaderboardList = document.getElementById('leaderboard-list');
 
   const rosterGrid = document.getElementById('roster-grid');
@@ -265,7 +257,6 @@
 
   const btnStart = document.getElementById('btn-start');
   const btnModeArcade = document.getElementById('btn-mode-arcade');
-  const btnModeOnline = document.getElementById('btn-mode-online');
   const btnModeOptions = document.getElementById('btn-mode-options');
   const btnModeCredits = document.getElementById('btn-mode-credits');
   const btnModeScores = document.getElementById('btn-mode-scores');
@@ -290,10 +281,6 @@
   const adminTrafficSummary = document.getElementById('admin-traffic-summary');
   const adminTrafficList = document.getElementById('admin-traffic-list');
   const btnAdminRefreshTraffic = document.getElementById('btn-admin-refresh-traffic');
-  const btnOnlineHost = document.getElementById('btn-online-host');
-  const btnOnlineJoin = document.getElementById('btn-online-join');
-  const btnRefreshRooms = document.getElementById('btn-refresh-rooms');
-  const btnOnlineBack = document.getElementById('btn-online-back');
   const btnScoresRefresh = document.getElementById('btn-scores-refresh');
   const btnScoresBack = document.getElementById('btn-scores-back');
   const btnStoryContinue = document.getElementById('btn-story-continue');
@@ -308,11 +295,7 @@
   const btnPauseMenu = document.getElementById('btn-pause-menu');
   const btnRematch = document.getElementById('btn-rematch');
   const btnChangeFighter = document.getElementById('btn-change-fighter');
-  const onlineRematchPrompt = document.getElementById('online-rematch-prompt');
-  const rematchPromptText = document.getElementById('rematch-prompt-text');
   const victoryActionsDefault = document.getElementById('victory-actions-default');
-  const btnRematchAccept = document.getElementById('btn-rematch-accept');
-  const btnRematchDecline = document.getElementById('btn-rematch-decline');
   const btnCreditsRematch = document.getElementById('btn-credits-rematch');
   const btnCreditsChange = document.getElementById('btn-credits-change');
   const btnFullscreen = document.getElementById('btn-fullscreen');
@@ -332,31 +315,9 @@
   let arcadeStartTime = 0;
   let liveMatchScore = 0;
   let playerName = localStorage.getItem('br_player_name') || 'Sudeshan';
-  let onlineRole = null; // null | 'host' | 'guest'
-  let onlineHostName = 'Host';
-  let onlineGuestName = 'Guest';
-  let onlineSyncTick = 0;
   let standaloneCredits = false;
   let isPaused = false;
   let adminSession = null; // { username, password } kept only in memory while logged in
-  let pendingNextMode = 'arcade'; // 'arcade' | 'online'
-  let remoteInput = {
-    left: false,
-    right: false,
-    up: false,
-    down: false,
-    block: false,
-    punch: false,
-    kick: false,
-    transform: false,
-    jump: false
-  };
-  const lastSentGuestInput = {
-    left: false,
-    right: false,
-    up: false,
-    down: false
-  };
   let roundTimer = 99;
   let timerTicks = 0;
   let bannerTimer = 0;
@@ -415,7 +376,6 @@
       if (code === 'KeyH') debugBoxes = !debugBoxes;
       if (
         (code === 'Escape' || code === 'KeyP') &&
-        !onlineRole &&
         (gameMode === 'FIGHT' || gameMode === 'ROUND_INTRO' || gameMode === 'ROUND_END')
       ) {
         togglePause();
@@ -432,7 +392,7 @@
     } else if (gameMode === 'STAGE_SELECT') {
       handleStageSelectKey(code);
     } else if (gameMode === 'VS' && (code === 'Enter' || code === 'Space')) {
-      if (!onlineRole) vsTimer = 1;
+      vsTimer = 1;
     } else if (gameMode === 'BOSS_INTRO' && (code === 'Enter' || code === 'Space')) {
       acceptBossChallenge();
     }
@@ -483,15 +443,6 @@
   });
   btnModeArcade.addEventListener('click', () => {
     syncPlayerNameFromInput(globalPlayerNameInput.value);
-    onlineRole = null;
-    OnlineManager.closeHostedRoom();
-    OnlineManager.disconnectChannel();
-    pendingNextMode = 'arcade';
-    goToStory();
-  });
-  btnModeOnline.addEventListener('click', () => {
-    syncPlayerNameFromInput(globalPlayerNameInput.value);
-    pendingNextMode = 'online';
     goToStory();
   });
   btnModeOptions.addEventListener('click', openOptions);
@@ -516,15 +467,6 @@
   btnAdminTabScores.addEventListener('click', () => switchAdminTab('scores'));
   btnAdminTabTraffic.addEventListener('click', () => switchAdminTab('traffic'));
   btnAdminRefreshTraffic.addEventListener('click', loadAdminTraffic);
-  btnOnlineHost.addEventListener('click', handleHostRoom);
-  btnOnlineJoin.addEventListener('click', () => handleJoinRoom(onlineRoomCodeInput.value));
-  btnRefreshRooms.addEventListener('click', refreshOpenRooms);
-  btnOnlineBack.addEventListener('click', () => {
-    OnlineManager.closeHostedRoom();
-    OnlineManager.disconnectChannel();
-    onlineRole = null;
-    goToMenu();
-  });
   btnScoresRefresh.addEventListener('click', loadLeaderboard);
   btnScoresBack.addEventListener('click', goToMenu);
 
@@ -557,42 +499,21 @@
   btnPauseMenu.addEventListener('click', goToMenu);
   btnRematch.addEventListener('click', () => {
     SoundFX.playMenuConfirm();
-    if (onlineRole) {
-      btnRematch.disabled = true;
-      document.getElementById('victory-subtitle').textContent = 'Rematch requested! Waiting for opponent...';
-      OnlineManager.sendBroadcast('rematch_request', { from: playerName });
-    } else {
-      nextStageIdx = currentStageIdx;
-      startMatch(p1.data, p2.data);
-    }
-  });
-  btnChangeFighter.addEventListener('click', () => {
-    SoundFX.playMenuSelect();
-    if (onlineRole) {
-      OnlineManager.sendBroadcast('rematch_decline', {});
-    }
-    goToMenu();
-  });
-  btnRematchAccept.addEventListener('click', () => {
-    SoundFX.playMenuConfirm();
-    OnlineManager.sendBroadcast('rematch_accept', {});
     nextStageIdx = currentStageIdx;
     startMatch(p1.data, p2.data);
   });
-  btnRematchDecline.addEventListener('click', () => {
+  btnChangeFighter.addEventListener('click', () => {
     SoundFX.playMenuSelect();
-    OnlineManager.sendBroadcast('rematch_decline', {});
     goToMenu();
   });
   btnCreditsRematch.addEventListener('click', () => {
     SoundFX.playMenuConfirm();
     if (standaloneCredits) goToMenu();
-    else if (onlineRole) goToOnline();
     else startArcadeLadder(p1.data);
   });
   btnCreditsChange.addEventListener('click', () => {
     SoundFX.playMenuSelect();
-    if (standaloneCredits || onlineRole) goToMenu();
+    if (standaloneCredits) goToMenu();
     else goToSelect();
   });
   btnMute.addEventListener('click', () => {
@@ -881,7 +802,6 @@
       optionsScreen,
       adminLoginScreen,
       adminPanelScreen,
-      onlineScreen,
       leaderboardScreen,
       storyScreen,
       selectScreen,
@@ -923,13 +843,11 @@
 
   function updatePauseButtonVisibility() {
     const canPause =
-      !onlineRole &&
       (gameMode === 'FIGHT' || gameMode === 'ROUND_INTRO' || gameMode === 'ROUND_END');
     if (btnPause) btnPause.classList.toggle('hidden', !canPause);
   }
 
   function togglePause() {
-    if (onlineRole) return; // Never pause online multiplayer
     if (gameMode !== 'FIGHT' && gameMode !== 'ROUND_INTRO' && gameMode !== 'ROUND_END') return;
     isPaused = !isPaused;
     pauseScreen.classList.toggle('hidden', !isPaused);
@@ -943,7 +861,6 @@
       localStorage.setItem('br_player_name', playerName);
     }
     if (globalPlayerNameInput) globalPlayerNameInput.value = playerName;
-    if (onlinePlayerNameInput) onlinePlayerNameInput.value = playerName;
   }
 
   function goToMenu() {
@@ -952,19 +869,7 @@
     SoundFX.startBGM();
     SoundFX.playMenuConfirm();
     isPaused = false;
-    if (onlineSelectInterval) {
-      clearInterval(onlineSelectInterval);
-      onlineSelectInterval = null;
-    }
-    if (onlineSelectBar) onlineSelectBar.classList.add('hidden');
-    if (btnConfirmFighter) {
-      btnConfirmFighter.disabled = false;
-      btnConfirmFighter.textContent = 'FIGHT!';
-    }
     standaloneCredits = false;
-    onlineRole = null;
-    OnlineManager.closeHostedRoom();
-    OnlineManager.disconnectChannel();
     gameMode = 'MENU';
     syncPlayerNameFromInput(playerName);
     hudEl.classList.add('hidden');
@@ -972,13 +877,8 @@
   }
 
   function continueFromStory() {
-    if (pendingNextMode === 'online') goToOnline();
-    else goToSelect();
+    goToSelect();
   }
-
-  window.addEventListener('beforeunload', () => {
-    OnlineManager.closeHostedRoom();
-  });
 
   function openAdminLogin() {
     SoundFX.playMenuConfirm();
@@ -1124,7 +1024,7 @@
     leaderboardList.innerHTML = '<div class="empty-msg">Loading high scores...</div>';
     const rows = await OnlineManager.fetchHighScores(15);
     if (!rows.length) {
-      leaderboardList.innerHTML = '<div class="empty-msg">No high scores yet. Play Arcade or Online to set one!</div>';
+      leaderboardList.innerHTML = '<div class="empty-msg">No high scores yet. Play Arcade to set one!</div>';
       return;
     }
     leaderboardList.innerHTML = rows
@@ -1143,261 +1043,6 @@
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;');
-  }
-
-  let onlineHostFighterId = null;
-  let onlineGuestFighterId = null;
-  let onlineLocalConfirmed = false;
-  let onlineSelectSeconds = 20;
-  let onlineSelectInterval = null;
-  let onlineRoomsRefreshTimer = null;
-
-  function stopOnlineRoomsAutoRefresh() {
-    if (onlineRoomsRefreshTimer) {
-      clearInterval(onlineRoomsRefreshTimer);
-      onlineRoomsRefreshTimer = null;
-    }
-  }
-
-  function enterOnlineFighterSelect() {
-    pendingOnlineStage = null;
-    onlineHostFighterId = null;
-    onlineGuestFighterId = null;
-    onlineLocalConfirmed = false;
-    onlineSelectSeconds = 20;
-    if (onlineSelectInterval) clearInterval(onlineSelectInterval);
-
-    if (onlineSelectBar) onlineSelectBar.classList.remove('hidden');
-    if (onlineSelectTimerEl) onlineSelectTimerEl.textContent = 'TIME: 20s';
-    if (onlineSelectOppEl) onlineSelectOppEl.textContent = 'OPPONENT: SELECTING...';
-    if (btnConfirmFighter) {
-      btnConfirmFighter.disabled = false;
-      btnConfirmFighter.textContent = 'LOCK IN!';
-    }
-
-    goToSelect();
-
-    onlineSelectInterval = setInterval(() => {
-      if (gameMode !== 'SELECT' || !onlineRole) {
-        clearInterval(onlineSelectInterval);
-        onlineSelectInterval = null;
-        return;
-      }
-      onlineSelectSeconds--;
-      if (onlineSelectTimerEl) {
-        onlineSelectTimerEl.textContent = `TIME: ${Math.max(0, onlineSelectSeconds)}s`;
-      }
-      if (onlineSelectSeconds <= 0) {
-        clearInterval(onlineSelectInterval);
-        onlineSelectInterval = null;
-        if (!onlineLocalConfirmed) {
-          startMatchFromSelect();
-        }
-      }
-    }, 1000);
-  }
-
-  function handleOnlineFighterPick(payload) {
-    if (!payload || !payload.fighterId) return;
-    if (payload.role === 'host') onlineHostFighterId = payload.fighterId;
-    else if (payload.role === 'guest') onlineGuestFighterId = payload.fighterId;
-    if (onlineSelectOppEl) {
-      onlineSelectOppEl.textContent = `OPPONENT READY: ${getFighterById(payload.fighterId).name.toUpperCase()}`;
-    }
-    tryStartOnlineMatchFromSelect();
-  }
-
-  function tryStartOnlineMatchFromSelect() {
-    if (!onlineRole || !onlineHostFighterId || !onlineGuestFighterId) return;
-    if (onlineSelectInterval) {
-      clearInterval(onlineSelectInterval);
-      onlineSelectInterval = null;
-    }
-    if (onlineSelectBar) onlineSelectBar.classList.add('hidden');
-    if (btnConfirmFighter) {
-      btnConfirmFighter.disabled = false;
-      btnConfirmFighter.textContent = 'FIGHT!';
-    }
-    const localFighterId = onlineRole === 'host' ? onlineHostFighterId : onlineGuestFighterId;
-    OnlineManager.logPlayerVisit({ playerName, mode: 'online', fighterId: localFighterId });
-    if (onlineRole === 'host') {
-      openStageSelect({
-        kicker: 'ONLINE • YOU PICK THE ARENA',
-        autoSeconds: 15,
-        onConfirm: (idx) => {
-          const meta = window.Stage3D && window.Stage3D.STAGES[idx];
-          const weather = meta ? meta.weather[Math.floor(Math.random() * meta.weather.length)] : null;
-          OnlineManager.sendBroadcast('stage_pick', { stageIdx: idx, weather });
-          startOnlineMatchOnStage(idx, weather);
-        }
-      });
-    } else if (pendingOnlineStage) {
-      startOnlineMatchOnStage(pendingOnlineStage.stageIdx, pendingOnlineStage.weather);
-    } else {
-      openStageSelect({ kicker: 'ONLINE • HOST IS PICKING THE ARENA...', readonly: true, note: 'Waiting for host...' });
-    }
-  }
-
-  async function goToOnline() {
-    SoundFX.startBattleBGM();
-    SoundFX.playMenuConfirm();
-    if (onlinePlayerNameInput) onlinePlayerNameInput.value = '';
-    onlineStatusEl.style.color = '';
-    onlineStatusEl.textContent = 'Enter your name, then host or join a match.';
-    gameMode = 'ONLINE';
-    hudEl.classList.add('hidden');
-    showOnlyScreen(onlineScreen);
-    await refreshOpenRooms();
-    stopOnlineRoomsAutoRefresh();
-    onlineRoomsRefreshTimer = setInterval(() => {
-      if (gameMode !== 'ONLINE') {
-        stopOnlineRoomsAutoRefresh();
-        return;
-      }
-      refreshOpenRooms({ silent: true });
-    }, 2000);
-  }
-
-  async function refreshOpenRooms({ silent = false } = {}) {
-    if (!silent) {
-      onlineRoomsList.innerHTML = '<div class="empty-msg">Loading open rooms...</div>';
-    }
-    const rooms = await OnlineManager.listWaitingRooms();
-    if (!rooms.length) {
-      onlineRoomsList.innerHTML = '<div class="empty-msg">No open rooms. Click HOST GAME to create one!</div>';
-      return;
-    }
-    onlineRoomsList.innerHTML = '';
-    rooms.forEach((r) => {
-      const row = document.createElement('div');
-      row.className = 'room-row';
-      row.innerHTML = `
-        <span><strong>${escapeHtml(r.code)}</strong> &bull; ${escapeHtml(r.host_name)}</span>
-        <button class="mini-btn">JOIN</button>
-      `;
-      row.querySelector('button').addEventListener('click', () => handleJoinRoom(r.code));
-      onlineRoomsList.appendChild(row);
-    });
-  }
-
-  async function handleHostRoom() {
-    const enteredName = (onlinePlayerNameInput.value || '').trim();
-    if (!enteredName) {
-      onlineStatusEl.style.color = '#ff6b6b';
-      onlineStatusEl.textContent = 'Please enter Your Name first (required)!';
-      onlinePlayerNameInput.focus();
-      return;
-    }
-    onlineStatusEl.style.color = '';
-    syncPlayerNameFromInput(enteredName);
-    onlineStatusEl.textContent = 'Creating room in Supabase...';
-    try {
-      const code = await OnlineManager.hostRoom(playerName, FIGHTERS[0].id);
-      onlineRole = 'host';
-      onlineHostName = playerName;
-      onlineStatusEl.textContent = `Room ${code} created! Share code & waiting for opponent...`;
-
-      const onlineCallbacks = {
-        onGuestJoin: (payload) => {
-          OnlineManager.stopHeartbeat();
-          onlineGuestName = payload.guestName || 'Guest';
-          enterOnlineFighterSelect();
-        },
-        onFighterPick: (payload) => handleOnlineFighterPick(payload),
-        onRemoteInput: (inp) => {
-          if (inp) {
-            remoteInput.left = !!inp.left;
-            remoteInput.right = !!inp.right;
-            remoteInput.up = !!inp.up;
-            remoteInput.down = !!inp.down;
-            remoteInput.block = !!inp.block;
-            remoteInput.side = !!inp.side;
-            if (inp.punch) remoteInput.punch = true;
-            if (inp.kick) remoteInput.kick = true;
-            if (inp.transform) remoteInput.transform = true;
-          }
-        },
-        onRematchRequest: (payload) => handleIncomingRematchRequest(payload),
-        onRematchAccept: () => {
-          SoundFX.playMenuConfirm();
-          nextStageIdx = currentStageIdx;
-          startMatch(p1.data, p2.data);
-        },
-        onRematchDecline: () => {
-          OnlineManager.disconnectChannel();
-          onlineRole = null;
-          goToMenu();
-        },
-        onPeerLeave: () => {
-          if (gameMode === 'FIGHT' || gameMode === 'ROUND_INTRO' || ((gameMode === 'SELECT' || gameMode === 'STAGE_SELECT') && onlineRole)) {
-            showBanner('OPPONENT LEFT', 'Returning to menu...', 90);
-          }
-        }
-      };
-      OnlineManager.connectChannel(code, onlineCallbacks);
-    } catch (err) {
-      onlineStatusEl.textContent = `Host error: ${err.message || err}`;
-    }
-  }
-
-  async function handleJoinRoom(rawCode) {
-    const enteredName = (onlinePlayerNameInput.value || '').trim();
-    if (!enteredName) {
-      onlineStatusEl.style.color = '#ff6b6b';
-      onlineStatusEl.textContent = 'Please enter Your Name first (required)!';
-      onlinePlayerNameInput.focus();
-      return;
-    }
-    const code = (rawCode || '').trim().toUpperCase();
-    if (!code) {
-      onlineStatusEl.style.color = '#ff6b6b';
-      onlineStatusEl.textContent = 'Enter a 6-character room code first.';
-      return;
-    }
-    onlineStatusEl.style.color = '';
-    syncPlayerNameFromInput(enteredName);
-    onlineStatusEl.textContent = `Joining room ${code}...`;
-    try {
-      const room = await OnlineManager.joinRoom(code, playerName, FIGHTERS[1].id);
-      onlineRole = 'guest';
-      onlineHostName = room.host_name;
-      onlineGuestName = playerName;
-
-      OnlineManager.connectChannel(code, {
-        onFighterPick: (payload) => handleOnlineFighterPick(payload),
-        onStagePick: (payload) => handleRemoteStagePick(payload),
-        onStageHover: (payload) => handleRemoteStageHover(payload),
-        onRemoteState: (st) => applyRemoteState(st),
-        onMatchEnd: (payload) => handleOnlineMatchEnd(payload),
-        onRematchRequest: (payload) => handleIncomingRematchRequest(payload),
-        onRematchAccept: () => {
-          SoundFX.playMenuConfirm();
-          nextStageIdx = currentStageIdx;
-          startMatch(p1.data, p2.data);
-        },
-        onRematchDecline: () => {
-          OnlineManager.disconnectChannel();
-          onlineRole = null;
-          goToMenu();
-        },
-        onPeerLeave: () => {
-          if (gameMode === 'FIGHT' || gameMode === 'ROUND_INTRO' || ((gameMode === 'SELECT' || gameMode === 'STAGE_SELECT') && onlineRole)) {
-            showBanner('HOST DISCONNECTED', 'Returning to menu...', 90);
-          }
-        }
-      });
-
-      // Notify Host that Guest is connected so both enter Fighter Select
-      setTimeout(() => {
-        OnlineManager.sendBroadcast('guest_join', {
-          guestName: playerName
-        });
-      }, 350);
-
-      enterOnlineFighterSelect();
-    } catch (err) {
-      onlineStatusEl.textContent = `Join error: ${err.message || err}`;
-    }
   }
 
   function showBossChallenge() {
@@ -1441,30 +1086,14 @@
     SoundFX.startBattleBGM();
     SoundFX.playMenuConfirm();
     SoundFX.playChooseFighter();
-    if (!onlineRole) {
-      if (onlineSelectBar) onlineSelectBar.classList.add('hidden');
-      if (btnConfirmFighter) {
-        btnConfirmFighter.disabled = false;
-        btnConfirmFighter.textContent = 'FIGHT!';
-      }
-    }
     gameMode = 'SELECT';
     hudEl.classList.add('hidden');
     showOnlyScreen(selectScreen);
   }
 
-  function handleIncomingRematchRequest(payload) {
-    if (gameMode !== 'MATCH_END') return;
-    const fromName = (payload && payload.from) || 'Opponent';
-    rematchPromptText.textContent = `${fromName} wants a REMATCH!`;
-    onlineRematchPrompt.classList.remove('hidden');
-    victoryActionsDefault.classList.add('hidden');
-  }
-
   function showMatchEndScreen(title, subtitle) {
     gameMode = 'MATCH_END';
     btnRematch.disabled = false;
-    onlineRematchPrompt.classList.add('hidden');
     victoryActionsDefault.classList.remove('hidden');
     document.getElementById('victory-title').textContent = title;
     document.getElementById('victory-subtitle').textContent = subtitle;
@@ -1474,22 +1103,6 @@
   function startMatchFromSelect() {
     SoundFX.playMenuConfirm();
     const playerFighter = FIGHTERS[selectedIndex];
-    if (onlineRole === 'host' || onlineRole === 'guest') {
-      if (onlineLocalConfirmed) return;
-      onlineLocalConfirmed = true;
-      if (onlineRole === 'host') onlineHostFighterId = playerFighter.id;
-      else onlineGuestFighterId = playerFighter.id;
-      if (btnConfirmFighter) {
-        btnConfirmFighter.disabled = true;
-        btnConfirmFighter.textContent = 'READY!';
-      }
-      OnlineManager.sendBroadcast('fighter_pick', {
-        role: onlineRole,
-        fighterId: playerFighter.id
-      });
-      tryStartOnlineMatchFromSelect();
-      return;
-    }
     openStageSelect({
       kicker: 'ARCADE • CHOOSE YOUR FIRST BATTLEGROUND',
       onConfirm: (idx) => startArcadeLadder(playerFighter, idx),
@@ -1501,8 +1114,6 @@
   let stageSelectIdx = 0;
   let stageSelectCtx = null;
   let stageSelectTimer = null;
-  let stageHoverSentAt = 0;
-  let pendingOnlineStage = null;
 
   function buildStageGrid() {
     if (!stageGridEl || stageGridEl.childElementCount) return;
@@ -1546,13 +1157,6 @@
       if (stageProgressFill) stageProgressFill.style.width = S3.isLoaded(stageSelectIdx) ? '100%' : '4%';
       S3.setWeather(meta ? meta.weather[0] : 'sunny');
       S3.load(stageSelectIdx);
-    }
-    if (onlineRole === 'host' && stageSelectCtx && !stageSelectCtx.readonly) {
-      const now = Date.now();
-      if (now - stageHoverSentAt > 150) {
-        stageHoverSentAt = now;
-        OnlineManager.sendBroadcast('stage_hover', { stageIdx: stageSelectIdx });
-      }
     }
   }
 
@@ -1632,27 +1236,7 @@
     if (b) b();
   });
 
-  function startOnlineMatchOnStage(idx, weather) {
-    pendingOnlineStage = null;
-    nextStageIdx = idx;
-    if (weatherSystem && weather) weatherSystem.setPreset(weather);
-    startMatch(getFighterById(onlineHostFighterId), getFighterById(onlineGuestFighterId));
-    if (weather && weatherSystem && weatherSystem.preset !== weather) pickStage(idx, weather);
-  }
-
-  function handleRemoteStagePick(payload) {
-    if (onlineRole !== 'guest' || !payload || typeof payload.stageIdx !== 'number') return;
-    if (gameMode === 'STAGE_SELECT') startOnlineMatchOnStage(payload.stageIdx, payload.weather);
-    else pendingOnlineStage = payload;
-  }
-
-  function handleRemoteStageHover(payload) {
-    if (onlineRole !== 'guest' || gameMode !== 'STAGE_SELECT' || !payload) return;
-    highlightStage(payload.stageIdx, { silent: true });
-  }
-
   function startArcadeLadder(playerFighter, firstStageIdx = null) {
-    onlineRole = null;
     arcadeScore = 0;
     liveMatchScore = 0;
     arcadeStartTime = Date.now();
@@ -1711,22 +1295,7 @@
     hitstopFrames = 0;
     timerTicks = 0;
     isPaused = false;
-    lastGuestHudSig = '';
     lastHudTimer = -1;
-    remoteInput = {
-      left: false,
-      right: false,
-      up: false,
-      down: false,
-      block: false,
-      punch: false,
-      kick: false,
-      transform: false
-    };
-    lastSentGuestInput.left = false;
-    lastSentGuestInput.right = false;
-    lastSentGuestInput.up = false;
-    lastSentGuestInput.down = false;
     bloodDrops = [];
     bloodStains = [];
     shockwaves = [];
@@ -1740,8 +1309,8 @@
     VIEW.zoom = 1;
     arenaYaw = 0;
     p1 = createFighterState(f1Data, 260, 1, false);
-    p2 = createFighterState(f2Data, 700, -1, !onlineRole);
-    if (!onlineRole && arcadeStage === 5) {
+    p2 = createFighterState(f2Data, 700, -1, true);
+    if (arcadeStage === 5) {
       p2.maxHealth = Math.round(p2.maxHealth * 2.0);
       p2.health = p2.maxHealth;
       p2.trailHealth = p2.maxHealth;
@@ -1750,26 +1319,16 @@
       SoundFX.startBattleBGM();
     }
     roundNumber = 1;
-    if (onlineRole) liveMatchScore = 0;
 
     if (vsStageBadge) {
-      if (onlineRole) {
-        vsStageBadge.textContent = 'ONLINE VERSUS MATCH';
-      } else {
-        vsStageBadge.textContent =
-          arcadeStage === 5 ? 'FINAL STAGE • CLASS BOSS' : `STAGE ${arcadeStage} OF 5`;
-      }
+      vsStageBadge.textContent =
+        arcadeStage === 5 ? 'FINAL STAGE • CLASS BOSS' : `STAGE ${arcadeStage} OF 5`;
       vsStageBadge.textContent += ` • ${stageName(currentStageIdx)}`;
     }
-    document.getElementById('vs-p1-name').textContent = onlineRole
-      ? `${onlineHostName.toUpperCase()} (${f1Data.name.toUpperCase()})`
-      : f1Data.name.toUpperCase();
+    document.getElementById('vs-p1-name').textContent = f1Data.name.toUpperCase();
     document.getElementById('vs-p1-beast').textContent = `BEAST: ${f1Data.beastName.toUpperCase()}`;
-    document.getElementById('vs-p2-name').textContent = onlineRole
-      ? `${onlineGuestName.toUpperCase()} (${f2Data.name.toUpperCase()})`
-      : arcadeStage === 5
-        ? `BOSS: ${f2Data.name.toUpperCase()}`
-        : f2Data.name.toUpperCase();
+    document.getElementById('vs-p2-name').textContent =
+      arcadeStage === 5 ? `BOSS: ${f2Data.name.toUpperCase()}` : f2Data.name.toUpperCase();
     document.getElementById('vs-p2-beast').textContent = `BEAST: ${f2Data.beastName.toUpperCase()}`;
     const vsP1Canvas = document.getElementById('vs-p1-canvas');
     const vsP2Canvas = document.getElementById('vs-p2-canvas');
@@ -1821,7 +1380,7 @@
     floatingTexts = [];
     shockwaves = [];
     starbursts = [];
-    roundTimer = onlineRole ? 99 : gameOptions.matchTime;
+    roundTimer = gameOptions.matchTime;
     timerTicks = 0;
     gameMode = 'ROUND_INTRO';
     introPhase = 1;
@@ -1833,11 +1392,7 @@
 
     const roundTitle =
       roundNumber === 1 ? 'ROUND 1' : roundNumber === 2 ? 'ROUND 2' : 'FINAL ROUND';
-    const subTitle = onlineRole
-      ? 'ONLINE MATCH'
-      : arcadeStage === 5
-        ? 'FINAL STAGE'
-        : `STAGE ${arcadeStage}`;
+    const subTitle = arcadeStage === 5 ? 'FINAL STAGE' : `STAGE ${arcadeStage}`;
     showBanner(roundTitle, subTitle, 300);
     SoundFX.playRoundAnnounce(roundNumber);
   }
@@ -1941,7 +1496,6 @@
   }
 
   function applyTransformKnockback(fighter, opponent) {
-    if (onlineRole === 'guest') return;
     const dir = opponent.x >= fighter.x ? 1 : -1;
     opponent.health = Math.max(0, opponent.health - 6);
     // Beast eruption: ~10x the old shove - the victim is launched clear across the arena
@@ -2095,7 +1649,7 @@
     let sideHeld = false;
     let sidePress = false;
 
-    if (!f.isCPU && !(onlineRole === 'host' && f === p2)) {
+    if (!f.isCPU) {
       left = keysHeld.has('ArrowLeft');
       right = keysHeld.has('ArrowRight');
       up = keysHeld.has('ArrowUp') || keysJustPressed.has('ArrowUp');
@@ -2105,19 +1659,6 @@
       punch = keysJustPressed.has('KeyA');
       kick = keysJustPressed.has('KeyS');
       transform = keysJustPressed.has('KeyX');
-    } else if (onlineRole === 'host' && f === p2) {
-      left = remoteInput.left;
-      right = remoteInput.right;
-      up = remoteInput.up;
-      down = remoteInput.down;
-      sideHeld = !!remoteInput.side;
-      sidePress = sideHeld && !f.prevSideBtn;
-      punch = remoteInput.punch;
-      kick = remoteInput.kick;
-      transform = remoteInput.transform;
-      remoteInput.punch = false;
-      remoteInput.kick = false;
-      remoteInput.transform = false;
     } else {
       const ai = computeCPUInput(f, opponent);
       left = ai.left;
@@ -2224,7 +1765,6 @@
       // ~290px of travel, so a close-range forward jump carries you over to the other side
       f.airVx = (right && !left ? 1 : left && !right ? -1 : 0) * Math.max(moveSpeed * 1.3, 4.6);
       f.state = 'jump';
-      if (onlineRole === 'guest') f._localJumpUntil = performance.now() + 420;
       SoundFX.playJump(f.isBeast, f.data.id);
       spawnDust(f.x, STAGE.groundY);
     }
@@ -2270,8 +1810,8 @@
     return window.CpuAI.compute(cpu, player, {
       getAttackSpec, STAGE,
       difficulty: gameOptions.difficulty || 'medium',
-      arcadeStage: onlineRole ? 1 : arcadeStage,
-      isBoss: !onlineRole && arcadeStage === 5 && cpu === p2
+      arcadeStage,
+      isBoss: arcadeStage === 5 && cpu === p2
     });
   }
 
@@ -2329,7 +1869,6 @@
   }
 
   function checkAttackHit(attacker, defender, spec) {
-    if (onlineRole === 'guest') return;
     if (defender.state === 'ko' || defender.state === 'transform' || defender.state === 'knockdown') return;
     // Sidestep: the attack travels down the old fight line and whiffs
     if (defender.sideEvade > 0) return;
@@ -2384,8 +1923,7 @@
 
       attacker.comboCount++;
       attacker.comboDisplayTimer = 75;
-      const localAttacker = onlineRole === 'guest' ? attacker === p2 : attacker === p1;
-      if (localAttacker) {
+      if (attacker === p1) {
         liveMatchScore += spec.damage * 10 + (attacker.comboCount > 1 ? attacker.comboCount * 15 : 0);
       }
       if (!attacker.isBeast) attacker.beastGauge = Math.min(100, attacker.beastGauge + 1.5);
@@ -2420,7 +1958,7 @@
       }
     }
 
-    if (defender.health <= 0 && onlineRole !== 'guest') {
+    if (defender.health <= 0) {
       handleKO(attacker, defender);
     }
   }
@@ -2469,82 +2007,69 @@
     if (p1.roundsWon >= 2 || p2.roundsWon >= 2) {
       const p1Won = p1.roundsWon >= 2;
 
-      if (!onlineRole) {
-        if (p1Won) {
-          arcadeScore = Math.max(arcadeScore, liveMatchScore) + 500 + Math.round(p1.health * 5);
-          liveMatchScore = arcadeScore;
-          if (arcadeStage < 5) {
-            gameMode = 'POST_MATCH_BANNER';
-            showBanner('YOU WIN!', `ADVANCING TO ${arcadeStage + 1 === 5 ? 'FINAL STAGE' : `STAGE ${arcadeStage + 1}`}`, 240);
-            SoundFX.playWin();
-            postMatchCallback = () => {
-              arcadeStage++;
-              startMatch(p1.data, arcadeOpponents[arcadeStage - 1]);
-            };
-            return;
-          }
-          const elapsedSec = Math.max(1, Math.round((Date.now() - arcadeStartTime) / 1000));
-          const mins = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
-          const secs = String(elapsedSec % 60).padStart(2, '0');
-          const clearTime = `${mins}:${secs}`;
-          OnlineManager.submitHighScore({
-            playerName,
-            fighterId: p1.data.id,
-            mode: 'arcade',
-            score: arcadeScore + 1000,
-            wins: 5,
-            clearTime
-          });
+      if (p1Won) {
+        arcadeScore = Math.max(arcadeScore, liveMatchScore) + 500 + Math.round(p1.health * 5);
+        liveMatchScore = arcadeScore;
+        if (arcadeStage < 5) {
           gameMode = 'POST_MATCH_BANNER';
-          showBanner('YOU WIN!', 'TOURNAMENT CHAMPION!', 240);
+          showBanner('YOU WIN!', `ADVANCING TO ${arcadeStage + 1 === 5 ? 'FINAL STAGE' : `STAGE ${arcadeStage + 1}`}`, 240);
           SoundFX.playWin();
           postMatchCallback = () => {
-            SoundFX.stopBossBGM();
-            hudEl.classList.add('hidden');
-            standaloneCredits = false;
-            btnCreditsRematch.textContent = 'REMATCH';
-            btnCreditsChange.textContent = 'CHANGE FIGHTER';
-            gameMode = 'VICTORY_CUTSCENE';
-            p1.x = 265;
-            p1.y = STAGE.groundY;
-            p1.facing = 1;
-            p1.state = 'victory';
-            document.getElementById('credits-winner-title').textContent =
-              `${p1.data.name.toUpperCase()} WINS!`;
-            const roll = document.getElementById('credits-roll');
-            roll.style.animation = 'none';
-            void roll.offsetWidth;
-            roll.style.animation = '';
-            showOnlyScreen(creditsCutscene);
+            arcadeStage++;
+            startMatch(p1.data, arcadeOpponents[arcadeStage - 1]);
           };
-        } else {
-          // Arcade loss: do not store unfinished run on scoreboard
-          gameMode = 'POST_MATCH_BANNER';
-          showBanner('YOU LOSE!', `${p2.data.name.toUpperCase()} TAKES THE MATCH`, 240);
-          SoundFX.playLose();
-          postMatchCallback = () => {
-            SoundFX.stopBossBGM();
-            hudEl.classList.add('hidden');
-            showMatchEndScreen(
-              'GAME OVER',
-              `${p2.data.name} (Beast: ${p2.data.beastName}) defeated you on ${arcadeStage === 5 ? 'Final Stage' : `Stage ${arcadeStage}`}!`
-            );
-          };
+          return;
         }
-      } else {
-        // Online Match End: broadcast to Guest and show 4s YOU WIN! / YOU LOSE! banner
-        const payload = {
-          p1RoundsWon: p1.roundsWon,
-          p2RoundsWon: p2.roundsWon,
-          p1Health: p1.health,
-          p2Health: p2.health
+        const elapsedSec = Math.max(1, Math.round((Date.now() - arcadeStartTime) / 1000));
+        const mins = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+        const secs = String(elapsedSec % 60).padStart(2, '0');
+        const clearTime = `${mins}:${secs}`;
+        OnlineManager.submitHighScore({
+          playerName,
+          fighterId: p1.data.id,
+          mode: 'arcade',
+          score: arcadeScore + 1000,
+          wins: 5,
+          clearTime
+        });
+        gameMode = 'POST_MATCH_BANNER';
+        showBanner('YOU WIN!', 'TOURNAMENT CHAMPION!', 240);
+        SoundFX.playWin();
+        postMatchCallback = () => {
+          SoundFX.stopBossBGM();
+          hudEl.classList.add('hidden');
+          standaloneCredits = false;
+          btnCreditsRematch.textContent = 'REMATCH';
+          btnCreditsChange.textContent = 'CHANGE FIGHTER';
+          gameMode = 'VICTORY_CUTSCENE';
+          p1.x = 265;
+          p1.y = STAGE.groundY;
+          p1.facing = 1;
+          p1.state = 'victory';
+          document.getElementById('credits-winner-title').textContent =
+            `${p1.data.name.toUpperCase()} WINS!`;
+          const roll = document.getElementById('credits-roll');
+          roll.style.animation = 'none';
+          void roll.offsetWidth;
+          roll.style.animation = '';
+          showOnlyScreen(creditsCutscene);
         };
-        OnlineManager.sendBroadcast('match_end', payload);
-        handleOnlineMatchEnd(payload);
+      } else {
+        // Arcade loss: do not store unfinished run on scoreboard
+        gameMode = 'POST_MATCH_BANNER';
+        showBanner('YOU LOSE!', `${p2.data.name.toUpperCase()} TAKES THE MATCH`, 240);
+        SoundFX.playLose();
+        postMatchCallback = () => {
+          SoundFX.stopBossBGM();
+          hudEl.classList.add('hidden');
+          showMatchEndScreen(
+            'GAME OVER',
+            `${p2.data.name} (Beast: ${p2.data.beastName}) defeated you on ${arcadeStage === 5 ? 'Final Stage' : `Stage ${arcadeStage}`}!`
+          );
+        };
       }
     } else {
-      const localWon =
-        onlineRole === 'guest' ? lastRoundWinner === p2 : lastRoundWinner === p1;
+      const localWon = lastRoundWinner === p1;
       const isDraw = !lastRoundWinner;
       gameMode = 'POST_MATCH_BANNER';
       if (isDraw) {
@@ -2561,52 +2086,8 @@
       postMatchCallback = () => {
         roundNumber++;
         startRound();
-        if (onlineRole === 'host') broadcastOnlineState();
       };
-      if (onlineRole === 'host') broadcastOnlineState();
     }
-  }
-
-  function handleOnlineMatchEnd(payload) {
-    if (!p1 || !p2) return;
-    if (payload) {
-      p1.roundsWon = payload.p1RoundsWon ?? p1.roundsWon;
-      p2.roundsWon = payload.p2RoundsWon ?? p2.roundsWon;
-      p1.health = payload.p1Health ?? p1.health;
-      p2.health = payload.p2Health ?? p2.health;
-    }
-    const p1Won = p1.roundsWon >= 2;
-    const localIsP1 = onlineRole === 'host';
-    const localFighter = localIsP1 ? p1 : p2;
-    const localWon = (localIsP1 && p1Won) || (!localIsP1 && !p1Won);
-    const matchScore = Math.max(liveMatchScore, 500) + 1000 + Math.round(localFighter.health * 5);
-
-    // Online Mode: only store the winner on the scoreboard
-    if (localWon) {
-      OnlineManager.submitHighScore({
-        playerName,
-        fighterId: localFighter.data.id,
-        mode: 'online',
-        score: matchScore,
-        wins: 1
-      });
-    }
-
-    gameMode = 'POST_MATCH_BANNER';
-    showBanner(
-      localWon ? 'YOU WIN!' : 'YOU LOSE!',
-      `${p1Won ? onlineHostName : onlineGuestName} wins ${p1.roundsWon} - ${p2.roundsWon}!`,
-      240
-    );
-    if (localWon) SoundFX.playWin();
-    else SoundFX.playLose();
-    postMatchCallback = () => {
-      hudEl.classList.add('hidden');
-      showMatchEndScreen(
-        localWon ? 'YOU WIN!' : 'YOU LOSE!',
-        `${p1Won ? onlineHostName : onlineGuestName} wins ${p1.roundsWon} - ${p2.roundsWon}! Score saved to Supabase.`
-      );
-    };
   }
 
   function applyPhysics(f) {
@@ -2831,13 +2312,8 @@
 
       const stageBadge = document.getElementById('stage-badge');
       if (stageBadge) {
-        if (onlineRole) {
-          stageBadge.textContent = 'ONLINE 1V1';
-          stageBadge.classList.remove('boss');
-        } else {
-          stageBadge.textContent = arcadeStage === 5 ? 'FINAL STAGE' : `STAGE ${arcadeStage}`;
-          stageBadge.classList.toggle('boss', arcadeStage === 5);
-        }
+        stageBadge.textContent = arcadeStage === 5 ? 'FINAL STAGE' : `STAGE ${arcadeStage}`;
+        stageBadge.classList.toggle('boss', arcadeStage === 5);
       }
     }
 
@@ -3266,256 +2742,6 @@
     }
   }
 
-  function packFighterState(f) {
-    return {
-      x: Math.round(f.x),
-      y: Math.round(f.y),
-      vx: f.vx,
-      vy: f.vy,
-      facing: f.facing,
-      health: f.health,
-      trailHealth: f.trailHealth,
-      beastGauge: Math.round(f.beastGauge),
-      isBeast: f.isBeast,
-      roundsWon: f.roundsWon,
-      state: f.state,
-      stateFrame: f.stateFrame,
-      hitstunFrames: f.hitstunFrames || 0,
-      knockdownFrames: f.knockdownFrames || 0,
-      walkFrame: f.walkFrame,
-      comboCount: f.comboCount,
-      hitFlash: f.hitFlash,
-      blockRecoil: f.blockRecoil
-    };
-  }
-
-  function triggerGuestNetFeedback(f, snap) {
-    if (!f || !snap || !p1 || !p2) return;
-    const impactX = (p1.x + p2.x) / 2;
-    const impactY = f.y - 105;
-
-    if (snap.isBeast && !f.isBeast) {
-      SoundFX.playTransform(f.data.id);
-      showBeastActivateBanner(f.data, f === p2);
-      shockwaves.push({
-        x: f.x,
-        y: f.y - 64,
-        r: 18,
-        maxR: 135,
-        color: f.data.palette.accent,
-        alpha: 1
-      });
-      spawnFloatingText(
-        f.x,
-        f.y - 125,
-        `BEAST: ${f.data.beastName.toUpperCase()}!`,
-        f.data.palette.accent
-      );
-    }
-
-    if (snap.health < f.health && snap.hitFlash > 0) {
-      const dmg = Math.max(1, Math.round(f.health - snap.health));
-      const heavy = dmg >= 10;
-      const dir = f === p2 ? p1.facing : p2.facing;
-      SoundFX.playHit(heavy);
-      SoundFX.playHitVoice(f.data.id, f.isBeast);
-      spawnHitSparks(impactX, impactY, heavy ? '#ff4d6d' : '#ffd369', heavy ? 18 : 11);
-      if (gameOptions.bloodGore) {
-        spawnBloodSpray(impactX, impactY, dir, heavy ? 22 : 12);
-      }
-      starbursts.push({
-        x: impactX,
-        y: impactY,
-        radius: heavy ? 52 : 34,
-        color: heavy ? '#ff3b5c' : '#ffe169',
-        life: heavy ? 10 : 7,
-        maxLife: heavy ? 10 : 7,
-        angle: Math.random() * Math.PI
-      });
-      spawnFloatingText(f.x, f.y - 148, `-${dmg}`, heavy ? '#e04f5f' : '#e6e8ee');
-      if (heavy) {
-        shakeFrames = 8;
-        shakeIntensity = 5;
-      }
-    } else if (snap.blockRecoil > 0 && f.blockRecoil === 0) {
-      SoundFX.playBlock();
-      spawnHitSparks(impactX, impactY, '#5ea8c9', 10);
-      shockwaves.push({
-        x: impactX,
-        y: impactY,
-        r: 12,
-        maxR: 64,
-        color: '#bfefff',
-        alpha: 0.95
-      });
-      spawnFloatingText(f.x, f.y - 150, 'BLOCK!', '#5ea8c9');
-    }
-  }
-
-  function applyFighterSnapshot(f, snap, isLocalPredicted) {
-    if (!f || !snap) return;
-    triggerGuestNetFeedback(f, snap);
-    if (isLocalPredicted) {
-      const dx = snap.x - f.x;
-      const dy = snap.y - f.y;
-      // Avoid rubber-banding during normal movement/RTT lead; only correct large drift or when idle
-      if (Math.abs(dx) > 140) f.x = snap.x;
-      else if (Math.abs(dx) > 75) f.x += dx * 0.2;
-      else if (f.state === 'idle' && Math.abs(f.vx) < 0.2 && Math.abs(snap.vx) < 0.2 && Math.abs(dx) > 4) {
-        f.x += dx * 0.18;
-      }
-
-      const inJumpGrace = f._localJumpUntil && performance.now() < f._localJumpUntil;
-      if (!inJumpGrace && Math.abs(dy) > 155) {
-        f.y = snap.y;
-        f.vy = snap.vy;
-      }
-
-      f.health = snap.health;
-      f.trailHealth = snap.trailHealth;
-      f.beastGauge = snap.beastGauge;
-      f.isBeast = snap.isBeast;
-      f.roundsWon = snap.roundsWon;
-      f.comboCount = snap.comboCount;
-      f.hitFlash = snap.hitFlash;
-      f.blockRecoil = snap.blockRecoil;
-
-      const isAuthOverride =
-        snap.state === 'hitstun' ||
-        snap.state === 'knockdown' ||
-        snap.state === 'ko' ||
-        snap.state === 'block' ||
-        snap.state === 'victory' ||
-        snap.state === 'transform';
-      const wasAuthOverride =
-        f.state === 'hitstun' ||
-        f.state === 'knockdown' ||
-        f.state === 'ko' ||
-        f.state === 'block';
-
-      if (isAuthOverride || wasAuthOverride) {
-        f.state = snap.state;
-        f.stateFrame = snap.stateFrame;
-        f.hitstunFrames = snap.hitstunFrames ?? 0;
-        f.knockdownFrames = snap.knockdownFrames ?? 0;
-        f.vx = snap.vx;
-        f.vy = snap.vy;
-        f.facing = snap.facing;
-      }
-      return;
-    }
-
-    // Remote opponent (Host p1): store net target for smooth 60 FPS per-frame glide
-    f._netX = snap.x;
-    f._netY = snap.y;
-    if (Math.abs(snap.x - f.x) > 120) f.x = snap.x;
-    if (Math.abs(snap.y - f.y) > 95) f.y = snap.y;
-
-    const stateChanged = f.state !== snap.state;
-    f.vx = snap.vx;
-    f.vy = snap.vy;
-    f.facing = snap.facing;
-    f.health = snap.health;
-    f.trailHealth = snap.trailHealth;
-    f.beastGauge = snap.beastGauge;
-    f.isBeast = snap.isBeast;
-    f.roundsWon = snap.roundsWon;
-    f.state = snap.state;
-    if (stateChanged || Math.abs((f.stateFrame || 0) - (snap.stateFrame || 0)) > 4) {
-      f.stateFrame = snap.stateFrame;
-    }
-    if (stateChanged || Math.abs((f.walkFrame || 0) - (snap.walkFrame || 0)) > 5) {
-      f.walkFrame = snap.walkFrame;
-    }
-    f.hitstunFrames = snap.hitstunFrames ?? 0;
-    f.knockdownFrames = snap.knockdownFrames ?? 0;
-    f.comboCount = snap.comboCount;
-    f.hitFlash = snap.hitFlash;
-    f.blockRecoil = snap.blockRecoil;
-  }
-
-  function broadcastOnlineState() {
-    if (onlineRole !== 'host' || !p1 || !p2) return;
-    OnlineManager.sendBroadcast('state', {
-      gameMode,
-      roundNumber,
-      roundTimer,
-      lastWinner: !lastRoundWinner ? 'draw' : lastRoundWinner === p1 ? 'p1' : 'p2',
-      stageIdx: currentStageIdx,
-      weather: weatherSystem ? weatherSystem.preset : 'sunny',
-      p1: packFighterState(p1),
-      p2: packFighterState(p2),
-      arenaYaw
-    });
-  }
-
-  let lastGuestHudSig = '';
-  function applyRemoteState(st) {
-    if (!st || onlineRole !== 'guest') return;
-    if (typeof st.arenaYaw === 'number') arenaYaw = st.arenaYaw;
-    if (
-      typeof st.stageIdx === 'number' &&
-      (st.stageIdx !== currentStageIdx ||
-        (weatherSystem && st.weather && weatherSystem.preset !== st.weather))
-    ) {
-      pickStage(st.stageIdx, st.weather || null);
-    }
-    const rNum = st.roundNumber ?? roundNumber;
-    if (st.gameMode && st.gameMode !== gameMode) {
-      const prevMode = gameMode;
-      gameMode = st.gameMode;
-      if (gameMode === 'ROUND_INTRO') {
-        bannerTimer = 0;
-        postMatchCallback = null;
-        showOnlyScreen(null);
-        hudEl.classList.remove('hidden');
-        showBanner(rNum === 3 ? 'FINAL ROUND' : `ROUND ${rNum}`, 'GET READY!', 110);
-        SoundFX.playRoundAnnounce(rNum);
-      } else if (gameMode === 'FIGHT') {
-        bannerTimer = 0;
-        postMatchCallback = null;
-        showOnlyScreen(null);
-        hudEl.classList.remove('hidden');
-        showBanner('FIGHT!', '', 150);
-        SoundFX.playRoundStart();
-      } else if (gameMode === 'ROUND_END') {
-        SoundFX.playKO();
-        shakeFrames = 18;
-        shakeIntensity = 9;
-        if ((st.roundTimer ?? roundTimer) <= 0) {
-          const winnerName =
-            st.lastWinner === 'p2'
-              ? p2.data.name
-              : st.lastWinner === 'p1'
-                ? p1.data.name
-                : '';
-          showBanner('TIME OVER!', winnerName ? `${winnerName.toUpperCase()} WINS ROUND` : 'DRAW ROUND', 180);
-        } else {
-          const winnerName = st.lastWinner === 'p2' ? p2.data.name : p1.data.name;
-          showBanner('K.O.!', `${winnerName.toUpperCase()} TAKES THE ROUND`, 300);
-        }
-      } else if (gameMode === 'POST_MATCH_BANNER' && prevMode === 'ROUND_END') {
-        if (st.lastWinner === 'draw') {
-          showBanner('DRAW ROUND!', `ROUND ${rNum} TIED`, 180);
-        } else {
-          const guestWon = st.lastWinner === 'p2';
-          showBanner(guestWon ? 'YOU WIN!' : 'YOU LOSE!', `ROUND ${rNum} COMPLETE`, 180);
-          if (guestWon) SoundFX.playWin();
-          else SoundFX.playLose();
-        }
-      }
-    }
-    roundNumber = rNum;
-    roundTimer = st.roundTimer ?? roundTimer;
-    applyFighterSnapshot(p1, st.p1, false);
-    applyFighterSnapshot(p2, st.p2, true);
-    const sig = `${roundNumber}|${roundTimer}|${p1?.health}|${p2?.health}|${p1?.beastGauge}|${p2?.beastGauge}|${p1?.isBeast}|${p2?.isBeast}|${p1?.roundsWon}|${p2?.roundsWon}`;
-    if (sig !== lastGuestHudSig || lastHudTimer !== roundTimer) {
-      lastGuestHudSig = sig;
-      updateHUD();
-    }
-  }
-
   // ---- Tekken-style world camera ----
   let lastInFightClass = null;
   // Test hook (only with ?debug=1 in the URL)
@@ -3714,15 +2940,10 @@
     globalTime++;
 
     if (gameMode === 'VS') {
-      if (onlineRole !== 'guest') {
-        vsTimer--;
-        if (vsTimer <= 0) {
-          if (!onlineRole && arcadeStage === 5) showBossChallenge();
-          else {
-            startRound();
-            if (onlineRole === 'host') broadcastOnlineState();
-          }
-        }
+      vsTimer--;
+      if (vsTimer <= 0) {
+        if (arcadeStage === 5) showBossChallenge();
+        else startRound();
       }
     }
 
@@ -3730,7 +2951,7 @@
       bannerTimer--;
       if (bannerTimer <= 0) {
         fightBanner.classList.add('hidden');
-        if (gameMode === 'ROUND_END' && onlineRole !== 'guest') {
+        if (gameMode === 'ROUND_END') {
           finishRoundTransition();
         } else if (gameMode === 'POST_MATCH_BANNER' && postMatchCallback) {
           const cb = postMatchCallback;
@@ -3753,78 +2974,19 @@
       }
     }
 
-    if (gameMode === 'ROUND_INTRO' && onlineRole !== 'guest') {
+    if (gameMode === 'ROUND_INTRO') {
       introTimer--;
       if (introTimer <= 0) {
         introPhase = 0;
         gameMode = 'FIGHT';
         showBanner('FIGHT!', '', 150); // 2.5 seconds hold for FIGHT!
         SoundFX.playRoundStart();
-        if (onlineRole === 'host') broadcastOnlineState();
       }
     }
 
-    // Online Guest: event-driven input sync + client-side local prediction for 0ms response
-    if (onlineRole === 'guest' && (gameMode === 'FIGHT' || gameMode === 'ROUND_INTRO')) {
-      onlineSyncTick++;
-      const curLeft = keysHeld.has('ArrowLeft');
-      const curRight = keysHeld.has('ArrowRight');
-      const curUp = keysHeld.has('ArrowUp');
-      const curDown = keysHeld.has('ArrowDown');
-      const curSide = keysHeld.has('KeyD');
-      const hasTrigger =
-        keysJustPressed.has('KeyA') || keysJustPressed.has('KeyS') || keysJustPressed.has('KeyX');
-      const dirChanged =
-        curLeft !== lastSentGuestInput.left ||
-        curRight !== lastSentGuestInput.right ||
-        curUp !== lastSentGuestInput.up ||
-        curDown !== lastSentGuestInput.down ||
-        curSide !== !!lastSentGuestInput.side;
-
-      if (hasTrigger || dirChanged || onlineSyncTick % 12 === 0) {
-        lastSentGuestInput.left = curLeft;
-        lastSentGuestInput.right = curRight;
-        lastSentGuestInput.up = curUp;
-        lastSentGuestInput.down = curDown;
-        lastSentGuestInput.side = curSide;
-        OnlineManager.sendBroadcast('input', {
-          side: curSide,
-          left: curLeft,
-          right: curRight,
-          up: curUp,
-          down: curDown,
-          punch: keysJustPressed.has('KeyA'),
-          kick: keysJustPressed.has('KeyS'),
-          transform: keysJustPressed.has('KeyX')
-        });
-      }
-
-      if (gameMode === 'FIGHT' && p2 && p1) {
-        updateFighterInput(p2, p1);
-      }
-      if (p1 && p2) {
-        // Smoothly advance remote Host (p1) animation frames & glide toward latest net target
-        if (p1.state === 'walk') p1.walkFrame = (p1.walkFrame || 0) + 1;
-        else if (
-          p1.state === 'punch' ||
-          p1.state === 'kick' ||
-          p1.state === 'low_punch' ||
-          p1.state === 'low_kick' ||
-          p1.state === 'transform'
-        ) {
-          p1.stateFrame = (p1.stateFrame || 0) + 1;
-        }
-        applyPhysics(p1);
-        if (typeof p1._netX === 'number') p1.x += (p1._netX - p1.x) * 0.28;
-        if (typeof p1._netY === 'number') p1.y += (p1._netY - p1.y) * 0.28;
-        applyPhysics(p2);
-        resolvePushbox();
-      }
-    }
 
     if (
-      (gameMode === 'ROUND_INTRO' || gameMode === 'FIGHT' || gameMode === 'ROUND_END') &&
-      onlineRole !== 'guest'
+      gameMode === 'ROUND_INTRO' || gameMode === 'FIGHT' || gameMode === 'ROUND_END'
     ) {
       if (hitstopFrames > 0) {
         hitstopFrames--;
@@ -3836,7 +2998,6 @@
             timerTicks = 0;
             roundTimer = Math.max(0, roundTimer - 1);
             if (roundTimer === 0) handleTimeOver();
-            else if (onlineRole === 'host') broadcastOnlineState();
           }
           updateFighterInput(p1, p2);
           updateFighterInput(p2, p1);
@@ -3844,14 +3005,6 @@
         applyPhysics(p1);
         applyPhysics(p2);
         resolvePushbox();
-      }
-
-      // Online Host: broadcast authoritative state to Guest (~20 Hz to avoid Realtime throttling)
-      if (onlineRole === 'host') {
-        onlineSyncTick++;
-        if (onlineSyncTick % 3 === 0) {
-          broadcastOnlineState();
-        }
       }
     }
 
@@ -3878,8 +3031,7 @@
     }
 
     if (
-      (gameMode === 'ROUND_INTRO' || gameMode === 'FIGHT' || gameMode === 'ROUND_END') &&
-      onlineRole !== 'guest'
+      gameMode === 'ROUND_INTRO' || gameMode === 'FIGHT' || gameMode === 'ROUND_END'
     ) {
       updateHUD();
     }
