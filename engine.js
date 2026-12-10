@@ -1367,6 +1367,10 @@
       f.beeQueued = null;
       f.drillInvuln = 0;
       f.drillHits = 0;
+      f.chainStep = 0;         // beast chain strike pose (1 / 2)
+      f.finHits = 0;
+      f.slamLanded = false;
+      f.wallBounce = false;
       f.noGravity = false;
       f.hitFlash = 0;
       f.aiCooldown = 30;
@@ -1446,6 +1450,97 @@
   function isBee(f) {
     return !!(f && f.isBeast && f.data.drillTalon);
   }
+  // Beast 3-hit chains: 'drill' (Sunmaya's Bee) or a BEAST_FINISHERS key ('kick' Sumit, 'slam' Ibu)
+  function chainType(f) {
+    if (!f || !f.isBeast) return null;
+    return f.data.drillTalon ? 'drill' : f.data.beastFinisher || null;
+  }
+  function startFinisher(f, opponent) {
+    const kind = f.data.beastFinisher;
+    const cfg = BEAST_FINISHERS[kind];
+    f.state = 'finisher';
+    f.stateFrame = 0;
+    f.finHits = 0;
+    f.finTick = -99;
+    f.hasHitThisAttack = false;
+    f.slamLanded = false;
+    f.slamFrame = 0;
+    f.beeQueued = null;
+    f.comboQueued = false;
+    f.chainStep = 0;
+    f.facing = opponent.x >= f.x ? 1 : -1;
+    if (kind === 'slam') {
+      // hop + lunge sized to come down on top of the opponent (~30 frames of air)
+      const air = (2 * -cfg.hop) / STAGE.gravity;
+      const want = (opponent.x - f.facing * 34 - f.x) / air;
+      f.vx = f.facing * Math.max(2.5, Math.min(cfg.drive, want * f.facing));
+      f.vy = cfg.hop;
+      spawnDust(f.x, STAGE.groundY);
+      spawnDust(f.x - f.facing * 18, STAGE.groundY);
+    } else {
+      // crescent kick: dash through the startup so the spin opens right on top of the opponent
+      f.vx = 0;
+      f.finDash = f.facing * Math.max(0, Math.min(11, (Math.abs(opponent.x - f.x) - 85) / cfg.su));
+    }
+    SoundFX.playFinisher(kind === 'slam' ? 'hop' : 'spin');
+    SoundFX.playAttackVoice(f.data.id, true, true);
+    spawnFloatingText(f.x, f.y - 210, cfg.name, cfg.color);
+  }
+  function endFinisher(f) {
+    f.state = 'idle';
+    f.stateFrame = 0;
+    f.vx = 0;
+    f.slamLanded = false;
+    f.beeChain = 0;
+    f.beeChainTimer = 0;
+  }
+  function updateFinisher(f, opponent) {
+    const kind = f.data.beastFinisher;
+    const cfg = BEAST_FINISHERS[kind];
+    f.stateFrame++;
+    if (kind === 'slam') {
+      if (!f.slamLanded) {
+        if (f.stateFrame > 3 && f.y >= STAGE.groundY) {
+          // CRASH: ground shockwave, dust ring, heavy camera shake - the hit window opens now
+          f.slamLanded = true;
+          f.slamFrame = 0;
+          f.vx = 0;
+          const gx = f.x + f.facing * 60;
+          shockwaves.push({ x: gx, y: STAGE.groundY - 8, r: 12, maxR: 190, color: cfg.color, alpha: 0.95 });
+          shockwaves.push({ x: gx, y: STAGE.groundY - 8, r: 6, maxR: 120, color: '#fff1d6', alpha: 0.8 });
+          for (let i = -3; i <= 3; i++) spawnDust(gx + i * 34, STAGE.groundY);
+          shakeFrames = Math.max(shakeFrames, 18);
+          shakeIntensity = Math.max(shakeIntensity, 11);
+          SoundFX.playFinisher('slam');
+        } else if (f.stateFrame > 90) {
+          endFinisher(f);
+        }
+        return;
+      }
+      f.slamFrame++;
+      if (!f.hasHitThisAttack && f.slamFrame <= cfg.act) checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+      if (f.slamFrame >= cfg.act + cfg.rec) endFinisher(f);
+      return;
+    }
+    // crescent kick: drive forward through the active spin, re-arming every `tick` frames
+    const active = f.stateFrame >= cfg.su && f.stateFrame < cfg.su + cfg.act;
+    if (f.stateFrame < cfg.su) {
+      f.vx = f.finDash || 0;
+    } else if (active) {
+      f.vx = f.facing * cfg.drive;
+      if (f.hasHitThisAttack && f.finHits < cfg.hits && f.stateFrame - f.finTick >= cfg.tick) f.hasHitThisAttack = false;
+      if (!f.hasHitThisAttack && f.finHits < cfg.hits) {
+        checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+        if (f.hasHitThisAttack) {
+          f.finHits++;
+          f.finTick = f.stateFrame;
+        }
+      }
+    } else if (f.stateFrame >= cfg.su + cfg.act) {
+      f.vx *= 0.7;
+    }
+    if (f.stateFrame >= cfg.su + cfg.act + cfg.rec) endFinisher(f);
+  }
   function startDrillTalon(f, opponent) {
     f.state = 'drill_up';
     f.stateFrame = 0;
@@ -1483,14 +1578,18 @@
   }
   // Starts a normal strike - or, for the Bee's 3rd chained attack, the Drill Talon
   function beginAttack(f, type, grounded, opponent) {
-    if (isBee(f) && grounded) {
+    const ct = chainType(f);
+    f.chainStep = 0;
+    if (ct && grounded) {
       f.beeChain = f.beeChainTimer > 0 ? (f.beeChain || 0) + 1 : 1;
       f.beeChainTimer = 0;
       if (f.beeChain >= 3) {
         f.beeChain = 0;
-        startDrillTalon(f, opponent);
+        if (ct === 'drill') startDrillTalon(f, opponent);
+        else startFinisher(f, opponent);
         return;
       }
+      f.chainStep = f.beeChain;   // 1 -> strike_1 pose, 2 -> strike_2 pose
     }
     f.state = type;
     f.stateFrame = 0;
@@ -1574,6 +1673,29 @@
     const rng = fighter.data.stats.range;
     // Human form deals 30% damage; Beast form unleashes full 1.45x power
     const formMult = fighter.isBeast ? 1.45 : 0.3;
+
+    if (type === 'finisher') {
+      const kind = fighter.data.beastFinisher;
+      const cfg = BEAST_FINISHERS[kind];
+      const final = (fighter.finHits || 0) >= cfg.hits - 1;
+      const d = final ? cfg.dmgFinal : cfg.dmgTick;
+      return {
+        startup: cfg.su,
+        active: cfg.act,
+        recovery: cfg.rec,
+        damage: Math.max(2, Math.round((d[0] + pwr * d[1]) * formMult)),
+        range: cfg.range,
+        height: cfg.height,
+        knockback: final ? 6 : 3,
+        hitstun: final ? 40 : 20,
+        heavy: final,
+        finisher: final,
+        multi: cfg.hits > 1,
+        launch: final ? cfg : null,
+        slam: kind === 'slam',
+        color: cfg.color
+      };
+    }
 
     if (type === 'drill_dive') {
       // Drill Talon: multi-hit spinning dive (each tick re-arms; the last tick is the finisher)
@@ -1720,6 +1842,10 @@
       updateDrillTalon(f, opponent);
       return;
     }
+    if (f.state === 'finisher') {
+      updateFinisher(f, opponent);
+      return;
+    }
     if (f.beeChainTimer > 0 && !/punch|kick/.test(f.state)) {
       f.beeChainTimer--;
       if (f.beeChainTimer <= 0) f.beeChain = 0;
@@ -1732,6 +1858,7 @@
     }
     if (f.state === 'hitstun') {
       f.beeChain = 0;
+      f.chainStep = 0;
       f.hitstunFrames--;
       if (f.hitstunFrames <= 0) f.state = 'idle';
       return;
@@ -1770,8 +1897,8 @@
         checkAttackHit(f, opponent, spec);
       }
 
-      if (isBee(f)) {
-        // Bee form: buffer the next strike (A/S, low with down) - it chains on recovery
+      if (chainType(f)) {
+        // Beast chain (Bee / Mouse / Hippo): buffer the next strike (A/S, low with down) - it chains on recovery
         let qa = false, qk = false, qd = false;
         if (!f.isCPU) {
           qa = keysJustPressed.has('KeyA');
@@ -1787,7 +1914,7 @@
       }
 
       const total = spec.startup + spec.active + spec.recovery;
-      if (f.stateFrame >= total && isBee(f)) {
+      if (f.stateFrame >= total && chainType(f)) {
         f.beeChainTimer = DRILL.window;
         const grounded = f.y >= STAGE.groundY;
         if (f.beeQueued) {
@@ -1866,7 +1993,8 @@
         opponent.state === 'kick' ||
         opponent.state === 'low_punch' ||
         opponent.state === 'low_kick' ||
-        opponent.state === 'drill_dive');
+        opponent.state === 'drill_dive' ||
+        opponent.state === 'finisher');
     if (holdingBack && grounded && opponentAttacking) {
       f.state = 'block';
       f.vx = 0;
@@ -1987,9 +2115,11 @@
 
   // Street Fighter Pushbox, Hurtbox, and Active Attack Hitbox
   function getFighterScale(f) {
+    // fixedBox: the transformation never changes this fighter's collision (Sumit)
+    if (f.data.fixedBox) return f.data.stats.scale;
     let s = f.data.stats.scale * (f.isBeast ? 1.06 : 1.0);
     if (f.data.id === 'adheesh' && f.isBeast) s = 1.2;
-    else if (f.data.id === 'sumit' && f.isBeast) s = 0.85;
+    else if (f.isBeast && f.data.beastScale) s = f.data.stats.scale * f.data.beastScale;
     return s;
   }
 
@@ -2009,6 +2139,16 @@
   }
 
   function getActiveHitbox(f) {
+    if (f.state === 'finisher') {
+      const cfg = BEAST_FINISHERS[f.data.beastFinisher];
+      const s = getFighterScale(f);
+      if (f.data.beastFinisher === 'slam') {
+        if (!f.slamLanded || f.slamFrame > cfg.act) return null;
+      } else if (f.stateFrame < cfg.su || f.stateFrame >= cfg.su + cfg.act) return null;
+      // reaches a little behind the hips (spinning body / sprawling bulk) and far ahead
+      const back = 30 * s, w = cfg.range * s + back, h = cfg.height * s;
+      return { x: f.facing === 1 ? f.x - back : f.x + back - w, y: f.y - cfg.top * s, w, h };
+    }
     if (f.state === 'drill_dive') {
       // drill: talons + spinning energy below / ahead of her
       const w = 96, h = 110;
@@ -2139,7 +2279,28 @@
           spawnHitSparks(impactX, impactY, '#ffd23f', 8);
         }
       }
-      if (spec.heavy) {
+      if (spec.multi && !spec.finisher) {
+        hitstopFrames = 3;
+        spawnHitSparks(impactX, impactY, spec.color, 8);
+      }
+      if (spec.launch) {
+        // chain finisher: long hit-stop, big shake, then the opponent is launched into a hard
+        // knockdown (the kick bounces them off the wall; the slam sends them skidding far away)
+        const L = spec.launch;
+        hitstopFrames = L.stop;
+        defender.state = 'knockdown';
+        defender.knockdownFrames = spec.slam ? 120 : 80;
+        defender.launchFrames = L.launch;
+        defender.vx = attacker.facing * L.launchVx;
+        defender.vy = L.launchVy;
+        defender.wallBounce = !spec.slam;
+        shockwaves.push({ x: impactX, y: impactY, r: 10, maxR: spec.slam ? 130 : 100, color: L.color, alpha: 0.95 });
+        SoundFX.playFinisher('impact');
+      }
+      if (spec.launch) {
+        shakeFrames = Math.max(shakeFrames, spec.slam ? 22 : 16);
+        shakeIntensity = Math.max(shakeIntensity, spec.slam ? 13 : 10);
+      } else if (spec.heavy) {
         shakeFrames = 8;
         shakeIntensity = 5;
       } else if (attacker.data.humanSheet && !attacker.isBeast) {
@@ -2349,7 +2510,17 @@
       spawnDust(f.x, Math.min(f.y, STAGE.groundY));
       shakeFrames = Math.max(shakeFrames, 10);
       shakeIntensity = Math.max(shakeIntensity, 6);
-      f.vx = -f.vx * 0.05;
+      if (f.wallBounce) {
+        // crescent-kick wall bounce: rebound off the wall and pop back up
+        f.wallBounce = false;
+        f.vx = -f.vx * 0.38;
+        f.vy = Math.min(f.vy, -6);
+        hitstopFrames = Math.max(hitstopFrames, 4);
+        spawnHitSparks(f.x, f.y - 90, '#e8e2d0', 12);
+        SoundFX.playFall(true);
+      } else {
+        f.vx = -f.vx * 0.05;
+      }
     }
     // Tekken-style: the camera keeps both fighters framed, so they can't drift further apart than
     // this - except mid-launch; afterwards the gap may only shrink (never a snap back)

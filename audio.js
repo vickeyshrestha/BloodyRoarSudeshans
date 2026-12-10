@@ -350,6 +350,13 @@ const SoundFX = (() => {
       playTone(540, 290, dur, 'sawtooth', 0.18 * scale, 0);
       playTone(620, 360, dur * 0.8, 'triangle', 0.12 * scale, 0.04);
       playNoiseBurst(0.24 * scale, 3200, 0.16 * scale, 'highpass', 0.05);
+    } else if (beastId === 'ibu') {
+      // Hippo: deep wet bellow - low detuned saws through a closing lowpass + a breathy huff
+      const dur = 0.5 * scale;
+      playTone(92, 48, dur, 'sawtooth', 0.26 * scale, 0);
+      playTone(97, 52, dur * 0.9, 'sawtooth', 0.18 * scale, 0.02);
+      playTone(46, 30, dur, 'sine', 0.3 * scale, 0);
+      playNoiseBurst(0.22 * scale, 380, 0.2 * scale, 'lowpass', 0.03);
     } else if (beastId === 'sunmaya') {
       // Bee: angry wing buzz (detuned saws through a wobbling bandpass) + a sharp sting
       const dur = 0.42 * scale;
@@ -611,6 +618,27 @@ const SoundFX = (() => {
         playTone(2600, 900, 0.12, 'square', 0.08);
       }
     },
+    // Beast chain finishers: spin whoosh (crescent kick), hop grunt, ground-shaking slam, launch crunch
+    playFinisher(kind = 'impact') {
+      if (muted) return;
+      if (kind === 'spin') {
+        playNoiseBurst(0.32, 1400, 0.26, 'bandpass');
+        playNoiseBurst(0.22, 2600, 0.14, 'bandpass', 0.12);
+        playTone(260, 620, 0.26, 'triangle', 0.08);
+      } else if (kind === 'hop') {
+        playNoiseBurst(0.2, 500, 0.2, 'lowpass');
+        playTone(140, 220, 0.18, 'sine', 0.14);
+      } else if (kind === 'slam') {
+        if (!playSample('fall', 1.4, 0.7)) playNoiseBurst(0.3, 420, 0.32, 'lowpass');
+        playNoiseBurst(0.6, 260, 0.42, 'lowpass');
+        playTone(78, 26, 0.55, 'sine', 0.42);
+        playTone(150, 40, 0.3, 'sawtooth', 0.2);
+      } else {
+        playNoiseBurst(0.3, 650, 0.38, 'lowpass');
+        playTone(160, 38, 0.3, 'sawtooth', 0.28);
+        playTone(2200, 700, 0.1, 'square', 0.07);
+      }
+    },
     playHit(heavy = false) {
       if (heavy) {
         playNoiseBurst(0.16, 750, 0.34, 'lowpass');
@@ -630,7 +658,7 @@ const SoundFX = (() => {
       if (!muted) {
         const key = beastId || 'munna';
         // per-beast transformation call (null = synthesized only)
-        const TRANSFORM_VOICE = { krishna: 'assets/sfx/rooster_crow.mp3', sumit: 'assets/sfx/mouse_transform.mp3', vickey: 'assets/sfx/cat_transform.mp3', adheesh: 'assets/sfx/elephant_transform.mp3', suwas: 'assets/sfx/monkey_transform.mp3', sunil: 'assets/sfx/sunil_transform.mp3', beemal: 'assets/sfx/beemal_transform.mp3', sunmaya: 'assets/sfx/bee_transform.mp3' };
+        const TRANSFORM_VOICE = { krishna: 'assets/sfx/rooster_crow.mp3', sumit: 'assets/sfx/mouse_transform.mp3', vickey: 'assets/sfx/cat_transform.mp3', adheesh: 'assets/sfx/elephant_transform.mp3', suwas: 'assets/sfx/monkey_transform.mp3', sunil: 'assets/sfx/sunil_transform.mp3', beemal: 'assets/sfx/beemal_transform.mp3', sunmaya: 'assets/sfx/bee_transform.mp3', ibu: 'assets/sfx/hippo_transform.mp3' };
         const src = key in TRANSFORM_VOICE ? TRANSFORM_VOICE[key] : `assets/beast_${key}.wav`;
         if (src && !beastTransformVoices[key]) {
           const v = new Audio(src);

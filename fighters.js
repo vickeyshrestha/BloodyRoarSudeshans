@@ -52,9 +52,13 @@ const FIGHTERS = [
     id: 'dinesh',
     name: 'Dinesh Sapkota',
     beastName: 'Ganesha',
+    // 14-pose photo sheet for the human form (baseline roster height); Ganesha form unchanged -
+    // beastScale keeps it exactly as big as before (old 1.06 x 1.06)
+    humanSheet: true,
+    beastScale: 1.1236,
     portraitSrc: 'assets/Dinesh.jpg',
     desc: 'Sculpted elephant-headed warrior with tarnished gold armor & heavy palm strikes.',
-    stats: { speed: 6, power: 8, range: 7, health: 115, jumpForce: -13.0, scale: 1.06 },
+    stats: { speed: 6, power: 8, range: 7, health: 115, jumpForce: -13.0, scale: 1.0 },
     palette: {
       skin: '#ab7452',
       skinShadow: '#70462e',
@@ -74,9 +78,18 @@ const FIGHTERS = [
     id: 'sumit',
     name: 'Sumit J Thapa',
     beastName: 'Mouse',
+    // 14-pose photo sheets for both forms. Mouse form: Kung Fu chain strike_1 -> strike_2 ->
+    // spinning crescent-kick finisher (3rd chained attack). Same height + collision box in both forms.
+    humanSheet: true,
+    beastSheet: true,
+    beastFinisher: 'kick',
+    beastExtra: ['_jump_punch', '_jump_kick', '_strike1', '_strike2', '_special'],
+    beastScale: 1.0,
+    fixedBox: true,
+    tail: true,
     portraitSrc: 'assets/Sumit.jpg',
     desc: 'Lean, feral rodent-humanoid with razor claws & blistering evasion.',
-    stats: { speed: 10, power: 5, range: 4, health: 90, jumpForce: -14.2, scale: 0.88 },
+    stats: { speed: 10, power: 5, range: 4, health: 90, jumpForce: -14.2, scale: 1.0 },
     palette: {
       skin: '#bd8d6c',
       skinShadow: '#825a40',
@@ -240,6 +253,7 @@ const FIGHTERS = [
     humanSheet: true,
     beastSheet: true,
     drillTalon: true,
+    beastExtra: ['_hit', '_drill_up', '_drill_dive'],
     beastName: 'Bee',
     portraitSrc: 'assets/Sunmaya.jpg',
     desc: 'Acrobatic kick-boxer whose Bee form chains strikes into a spinning Drill Talon dive.',
@@ -258,6 +272,34 @@ const FIGHTERS = [
       beastHorn: '#2a2116',
       eye: '#ffd23f'
     }
+  },
+  {
+    id: 'ibu',
+    name: 'Ibu Raj Thapa',
+    // Canadian hockey enforcer; Hippopotamus form bursts out of the uniform. Beast chain:
+    // wrestle_strike_1 -> wrestle_strike_2 -> Full-Body Slam (3rd chained attack)
+    humanSheet: true,
+    beastSheet: true,
+    beastFinisher: 'slam',
+    beastExtra: ['_strike1', '_strike2', '_special'],
+    beastScale: 1.14,
+    beastName: 'Hippopotamus',
+    desc: 'Hockey enforcer whose Hippo form crushes foes with a ground-shaking body slam.',
+    stats: { speed: 6, power: 9, range: 7, health: 118, jumpForce: -13.2, scale: 1.0 },
+    palette: {
+      skin: '#b98262',
+      skinShadow: '#7a5038',
+      hair: '#141110',
+      top: '#c8102e',
+      topShadow: '#7a0a1c',
+      pants: '#b30f28',
+      accent: '#ff9a3c',
+      beastMain: '#8c7378',
+      beastDark: '#4e3d41',
+      beastLight: '#b79ba0',
+      beastHorn: '#e8e2d0',
+      eye: '#ffcf6b'
+    }
   }
 ];
 
@@ -268,7 +310,7 @@ function getFighterById(id) {
 // Preload multi-action PNG sprites from assets/sprites/
 // Actions: '' (idle), '_punch', '_kick' for both 'human' and 'beast' forms
 const SPRITE_CACHE = {};
-const SPRITE_VERSION = '8';
+const SPRITE_VERSION = '9';
 
 function preloadAllSprites() {
   const loadSpriteKey = (key) => {
@@ -296,9 +338,8 @@ function preloadAllSprites() {
   // 14-pose human sheets: the extra key poses beyond the classic set
   FIGHTERS.forEach((f) => {
     if (f.humanSheet) HUMAN_SHEET_EXTRA.forEach((a) => loadSpriteKey(`${f.id}_human${a}`));
-    if (f.beastSheet) BEAST_SHEET_EXTRA.forEach((a) => loadSpriteKey(`${f.id}_beast${a}`));
+    if (f.beastSheet) BEAST_SHEET_EXTRA.concat(f.beastExtra || []).forEach((a) => loadSpriteKey(`${f.id}_beast${a}`));
   });
-  ['sunmaya_human_low_punch', 'sunmaya_human_low_kick', 'sunmaya_human_ko'].forEach(loadSpriteKey);
 
   // Custom crouching & low-attack sprites for Vickey, Krishna & Adheesh (human & beast forms)
   [
@@ -379,10 +420,10 @@ function preloadAllSprites() {
 //   jump _jump  jump_punch _jump_punch  jump_kick _jump_kick  low_punch _low_punch  low_kick _low_kick
 //   mid_punch _punch  mid_kick _kick  knockback _hit  ko_dead _ko
 // ---------------------------------------------------------------------------
-const HUMAN_SHEET_EXTRA = ['_walk_back', '_block', '_block_low', '_jump', '_jump_punch', '_jump_kick', '_hit'];
-// 14-pose BEAST sheets (Sunmaya's Bee): same suffixes as the human sheet, no jump-strike poses
-// (airborne strikes reuse the standing ones) plus the two Drill Talon key poses
-const BEAST_SHEET_EXTRA = ['_walk_back', '_block', '_block_low', '_jump', '_low_punch', '_low_kick', '_hit', '_ko', '_drill_up', '_drill_dive'];
+const HUMAN_SHEET_EXTRA = ['_walk_back', '_block', '_block_low', '_jump', '_jump_punch', '_jump_kick', '_hit', '_low_punch', '_low_kick', '_ko'];
+// 14-pose BEAST sheets: the shared poses; each fighter adds its own (data.beastExtra), e.g. the Bee's
+// Drill Talon poses or the chain strikes _strike1 / _strike2 / _special (finisher)
+const BEAST_SHEET_EXTRA = ['_walk_back', '_block', '_block_low', '_jump', '_low_punch', '_low_kick', '_ko'];
 // Engine frame data (getAttackSpec): startup / active / recovery in sim frames
 const SHEET_ATTACK = {
   punch: [6, 6, 10],
@@ -391,6 +432,17 @@ const SHEET_ATTACK = {
   low_kick: [8, 8, 13]
 };
 const SHEET_FLOOR_Y = 487;
+// Beast 3-hit chain finishers (3rd attack thrown inside the chain window), frame data in sim frames.
+//  kick: Sumit's Mouse spinning crescent kick - multi-hit, long reach, forward drive, big launch
+//  slam: Ibu's Hippo Full-Body Slam - hop + lunge, crashes down; one huge hit + ground shockwave
+const BEAST_FINISHERS = {
+  kick: { su: 7, act: 12, rec: 18, hits: 3, tick: 4, drive: 4.2, range: 140, height: 170, top: 176,
+          dmgTick: [3, 0.3], dmgFinal: [8, 0.8], launchVx: 16, launchVy: -8, launch: 70, stop: 8,
+          name: 'CRESCENT KICK!', color: '#c58bff' },
+  slam: { su: 13, act: 9, rec: 26, hits: 1, tick: 99, hop: -6.4, drive: 8.5, range: 168, height: 130, top: 120,
+          dmgTick: [0, 0], dmgFinal: [13, 1.1], launchVx: 34, launchVy: -7, launch: 140, stop: 8,
+          name: 'BODY SLAM!', color: '#ff9a3c' }
+};
 
 preloadAllSprites();
 
@@ -675,10 +727,10 @@ function drawSpriteFighter(
   const isBeast = f.isBeast;
   const t = (globalTime + f.animOffset) * 0.1;
 
-  // Normalize rendered height (Adheesh Elephant ~20% taller, Sumit Mouse ~15% smaller)
+  // Normalize rendered height (Adheesh Elephant ~20% taller; data.beastScale overrides per fighter)
   let sizeMult = data.stats.scale * (isBeast ? 1.06 : 1.0);
   if (data.id === 'adheesh' && isBeast) sizeMult = 1.2;
-  else if (data.id === 'sumit' && isBeast) sizeMult = 0.85;
+  else if (isBeast && data.beastScale) sizeMult = data.stats.scale * data.beastScale;
 
   const targetH = 260 * sizeMult * customHeightScale;
   const aspect = (img.naturalWidth || 100) / (img.naturalHeight || 100);
@@ -853,13 +905,14 @@ function drawSpriteFighter(
   }
 
   const bee = fx && fx.wings;
-  // Bee afterimages: gold-tinted copies along the recent path (drawn before the live sprite)
-  if (bee && bee.trail && bee.trail.length > 2) {
-    const ghost = getTintedSprite(img, drawW, drawH, '#ffd23f', 0.55);
-    for (let i = bee.trail.length - 1; i >= 2; i -= 2) {
-      const g = bee.trail[i];
+  // afterimages (Bee drill, beast finishers): tinted copies along the recent path, behind the sprite
+  const trail = fx && fx.trail && fx.trail.pts;
+  if (trail && trail.length > 2) {
+    const ghost = getTintedSprite(img, drawW, drawH, fx.trail.color, 0.55);
+    for (let i = trail.length - 1; i >= 2; i -= 2) {
+      const g = trail[i];
       ctx.save();
-      ctx.globalAlpha = 0.32 * (1 - i / bee.trail.length);
+      ctx.globalAlpha = 0.32 * (1 - i / trail.length);
       ctx.translate((g.x - f.x) * f.facing + offsetX, g.y - f.y + offsetY);
       ctx.rotate(rot);
       ctx.drawImage(ghost, -drawW / 2, -drawH, drawW, drawH);
@@ -899,7 +952,23 @@ function drawSpriteFighter(
   }
 
   // Draw base PNG sprite anchored at bottom-center (feet on floor: 0, 0)
-  ctx.drawImage(img, -drawW / 2, -drawH, drawW, drawH);
+  if (fx && fx.tail) {
+    // Tail ripple: the rear ~22% of the image (where only the tail reaches) is drawn as thin
+    // columns, each lifted by a travelling sine wave that grows toward the tip
+    const iw = img.naturalWidth, ih = img.naturalHeight;
+    const edge = Math.round(iw * 0.22);
+    const k = drawW / iw;
+    ctx.drawImage(img, edge, 0, iw - edge, ih, -drawW / 2 + edge * k, -drawH, drawW - edge * k, drawH);
+    const step = 4;
+    for (let x = 0; x < edge; x += step) {
+      const tip = 1 - x / edge;                       // 1 at the tip, 0 at the hip
+      const dy = Math.sin(fx.tail.phase - tip * 3.2) * fx.tail.amp * tip * tip;
+      const sw = Math.min(step, edge - x);
+      ctx.drawImage(img, x, 0, sw, ih, -drawW / 2 + x * k, -drawH + dy, sw * k + 0.6, drawH);
+    }
+  } else {
+    ctx.drawImage(img, -drawW / 2, -drawH, drawW, drawH);
+  }
 
   // Drill Talon energy: rapidly spinning golden rings + sparks around the talons
   if (bee && bee.drill) {
@@ -1043,9 +1112,12 @@ function drawSheetFighter(ctx, f, globalTime) {
       const isLow = kind === 'low_punch' || kind === 'low_kick';
       const isKick = kind === 'kick' || kind === 'low_kick';
       const { ph, p } = phaseOf(kind);
+      // beast chain fighters: 2nd chained strike uses strike_2, an opening punch uses strike_1
+      const chain = beast && f.data.beastFinisher && !airborne && !isLow;
+      const chainPose = chain ? (f.chainStep === 2 ? pose('_strike2') : !isKick ? pose('_strike1') : null) : null;
       const strike = airborne
         ? pose(isKick ? '_jump_kick' : '_jump_punch') || pose(isKick ? '_kick' : '_punch')
-        : pose(isLow ? (isKick ? '_low_kick' : '_low_punch') : isKick ? '_kick' : '_punch');
+        : chainPose || pose(isLow ? (isKick ? '_low_kick' : '_low_punch') : isKick ? '_kick' : '_punch');
       const rest = airborne ? pose('_jump') || idle : isLow ? pose('_block_low') || idle : idle;
       lowSprite = isLow && !airborne;
       const lunge = isKick ? 14 : 12;
@@ -1097,6 +1169,54 @@ function drawSheetFighter(ctx, f, globalTime) {
         const s = (now - f.__sheetKoLand) / 1000;
         offsetY = 2 - (s < 0.55 ? Math.abs(Math.sin(s * Math.PI / 0.2)) * 10 * Math.exp(-s * 6) : 0);
         alpha = f.state === 'ko' ? 0.96 : 1;
+      }
+      break;
+    }
+
+    // ---- Beast chain finishers ----
+    case 'finisher': {
+      const cfg = BEAST_FINISHERS[f.data.beastFinisher] || BEAST_FINISHERS.kick;
+      const fr = f.stateFrame || 0;
+      const special = pose('_special') || pose('_kick') || idle;
+      if (f.data.beastFinisher === 'slam') {
+        if (!f.slamLanded) {
+          // hop: arms up (strike_2) on the rise, belly-first dive pose on the way down
+          const rising = (f.vy || 0) < 0 && fr < cfg.su;
+          img = rising ? pose('_strike2') || idle : special;
+          lowSprite = !rising;
+          rot = rising ? -4 * deg : Math.min(14, (f.vy || 0) * 1.6) * deg;
+          sy = rising ? 1.05 : 1; sx = rising ? 0.96 : 1;
+          ghosts = !rising;
+        } else {
+          const k = Math.min(1, (f.slamFrame || 0) / 6);
+          img = (f.slamFrame || 0) < cfg.act + cfg.rec * 0.55 ? special : pose('_block_low') || idle;
+          lowSprite = true;
+          // impact squash: flattened wide, springing back
+          sy = 1 - 0.14 * (1 - k); sx = 1 + 0.1 * (1 - k);
+          offsetX = Math.sin(globalTime * 4.1) * 2 * (1 - k);
+        }
+      } else {
+        if (fr < cfg.su) {
+          // coil: drop the hips and wind the hips back before the spin
+          const p = fr / cfg.su;
+          img = pose('_block_low') || idle;
+          lowSprite = true;
+          offsetX = -8 * p; rot = -6 * deg * p; sy = 1 - 0.04 * p;
+        } else if (fr < cfg.su + cfg.act) {
+          // active spin: the crescent arc, driving forward, pulsing with each tick
+          const p = (fr - cfg.su) / cfg.act;
+          img = special;
+          offsetX = 10 + p * 6;
+          rot = (Math.sin(p * Math.PI * cfg.hits) * 5 - 3) * deg;
+          sx = 1.03 + Math.sin(globalTime * 2.2) * 0.02;
+          offsetY = -Math.sin(p * Math.PI) * 10;
+          ghosts = true;
+        } else {
+          const p = Math.min(1, (fr - cfg.su - cfg.act) / cfg.rec);
+          img = p < 0.5 ? special : idle;
+          offsetX = 16 * (1 - p);
+          rot = -3 * deg * (1 - p);
+        }
       }
       break;
     }
@@ -1155,7 +1275,7 @@ function drawSheetFighter(ctx, f, globalTime) {
   }
 
   // Bee form: rhythmic wing buzz everywhere but the floor (KO); walking adds a springy stride
-  if (beast && f.data.beastSheet && f.state !== 'ko' && f.state !== 'knockdown') {
+  if (beast && f.data.drillTalon && f.state !== 'ko' && f.state !== 'knockdown') {
     sx *= 1 + Math.sin(globalTime * 2.7 * wingRate) * 0.006;
     if (f.state === 'walk') offsetY -= Math.abs(Math.sin(globalTime * 0.42)) * 2;
   }
@@ -1178,7 +1298,16 @@ function drawSheetFighter(ctx, f, globalTime) {
   // Every pose shares the sheet's pixel scale: size relative to the idle pose
   const rel = (img.naturalHeight || 1) / (idle.naturalHeight || 1);
   const fxOpts = { offsetX, offsetY, rot, sx, sy, skewX, alpha, tint, tintAlpha, pivotY };
-  if (beast && f.data.beastSheet) fxOpts.wings = { rate: wingRate, drill, trail: ghosts ? f.__trail : null };
+  if (beast && f.data.drillTalon) fxOpts.wings = { rate: wingRate, drill };
+  if (ghosts && f.__trail) {
+    const fin = BEAST_FINISHERS[f.data.beastFinisher];
+    fxOpts.trail = { pts: f.__trail, color: fin && !f.data.drillTalon ? fin.color : '#ffd23f' };
+  }
+  // procedural tail: idle sway, faster wag while walking, whipping during strikes
+  if (beast && f.data.tail && f.state !== 'ko' && f.state !== 'knockdown') {
+    const busy = f.state === 'walk' ? 1.8 : /punch|kick|finisher/.test(f.state) ? 2.6 : 1;
+    fxOpts.tail = { phase: globalTime * 0.11 * busy + f.animOffset, amp: f.state === 'idle' ? 6 : 9 };
+  }
   drawSpriteFighter(ctx, f, img, globalTime, rel, lowSprite || rel < 0.8, fxOpts);
   return true;
 }
