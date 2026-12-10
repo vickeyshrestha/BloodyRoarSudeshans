@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from './lib/three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './lib/three/addons/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from './lib/three/addons/utils/SkeletonUtils.js';
-import { mergeVertices } from './lib/three/addons/utils/BufferGeometryUtils.js';
+import { mergeVertices, mergeGeometries } from './lib/three/addons/utils/BufferGeometryUtils.js';
 
 const STAGE_W = 960;
 const STAGE_H = 540;
@@ -79,7 +79,7 @@ const CROWD_SOURCES = [
 // ---------------------------------------------------------------------------
 const STAGES = [
   {
-    id: 'jackpot', name: 'NEON JACKPOT STRIP', tag: 'Las Vegas • Midnight', night: true,
+    id: 'jackpot', fence: 'iron_b', name: 'NEON JACKPOT STRIP', tag: 'Las Vegas • Midnight', night: true,
     sky: ['#0c0626', '#7a3a8c', '#1a0c22'], fog: ['#3a1c48', 160, 1100],
     hemi: ['#d8c8ff', '#4a3a40', 1.75], sun: ['#ffe2c0', 1.35, [-0.4, 0.8, 0.5]],
     floor: { proc: 'concrete', ground: '#3a3a3e' }, edge: 'neon',
@@ -95,7 +95,7 @@ const STAGES = [
     weather: ['sunny', 'rain'], accent: '#ff2fd2'
   },
   {
-    id: 'skydeck', name: 'MANHATTAN SKYDECK', tag: 'New York • Rooftop at Dusk',
+    id: 'skydeck', fence: 'factory_rail', name: 'MANHATTAN SKYDECK', tag: 'New York • Rooftop at Dusk',
     sky: ['#22325e', '#f0b48c', '#2a1b2b'], fog: ['#c9a28e', 2600, 9000], keepFar: true,
     hemi: ['#ffd7b0', '#433044', 1.1], sun: ['#ffb27a', 1.6, [-0.6, 0.35, -0.7]], sunDisc: true,
     floor: { proc: 'helipad', elevated: true }, edge: 'barrier',
@@ -109,7 +109,7 @@ const STAGES = [
     weather: ['sunny', 'rain'], accent: '#ff9b5c'
   },
   {
-    id: 'overpass', name: 'ANGEL CITY OVERPASS', tag: 'Los Angeles • Freeway Nights', night: true,
+    id: 'overpass', fence: 'balcony', name: 'ANGEL CITY OVERPASS', tag: 'Los Angeles • Freeway Nights', night: true,
     sky: ['#020611', '#16324f', '#04070d'], fog: ['#0e1d2d', 60, 520],
     hemi: ['#6fa8ff', '#0b0f18', 0.95], sun: ['#9fc6ff', 0.6, [0.3, 0.8, 0.4]],
     floor: { proc: 'asphalt', elevated: true }, edge: 'barrier',
@@ -121,7 +121,7 @@ const STAGES = [
     weather: ['sunny', 'rain'], accent: '#38b6ff'
   },
   {
-    id: 'bonegate', name: 'BONEGATE CRYPT', tag: 'Forsaken Catacombs', night: true,
+    id: 'bonegate', fence: 'iron_a', name: 'BONEGATE CRYPT', tag: 'Forsaken Catacombs', night: true,
     sky: ['#020403', '#13211a', '#030504'], fog: ['#0d1a13', 18, 110],
     hemi: ['#9dc5b2', '#141a16', 1.0], sun: ['#a8ffd6', 0.55, [0.2, 0.9, 0.3]],
     floor: { glb: 'floor_rock.glb', ground: '#2a2622' }, edge: 'pillar',
@@ -141,7 +141,7 @@ const STAGES = [
     weather: ['sunny'], accent: '#7dffb6'
   },
   {
-    id: 'swanlake', name: 'SWAN LAKE CITADEL', tag: 'Schwerin • Golden Hour',
+    id: 'swanlake', fence: 'cc0_iron', name: 'SWAN LAKE CITADEL', tag: 'Schwerin • Golden Hour',
     sky: ['#3d6fb0', '#ffd39a', '#5e7d9c'], fog: ['#e8c9a2', 140, 1000],
     hemi: ['#fff1d6', '#4b5a3a', 1.15], sun: ['#ffcf8a', 1.7, [0.6, 0.45, -0.6]], sunDisc: true,
     floor: { proc: 'grass' }, edge: 'hedge',
@@ -153,7 +153,7 @@ const STAGES = [
     weather: ['sunny', 'sunny', 'rain'], accent: '#ffcf8a'
   },
   {
-    id: 'tidebreaker', name: 'TIDEBREAKER ISLE', tag: 'Pacific Reef • Open Sea',
+    id: 'tidebreaker', fence: 'trench_wood', name: 'TIDEBREAKER ISLE', tag: 'Pacific Reef • Open Sea',
     sky: ['#2b6fc2', '#bfe6ff', '#3d7fae'], fog: ['#b9dcf0', 180, 1300],
     hemi: ['#ffffff', '#2c5a6e', 1.1], sun: ['#fff4d8', 1.8, [-0.5, 0.75, -0.3]], sunDisc: true,
     floor: { proc: 'planks' }, edge: 'posts',
@@ -163,7 +163,7 @@ const STAGES = [
     weather: ['sunny', 'rain'], accent: '#3fd4ff'
   },
   {
-    id: 'ironhold', name: 'IRONHOLD SUMMIT', tag: 'Frostfang Peaks • Fortress',
+    id: 'ironhold', fence: 'concrete', name: 'IRONHOLD SUMMIT', tag: 'Frostfang Peaks • Fortress',
     sky: ['#4a5d7a', '#c9d6e6', '#6d7b8c'], fog: ['#c3cedb', 60, 420],
     hemi: ['#e8f0ff', '#3f3a36', 1.1], sun: ['#ffffff', 1.4, [0.5, 0.6, 0.3]],
     floor: { glb: 'floor_rock.glb', ground: '#5d5953' }, edge: 'pillar',
@@ -179,7 +179,7 @@ const STAGES = [
     weather: ['snow', 'snow', 'sunny'], accent: '#cfe3ff'
   },
   {
-    id: 'vermilion', name: 'VERMILION SHRINE', tag: 'Kyoto • Sacred Grounds',
+    id: 'vermilion', fence: 'iron', name: 'VERMILION SHRINE', tag: 'Kyoto • Sacred Grounds',
     sky: ['#4f86c9', '#f7e1c0', '#7d9a7a'], fog: ['#e6d9be', 110, 800],
     hemi: ['#fff6e2', '#46563a', 1.15], sun: ['#ffe2b0', 1.6, [-0.5, 0.6, -0.4]], sunDisc: true,
     floor: { proc: 'flagstone', ground: '#6e6656' }, edge: 'lanterns',
@@ -191,7 +191,7 @@ const STAGES = [
     weather: ['sunny', 'rain'], accent: '#ff5a3c'
   },
   {
-    id: 'raptor', name: 'RAPTOR RIDGE', tag: 'Lost Valley • Prehistoric Pass',
+    id: 'raptor', fence: 'trench_wood', name: 'RAPTOR RIDGE', tag: 'Lost Valley • Prehistoric Pass',
     sky: ['#4c87c4', '#e9f0d8', '#7d8f6a'], fog: ['#d9e3c8', 70, 480],
     hemi: ['#fffbe8', '#4d5a33', 1.1], sun: ['#fff0c8', 1.7, [0.4, 0.7, 0.2]], sunDisc: true,
     floor: { glb: 'floor_trail.glb', ground: '#5b5a3c' }, edge: 'rocks',
@@ -207,7 +207,7 @@ const STAGES = [
     weather: ['sunny', 'rain'], accent: '#c7e35a'
   },
   {
-    id: 'westminster', name: 'WESTMINSTER WARZONE', tag: 'London • Under Siege',
+    id: 'westminster', fence: 'cc0_iron', name: 'WESTMINSTER WARZONE', tag: 'London • Under Siege',
     sky: ['#3a4250', '#a9a39a', '#4b4c4c'], fog: ['#9a978f', 110, 860],
     hemi: ['#e6e8ef', '#3d362f', 1.1], sun: ['#fff1dc', 1.2, [0.3, 0.6, -0.5]],
     floor: { glb: 'floor_mud.glb', cliff: '#4a3d30' }, edge: 'sandbags',
@@ -222,7 +222,7 @@ const STAGES = [
     weather: ['rain', 'rain', 'sunny'], accent: '#d6c19a'
   },
   {
-    id: 'aldermoor', name: 'ALDERMOOR HOLLOW', tag: 'Gothic Hamlet • Moonrise', night: true,
+    id: 'aldermoor', fence: 'iron_a', name: 'ALDERMOOR HOLLOW', tag: 'Gothic Hamlet • Moonrise', night: true,
     sky: ['#070b1c', '#33406a', '#0c1020'], fog: ['#1f2742', 35, 230],
     hemi: ['#b4c3ff', '#2a2c20', 1.15], sun: ['#d6e0ff', 1.0, [-0.3, 0.7, -0.6]], moonDisc: true,
     floor: { glb: 'floor_trail.glb', ground: '#2f3324' }, edge: 'rocks',
@@ -231,15 +231,15 @@ const STAGES = [
       dropMeshes: ['LandscapeComponent_43_1', 'LandscapeComponent_44_1', 'LandscapeComponent_45_1'] }],
     lights: [['#ffb46b', 1.4, [-WALL_X, 2.8, -1], 12, 'flicker']],
     npcs: [
-      { type: 'rhino', mode: 'patrol', front: true, z: -11, x: [-12, 12], speed: 2.2 },
-      { type: 'rhino', mode: 'patrol', front: true, z: -15, x: [-14, 10], speed: 1.6, startDir: -1 },
-      { type: 'rhino', mode: 'patrol', front: true, z: -19.5, x: [-8, 14], speed: 1.9 }
+      { type: 'rhino', mode: 'patrol', front: true, z: -15.5, x: [-12, 12], speed: 2.2 },
+      { type: 'rhino', mode: 'patrol', front: true, z: -18.5, x: [-14, 10], speed: 1.6, startDir: -1 },
+      { type: 'rhino', mode: 'patrol', front: true, z: -22, x: [-8, 14], speed: 1.9 }
     ],
     crowd: false,
     weather: ['sunny', 'snow'], accent: '#9fb2ff'
   },
   {
-    id: 'stonehaven', name: 'STONEHAVEN HAMLET', tag: 'Cliffside Village • Overcast',
+    id: 'stonehaven', fence: 'trench_wood', name: 'STONEHAVEN HAMLET', tag: 'Cliffside Village • Overcast',
     sky: ['#5b6f86', '#d5d9d2', '#6f7564'], fog: ['#c4c8bd', 60, 380],
     hemi: ['#f4f6ff', '#4a4430', 1.15], sun: ['#fff1d8', 1.3, [0.5, 0.7, 0.3]],
     floor: { proc: 'grass', ground: '#536b30' }, edge: 'rocks',
@@ -1606,6 +1606,235 @@ function flame(pos, ctx) {
   return g;
 }
 
+// ---------------------------------------------------------------------------
+// Breakable perimeter fence: a full ring just outside the fight radius (walls at ±12.4 m along
+// the rotating fight line) and inside the crowd. Pieces between the camera and the fight are
+// hidden outright (never ghosted); a knockout into the wall smashes the nearest panels.
+// ---------------------------------------------------------------------------
+const FENCE_R = 13.4;
+const FENCE_URL = new URL('./assets/fences/', import.meta.url).href;
+// h: panel height in metres; flip: turn the panel's "front" face toward the arena
+const FENCES = {
+  iron_b: { file: 'fence_iron_b.glb', h: 1.1, kind: 'metal' },
+  factory_rail: { file: 'fence_factory_rail.glb', h: 1.15, kind: 'metal' },
+  balcony: { file: 'fence_balcony.glb', h: 1.25, kind: 'stone', flip: true },
+  iron_a: { file: 'fence_iron_a.glb', h: 1.5, kind: 'metal' },
+  cc0_iron: { file: 'fence_cc0_iron.glb', h: 1.7, kind: 'metal' },
+  trench_wood: { file: 'fence_trench_wood.glb', h: 1.35, kind: 'wood' },
+  concrete: { file: 'fence_concrete.glb', h: 1.6, kind: 'stone' },
+  iron: { file: 'fence_iron.glb', h: 1.6, kind: 'metal' }
+};
+const fenceTemplates = {};
+let fence = null;          // { group, pieces: [{ obj, a, broken }], tpl, segA }
+const fenceDebris = [];
+
+function getFenceTemplate(key) {
+  const def = FENCES[key];
+  if (!def) return Promise.resolve(null);
+  if (fenceTemplates[key]) return fenceTemplates[key];
+  fenceTemplates[key] = loadGLB(FENCE_URL + def.file).then((gl) => {
+    prepareModel(gl.scene, { cast: true, receive: true });
+    gl.scene.updateMatrixWorld(true);
+    // bake every mesh into one geometry per material (1-2 draw calls per panel)
+    const byMat = new Map();
+    gl.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      const geo = toFloatGeometry(o.geometry).clone();
+      geo.applyMatrix4(o.matrixWorld);
+      for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(k)) geo.deleteAttribute(k);
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+      if (!geo.index) geo.setIndex([...Array(geo.attributes.position.count).keys()]);
+      const m = [].concat(o.material)[0];
+      if (!byMat.has(m)) byMat.set(m, []);
+      byMat.get(m).push(geo);
+    });
+    const parts = [];
+    for (const [mat, geos] of byMat) {
+      let g = geos.length > 1 ? mergeGeometries(geos.map((q) => q.attributes.uv ? q : (q.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(q.attributes.position.count * 2), 2)), q))) : geos[0];
+      if (!g) g = geos[0];
+      parts.push({ geo: g, mat });
+    }
+    const box = new THREE.Box3();
+    parts.forEach((p) => { p.geo.computeBoundingBox(); box.union(p.geo.boundingBox); });
+    const size = box.getSize(new THREE.Vector3());
+    const rotY = size.z > size.x ? Math.PI / 2 : 0;       // long side along local X
+    const c = box.getCenter(new THREE.Vector3());
+    const s = def.h / size.y;
+    const mtx = new THREE.Matrix4().makeScale(s, s, s)
+      .multiply(new THREE.Matrix4().makeRotationY(rotY + (def.flip ? Math.PI : 0)))
+      .multiply(new THREE.Matrix4().makeTranslation(-c.x, -box.min.y, -c.z));
+    parts.forEach((p) => {
+      p.geo.applyMatrix4(mtx);
+      p.geo.computeBoundingBox();
+      p.geo.computeBoundingSphere();
+      p.geo.userData.shared = true;
+      [].concat(p.mat).forEach((m) => { m.userData.shared = true; if (m.map) m.map.userData.persistent = true; if (m.normalMap) m.normalMap.userData.persistent = true; });
+    });
+    const len = Math.max(size.x, size.z) * s;
+    return { parts, len, def };
+  }).catch((e) => { console.warn('[Stage3D] fence failed', key, e); return null; });
+  return fenceTemplates[key];
+}
+
+function buildFence(tpl, group) {
+  const g = new THREE.Group();
+  g.userData.cat = 'fence';
+  const circ = 2 * Math.PI * FENCE_R;
+  const n = Math.max(10, Math.round(circ / tpl.len));
+  const stretch = circ / n / tpl.len;                    // panels close the ring exactly
+  // ground snap: raycast the floor / platform under each panel
+  const rc = new THREE.Raycaster();
+  const ground = [];
+  group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) { let p = o; while (p && !p.userData.cat) p = p.parent; if (p && (p.userData.cat === 'floor' || p.userData.cat === 'platform')) ground.push(o); } });
+  group.updateMatrixWorld(true);
+  const pieces = [];
+  for (let i = 0; i < n; i++) {
+    const a = ((i + 0.5) / n) * Math.PI * 2;
+    const x = Math.cos(a) * FENCE_R, z = Math.sin(a) * FENCE_R;
+    let y = 0;
+    if (ground.length) {
+      rc.set(new THREE.Vector3(x, 40, z), new THREE.Vector3(0, -1, 0));
+      const h = rc.intersectObjects(ground, false).find((q) => q.point.y > -4 && q.point.y < 4);
+      if (h) y = h.point.y - 0.02;
+    }
+    const piece = new THREE.Group();
+    tpl.parts.forEach(({ geo, mat }) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.castShadow = !IS_MOBILE;
+      m.receiveShadow = true;
+      piece.add(m);
+    });
+    piece.position.set(x, y, z);
+    piece.rotation.y = -a - Math.PI / 2;                 // tangent to the ring, +Z facing the arena
+    piece.scale.x = stretch;
+    piece.userData.shared = true;
+    g.add(piece);
+    pieces.push({ obj: piece, a, y, broken: false, hidden: false });
+  }
+  return { group: g, pieces, tpl, segA: (Math.PI * 2) / n };
+}
+
+// Hide (never fade) every panel standing between the camera and the fight
+const _fv = new THREE.Vector3(), _fd = new THREE.Vector3();
+function updateFence(dt) {
+  if (fence) {
+    camera.getWorldDirection(_fd);
+    const reach = camera.position.length() * 0.85;      // distance to the arena centre, roughly
+    for (const p of fence.pieces) {
+      if (p.broken) continue;
+      _fv.copy(p.obj.position).sub(camera.position);
+      const hide = _fv.dot(_fd) < reach - 2.5;
+      if (hide !== p.hidden) { p.hidden = hide; p.obj.visible = !hide; }
+    }
+  }
+  for (let i = fenceDebris.length - 1; i >= 0; i--) {
+    const d = fenceDebris[i];
+    d.t += dt;
+    d.v.y -= 18 * dt;
+    d.o.position.addScaledVector(d.v, dt);
+    d.o.rotation.x += d.w.x * dt; d.o.rotation.y += d.w.y * dt; d.o.rotation.z += d.w.z * dt;
+    if (d.o.position.y < d.floor) {
+      d.o.position.y = d.floor;
+      d.v.y = Math.abs(d.v.y) * 0.28;
+      d.v.x *= 0.6; d.v.z *= 0.6;
+      d.w.multiplyScalar(0.55);
+    }
+    if (d.puff) {
+      const k = d.t / d.life;
+      d.o.scale.setScalar(d.s0 * (1 + k * 2.6));
+      d.o.material.opacity = 0.55 * (1 - k);
+    } else if (d.t > d.life - 0.6) {
+      d.o.scale.multiplyScalar(Math.max(0, 1 - dt * 4));
+    }
+    if (d.t >= d.life) {
+      d.o.parent && d.o.parent.remove(d.o);
+      if (d.geo) d.geo.dispose();
+      if (d.puff) d.o.material.dispose();
+      fenceDebris.splice(i, 1);
+    }
+  }
+}
+
+let puffTex = null;
+function getPuffTex() {
+  if (puffTex) return puffTex;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 64;
+  const g = cv.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  puffTex = new THREE.CanvasTexture(cv);
+  puffTex.userData.persistent = true;
+  return puffTex;
+}
+
+// Smash the panels where a knocked-out fighter hits the wall. xm: metres along the fight line.
+function breakFenceAt(xm) {
+  if (!fence || !stageRoot) return false;
+  const p = arenaFrame.localToWorld(new THREE.Vector3(Math.sign(xm || 1) * FENCE_R, 0, 0));
+  const a = Math.atan2(p.z, p.x);
+  const near = fence.pieces
+    .map((q) => ({ q, d: Math.abs(Math.atan2(Math.sin(q.a - a), Math.cos(q.a - a))) }))
+    .filter((r) => !r.q.broken && r.d < fence.segA * 1.3)
+    .sort((x, y) => x.d - y.d)
+    .slice(0, 2);
+  if (!near.length) return false;
+  const kind = fence.tpl.def.kind;
+  const out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+  for (const { q } of near) {
+    q.broken = true;
+    q.obj.visible = false;
+    // the panel itself tears loose and tumbles outward
+    const chunk = q.obj.clone(true);
+    chunk.visible = true;
+    chunk.userData.shared = true;
+    chunk.position.y += 0.05;
+    stageRoot.add(chunk);
+    fenceDebris.push({ o: chunk, v: out.clone().multiplyScalar(9 + Math.random() * 5).setY(4 + Math.random() * 3), w: new THREE.Vector3((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 7), t: 0, life: 3.2, floor: q.y });
+    // splinters / shards / rubble in the fence's own material
+    const mat = [].concat(fence.tpl.parts[0].mat)[0];
+    for (let k = 0; k < (IS_MOBILE ? 7 : 14); k++) {
+      const s = kind === 'wood' ? [0.05, 0.05, 0.25 + Math.random() * 0.45] : kind === 'stone' ? [0.12 + Math.random() * 0.2, 0.1 + Math.random() * 0.15, 0.12 + Math.random() * 0.2] : [0.03, 0.03, 0.3 + Math.random() * 0.5];
+      const m = new THREE.Mesh(new THREE.BoxGeometry(...s), mat);
+      m.position.copy(q.obj.position).setY(q.y + 0.3 + Math.random() * fence.tpl.def.h);
+      m.castShadow = !IS_MOBILE;
+      stageRoot.add(m);
+      const v = out.clone().multiplyScalar(5 + Math.random() * 9);
+      v.x += (Math.random() - 0.5) * 6; v.z += (Math.random() - 0.5) * 6; v.y = 2 + Math.random() * 6;
+      // shared material: only the box geometry is disposed afterwards
+      fenceDebris.push({ o: m, v, w: new THREE.Vector3((Math.random() - 0.5) * 16, (Math.random() - 0.5) * 16, (Math.random() - 0.5) * 16), t: 0, life: 2.6 + Math.random(), floor: q.y, geo: m.geometry });
+    }
+    // dust burst
+    for (let k = 0; k < (IS_MOBILE ? 4 : 8); k++) {
+      const sm = new THREE.SpriteMaterial({ map: getPuffTex(), color: kind === 'metal' ? '#b9b2a6' : kind === 'wood' ? '#a8916f' : '#c9c3b8', transparent: true, opacity: 0.55, depthWrite: false });
+      const sp = new THREE.Sprite(sm);
+      sp.position.copy(q.obj.position).setY(q.y + 0.4 + Math.random() * 0.8);
+      const s0 = 0.8 + Math.random() * 0.8;
+      sp.scale.setScalar(s0);
+      stageRoot.add(sp);
+      const v = out.clone().multiplyScalar(1 + Math.random() * 3);
+      v.x += (Math.random() - 0.5) * 2; v.z += (Math.random() - 0.5) * 2; v.y = 0.5 + Math.random();
+      fenceDebris.push({ o: sp, v, w: new THREE.Vector3(), t: 0, life: 1.4 + Math.random() * 0.6, floor: q.y + 0.2, puff: true, s0 });
+    }
+  }
+  shakeAmt = Math.max(shakeAmt, 0.09);
+  return true;
+}
+
+function clearFenceDebris() {
+  for (const d of fenceDebris) {
+    d.o.parent && d.o.parent.remove(d.o);
+    if (d.geo) d.geo.dispose();
+    if (d.puff) d.o.material.dispose();
+  }
+  fenceDebris.length = 0;
+}
+function resetFence() {
+  clearFenceDebris();
+  if (fence) fence.pieces.forEach((p) => { p.broken = false; p.hidden = false; p.obj.visible = true; });
+}
+
 async function buildStage(idx, token) {
   const st = STAGES[idx];
   const group = new THREE.Group();
@@ -1659,6 +1888,11 @@ async function buildStage(idx, token) {
     obj.userData.cat = 'prop:' + p.file; group.add(obj);
   }
   if (st.sprites2d) group.add(buildSprites2D(ctx));
+  if (st.fence) {
+    const tpl = await getFenceTemplate(st.fence);
+    if (token !== loadToken) return group;
+    if (tpl) { ctx.fence = buildFence(tpl, group); group.add(ctx.fence.group); }
+  }
   const edges = buildEdges(st, loaded, ctx);
   edges.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   edges.userData.arenaBound = true;
@@ -2954,6 +3188,8 @@ function updateNPCs(dt) {
 
 function clearStage() {
   crowdBB = null;
+  clearFenceDebris();
+  fence = null;
   npcs.length = 0;
   sprite2d.length = 0;
   mixers.length = 0;
@@ -3020,6 +3256,8 @@ function load(idx) {
       animatedMats.push(...ctx.animMats);
       floorMats.length = 0;
       stageEdges = ctx.edges || null;
+      clearFenceDebris();
+      fence = ctx.fence || null;
       crowdBB = ctx.crowdBB || null;
       floorMats.push(...ctx.floorMats);
       stageRoot = group;
@@ -3138,6 +3376,7 @@ function updateCamera(dt) {
     camTarget.x = ct.x; camTarget.z = ct.z;
   }
   arenaFrame.rotation.y = arenaYawShown;
+  updateFence(dt);
   if (stageEdges) stageEdges.rotation.y = arenaYawShown;
   if (debugFollow) {
     const n = npcs.find((q) => q.cfg.type === debugFollow);
@@ -3365,6 +3604,9 @@ window.Stage3D = {
   isActive: () => ready,
   isLoaded: (idx) => currentIdx === idx && !!stageRoot,
   setMode(m) { if (m !== mode) { mode = m; modeT = 0; } },
+  // KO into the arena wall: smash the fence panels there (xm: metres along the fight line, sign = side)
+  breakFence(xm) { return breakFenceAt(xm); },
+  resetFence() { resetFence(); },
   setView(camXpx, zoom) { viewX = (camXpx - STAGE_W / 2) / PX_PER_M; viewZoom = Math.max(0.3, zoom || 1); },
   // Arena rotation (radians) driven by fighter sidesteps; the 3D world turns around the fight
   setArenaYaw(y) { arenaYaw = Math.max(-1.1, Math.min(1.1, y || 0)); },
