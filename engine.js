@@ -21,6 +21,8 @@
   let arenaYaw = 0;
   const ARENA_YAW_MAX = 0.85;
   const MAX_SEP = 880;
+  const CATCHUP_NEAR = 380;   // px apart: normal walk speed inside this
+  const CATCHUP_FULL = 640;   // px apart: full catch-up boost from here out
   const VIEW = { camX: 480, zoom: 1, minZoom: 0.56, maxZoom: 1.06, wallMargin: 150 };
   const STAGE_COUNT_FALLBACK = 12;
   function stage3d() {
@@ -1406,8 +1408,7 @@
   // keeps the styled text banner. A title whose image failed / is missing falls back to text too.
   const BANNER_ART = {
     'ROUND 1': 'round_1', 'ROUND 2': 'round_2', 'FINAL ROUND': 'final_round', 'FIGHT!': 'fight',
-    'K.O.!': 'ko', 'YOU WIN!': 'you_win'
-    // 'YOU LOSE!': 'you_lose' - add once assets/banners/you_lose.webp exists (text banner until then)
+    'K.O.!': 'ko', 'YOU WIN!': 'you_win', 'YOU LOSE!': 'you_lose'
   };
   const BANNER_SHAKE = new Set(['ko', 'final_round']);
   const bannerImgs = {};
@@ -1988,6 +1989,11 @@
     const grounded = f.y >= STAGE.groundY;
     // Noticeable speed boost in Beast Mode (+32%)
     const moveSpeed = (1.8 + f.data.stats.speed * 0.24) * (f.isBeast ? 1.32 : 1.0);
+    // Catch-up: when the fighters are far apart, walking TOWARD the opponent speeds up (ramping to
+    // ~2.1x by CATCHUP_FULL px apart); inside CATCHUP_NEAR the normal walk speed applies again
+    const gap = Math.abs(opponent.x - f.x);
+    const catchK = Math.max(0, Math.min(1, (gap - CATCHUP_NEAR) / (CATCHUP_FULL - CATCHUP_NEAR)));
+    const towardSpeed = moveSpeed * (1 + 1.1 * catchK);
 
     let left = false;
     let right = false;
@@ -2116,7 +2122,7 @@
     if (!grounded && f.airVx != null) {
       f.vx = f.airVx;
     } else if (left && !right) {
-      f.vx = -moveSpeed;
+      f.vx = -(f.facing === -1 ? towardSpeed : moveSpeed);
       if (grounded) {
         f.state = 'walk';
         f.walkFrame++;
@@ -2124,7 +2130,7 @@
         f.walkFrame = 0;
       }
     } else if (right && !left) {
-      f.vx = moveSpeed;
+      f.vx = f.facing === 1 ? towardSpeed : moveSpeed;
       if (grounded) {
         f.state = 'walk';
         f.walkFrame++;
