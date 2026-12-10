@@ -346,9 +346,13 @@
       return {};
     }
   })();
+  // v2: everyone starts again on the defaults (99s timer, Medium CPU); later choices are kept
+  const OPTS_VERSION = 2;
+  const optsCurrent = savedOpts.v === OPTS_VERSION;
   const gameOptions = {
-    difficulty: savedOpts.difficulty || 'medium',
-    matchTime: Number(savedOpts.matchTime) || 99,
+    v: OPTS_VERSION,
+    difficulty: (optsCurrent && savedOpts.difficulty) || 'medium',
+    matchTime: (optsCurrent && Number(savedOpts.matchTime)) || 99,
     bloodGore: savedOpts.bloodGore !== undefined ? !!savedOpts.bloodGore : true
   };
 
@@ -1666,8 +1670,7 @@
   function triggerTransform(fighter, opponent) {
     if (fighter.isBeast || fighter.beastGauge < 50) return;
     fighter.isBeast = true;
-    // Deplete Beast Gauge over ~10 seconds (600 frames at 60 FPS)
-    fighter.beastDrainRate = Math.max(0.08, fighter.beastGauge / 600);
+    fighter.beastDrainRate = Math.max(0.04, fighter.beastGauge / 1200); // full bar lasts ~15s at 80Hz (was ~7.5s)
     fighter.state = 'transform';
     fighter.stateFrame = 0;
     fighter.vx = 0;
@@ -2153,6 +2156,7 @@
     loser.vx = winner.facing * 6;
     loser.vy = -4.5;
     winner.state = 'victory';
+    if (winner.y >= STAGE.groundY) winner.vx = 0;
     winner.roundsWon++;
 
     lastRoundWinner = winner;
@@ -2174,6 +2178,12 @@
 
   function handleTimeOver() {
     gameMode = 'ROUND_END';
+    [p1, p2].forEach((f) => {
+      // freeze both fighters where they stand (input stops running once the round ends)
+      if (f.y >= STAGE.groundY) f.vx = 0;
+      if (f.state !== 'ko' && f.state !== 'knockdown') f.state = 'idle';
+      f.noGravity = false;
+    });
     let winner = null;
     if (p1.health > p2.health) {
       p1.roundsWon++;
@@ -2299,6 +2309,10 @@
       f.vx *= f.launchFrames > 0 ? (f.y < STAGE.groundY ? 0.995 : 0.975) : 0.94;
     } else if (f.state === 'hitstun' || f.state === 'ko') {
       f.vx *= 0.86;
+    } else if (f.state === 'victory' && f.y >= STAGE.groundY) {
+      // the winner plants their feet: no sliding off on leftover walk / attack momentum
+      f.vx *= 0.6;
+      if (Math.abs(f.vx) < 0.05) f.vx = 0;
     }
 
     const minX = f.state === 'knockdown' || f.state === 'ko' ? STAGE.leftBound + 20 : STAGE.leftBound;
@@ -2326,7 +2340,7 @@
     }
 
     if (f.isBeast && f.state !== 'transform' && gameMode === 'FIGHT') {
-      f.beastGauge = Math.max(0, f.beastGauge - (f.beastDrainRate || 0.1));
+      f.beastGauge = Math.max(0, f.beastGauge - (f.beastDrainRate || 0.05));
       if (f.beastGauge <= 0) {
         f.isBeast = false;
         spawnFloatingText(f.x, f.y - 160, 'REVERT', '#8a92a6');
