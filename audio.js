@@ -18,7 +18,6 @@ const SoundFX = (() => {
   let vsBloodyBathVoice = null;
   const beastTransformVoices = {};
   const beastPainVoices = {};
-  let lastBeastPainTime = 0;
 
   function initBGM() {
     if (!bgm) {
@@ -500,27 +499,10 @@ const SoundFX = (() => {
         playHumanVoice(heavy ? 'heavy' : 'attack');
       }
     },
+    // Beasts take hits silently (their recorded pain calls sounded comical); humans still grunt
     playHitVoice(beastId, isBeast) {
-      if (isBeast) {
-        if (muted) return;
-        const nowMs = performance.now();
-        if (nowMs - lastBeastPainTime < 130) return;
-        lastBeastPainTime = nowMs;
-        const key = beastId || 'munna';
-        if (!beastPainVoices[key]) {
-          const v = new Audio(`assets/pain_${key}.wav`);
-          v.volume = 0.88;
-          beastPainVoices[key] = v;
-        }
-        const voice = beastPainVoices[key];
-        voice.muted = muted;
-        if (voice.readyState > 0 && voice.currentTime > 0) voice.currentTime = 0;
-        voice.play().catch(() => {
-          playBeastSound(beastId, true);
-        });
-      } else {
-        playHumanVoice('hit');
-      }
+      if (isBeast) return;
+      playHumanVoice('hit');
     },
     // Landed strike: recorded punch / kick impact with a little pitch variety so combos don't sound
     // copy-pasted; heavy hits play lower and louder
