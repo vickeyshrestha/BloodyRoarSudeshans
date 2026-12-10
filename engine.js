@@ -675,6 +675,25 @@
     btnMute.textContent = muted ? 'SFX: OFF' : 'SFX: ON';
   });
 
+  // Fullscreen (browser API, or the desktop app's F11 / Alt+Enter window fullscreen, which the page only
+  // sees as a screen-sized viewport) and the desktop app window: the game fills the screen / window
+  // instead of sitting in the 1020 px web frame.
+  if (/Electron/i.test(navigator.userAgent)) document.body.classList.add('desktop-app');
+  function syncFullscreenClass() {
+    const fs = !!(document.fullscreenElement || document.webkitFullscreenElement) ||
+      (Math.abs(window.innerWidth - screen.width) < 2 && Math.abs(window.innerHeight - screen.height) < 2);
+    document.body.classList.toggle('is-fullscreen', fs);
+    // menus / HUD / prompts were laid out for the ~1000 px web frame: scale them with the frame
+    const frame = document.getElementById('arcade-frame');
+    const big = document.body.classList.contains('is-fullscreen') || document.body.classList.contains('desktop-app');
+    const k = big && frame && window.innerWidth > 900 && window.innerHeight > 560 ? Math.max(1, frame.getBoundingClientRect().width / 1000) : 1;
+    document.documentElement.style.setProperty('--ui-scale', k.toFixed(3));
+  }
+  document.addEventListener('fullscreenchange', syncFullscreenClass);
+  document.addEventListener('webkitfullscreenchange', syncFullscreenClass);
+  window.addEventListener('resize', syncFullscreenClass);
+  syncFullscreenClass();
+
   if (btnFullscreen) {
     btnFullscreen.addEventListener('click', () => {
       const target = document.documentElement;
