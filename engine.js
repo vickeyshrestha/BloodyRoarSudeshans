@@ -1585,6 +1585,8 @@
       f.hitstunFrames = 0;
       f.launchFrames = 0;
       f.ringOut = 0;           // KO'd through the fence: flies past the arena wall
+      f.heavyWallKO = false;   // Hurricane Kick KO: extra wall-splat impact at the barrier
+      f.finKind = null;
       f.fenceHit = false;
       f.outFall = false;       // ring-out body went over the floor's edge (falling / sinking)
       f.outWater = null;       // water surface y (px) when it went over the edge into water
@@ -1726,12 +1728,16 @@
   }
   // Beast 3-hit chains: 'drill' (Sunmaya's Bee) or a BEAST_FINISHERS key ('kick' Sumit, 'slam' Ibu)
   function chainType(f) {
-    if (!f || !f.isBeast) return null;
+    if (!f) return null;
+    // Vickey's human branching chain: 3rd input picks Hurricane Kick (kick) or Rising Dragon (punch)
+    if (!f.isBeast) return f.data.humanChain ? 'human' : null;
     return f.data.drillTalon ? 'drill' : f.data.beastFinisher || null;
   }
-  function startFinisher(f, opponent) {
-    const kind = f.data.beastFinisher;
+  function startFinisher(f, opponent, kindIn) {
+    const kind = kindIn || f.data.beastFinisher;
     const cfg = BEAST_FINISHERS[kind];
+    f.finKind = kind;
+    f.finSeg = 0;
     f.state = 'finisher';
     f.stateFrame = 0;
     f.finHits = 0;
@@ -1743,6 +1749,17 @@
     f.comboQueued = false;
     f.chainStep = 0;
     f.facing = opponent.x >= f.x ? 1 : -1;
+    if (kind === 'shoryu') {
+      // invincible through the crouch and the first frames of the rise
+      f.vx = 0;
+      f.finDash = f.facing * Math.max(0, Math.min(18, (Math.abs(opponent.x - f.x) - cfg.reachDash) / cfg.su));
+      f.drillInvuln = cfg.su + 4;
+      f.finLand = 0;
+      SoundFX.playAttackVoice(f.data.id, false, true);   // explosive shout
+      SoundFX.playFinisher('impact');
+      spawnFloatingText(f.x, f.y - 210, cfg.name, cfg.color);
+      return;
+    }
     if (kind === 'slam') {
       // hop + lunge sized to come down on top of the opponent (~30 frames of air)
       const air = (2 * -cfg.hop) / STAGE.gravity;
@@ -1770,9 +1787,61 @@
     f.beeChainTimer = 0;
   }
   function updateFinisher(f, opponent) {
-    const kind = f.data.beastFinisher;
+    const kind = f.finKind || f.data.beastFinisher;
     const cfg = BEAST_FINISHERS[kind];
     f.stateFrame++;
+    if (kind === 'tatsu') {
+      // Hurricane Kick: small hop, 3 spinning juggle kicks (one per `tick`), then the finisher kick
+      const fr = f.stateFrame;
+      if (fr < cfg.su) {
+        f.vx = f.finDash || 0;
+      } else if (fr < cfg.su + cfg.act) {
+        if (fr === cfg.su) {
+          f.vy = cfg.hop;
+          spawnDust(f.x, STAGE.groundY);
+        }
+        f.vx = f.facing * cfg.drive;
+        const rel = fr - cfg.su;
+        const seg = Math.min(3, Math.floor(rel / cfg.tick));
+        f.finSeg = seg;
+        if (rel % cfg.tick === 0) {
+          // one rotation: whoosh + a ring of wind around the spinning leg; re-arm (one hit per rotation)
+          SoundFX.playFinisher('spin');
+          shockwaves.push({ x: f.x + f.facing * 30, y: f.y - 120, r: 14, maxR: 92, color: '#e8fbff', alpha: 0.7 });
+          f.hasHitThisAttack = false;
+        }
+        if (!f.hasHitThisAttack) {
+          checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+          if (f.hasHitThisAttack) { f.finHits++; f.finTick = fr; }
+        }
+      } else {
+        f.vx *= 0.7;
+      }
+      if (fr >= cfg.su + cfg.act + cfg.rec && f.y >= STAGE.groundY) endFinisher(f);
+      else if (fr > 140) endFinisher(f);
+      return;
+    }
+    if (kind === 'shoryu') {
+      // Rising Dragon: invincible crouch -> leap; one hit from the rise through the peak;
+      // vulnerable while falling and through the landing recovery
+      const fr = f.stateFrame;
+      if (fr < cfg.su) {
+        f.vx = f.finDash || 0;
+      } else if (fr === cfg.su) {
+        f.vy = cfg.leap;
+        f.vx = f.facing * cfg.drive;
+        spawnDust(f.x, STAGE.groundY);
+        spawnDust(f.x - f.facing * 20, STAGE.groundY);
+        SoundFX.playFinisher('spin');
+      }
+      if (fr >= cfg.su && fr < cfg.su + cfg.act && !f.hasHitThisAttack) checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+      if (fr > cfg.su + 2 && f.y >= STAGE.groundY) {
+        f.vx *= 0.5;
+        f.finLand = (f.finLand || 0) + 1;
+        if (f.finLand >= cfg.rec) endFinisher(f);
+      } else if (fr > 140) endFinisher(f);
+      return;
+    }
     if (kind === 'slam') {
       if (!f.slamLanded) {
         if (f.stateFrame > 3 && f.y >= STAGE.groundY) {
@@ -1887,6 +1956,7 @@
       if (f.beeChain >= 3) {
         f.beeChain = 0;
         if (ct === 'drill') startDrillTalon(f, opponent);
+        else if (ct === 'human') startFinisher(f, opponent, /kick/.test(type) ? f.data.humanChain.kick : f.data.humanChain.punch);
         else startFinisher(f, opponent);
         return;
       }
@@ -1976,9 +2046,10 @@
     const formMult = fighter.isBeast ? 1.45 : 0.3;
 
     if (type === 'finisher') {
-      const kind = fighter.data.beastFinisher;
+      const kind = fighter.finKind || fighter.data.beastFinisher;
       const cfg = BEAST_FINISHERS[kind];
-      const final = (fighter.finHits || 0) >= cfg.hits - 1;
+      // Hurricane Kick: the 4th rotation is the finisher kick whatever connected before it
+      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : (fighter.finHits || 0) >= cfg.hits - 1;
       const d = final ? cfg.dmgFinal : cfg.dmgTick;
       return {
         startup: cfg.su,
@@ -1995,6 +2066,8 @@
         launch: final ? cfg : null,
         slam: kind === 'slam',
         rise: kind === 'rise',
+        tatsu: kind === 'tatsu',
+        tatsuStep: fighter.finSeg || 0,
         kind,
         color: cfg.color
       };
@@ -2219,7 +2292,7 @@
 
       const total = spec.startup + spec.active + spec.recovery;
       if (f.stateFrame >= total && chainType(f)) {
-        f.beeChainTimer = DRILL.window;
+        f.beeChainTimer = f.isBeast ? DRILL.window : (f.data.humanChain.window || 60);
         const grounded = f.y >= STAGE.groundY;
         if (f.beeQueued) {
           beginAttack(f, f.beeQueued, grounded, opponent);
@@ -2444,9 +2517,10 @@
 
   function getActiveHitbox(f) {
     if (f.state === 'finisher') {
-      const cfg = BEAST_FINISHERS[f.data.beastFinisher];
+      const fk = f.finKind || f.data.beastFinisher;
+      const cfg = BEAST_FINISHERS[fk];
       const s = getFighterScale(f);
-      if (f.data.beastFinisher === 'slam') {
+      if (fk === 'slam') {
         if (!f.slamLanded || f.slamFrame > cfg.act) return null;
       } else if (f.stateFrame < cfg.su || f.stateFrame >= cfg.su + cfg.act) return null;
       // reaches a little behind the hips (spinning body / sprawling bulk) and far ahead
@@ -2596,7 +2670,17 @@
       } else if (attacker.isBeast && attacker.data.id === 'munna' && /punch|kick/.test(attacker.state)) {
         clawSlashes.push({ x: impactX, y: impactY, dir: attacker.facing, life: 9, maxLife: 9 });
       }
-      if (juggling && !spec.launch) {
+      if (spec.tatsu && !spec.launch) {
+        // Hurricane Kick climbing juggle: each spin lifts them higher (-8, then a further -6, -5)
+        const lift = (BEAST_FINISHERS.tatsu.juggleVy || [-8, -6, -5])[Math.min(2, spec.tatsuStep)];
+        defender.state = 'knockdown';
+        defender.knockdownFrames = 100;
+        defender.launchFrames = Math.max(defender.launchFrames || 0, 30);
+        defender.juggle = Math.max(defender.juggle || 0, 2);
+        defender.vy = spec.tatsuStep === 0 ? lift : Math.min(defender.vy, 0) + lift;
+        defender.vx = attacker.facing * 4.2;
+        hitstopFrames = 4;
+      } else if (juggling && !spec.launch) {
         // air follow-up: keep them airborne a little longer (max 3 juggle hits), reduced damage
         if (defender.health > 0) defender.health = Math.min(defender.maxHealth, defender.health + Math.round(spec.damage * 0.3));
         defender.state = 'knockdown';
@@ -2618,11 +2702,13 @@
         defender.vx = attacker.facing * L.launchVx;
         defender.vy = L.launchVy;
         defender.wallBounce = spec.kind === 'kick';
-        defender.juggle = spec.rise ? 3 : 0;          // airborne follow-ups allowed until they land
+        defender.juggle = spec.rise || spec.kind === 'shoryu' ? 3 : 0;   // airborne follow-ups allowed until they land
         if (spec.rise) defender.knockdownFrames = 110;  // hard knockdown when they crash down
         shockwaves.push({ x: impactX, y: impactY, r: 10, maxR: spec.slam ? 130 : 100, color: L.color, alpha: 0.95 });
         SoundFX.playFinisher('impact');
       }
+      // Vickey's chain: the two opening hits get a crisp 4-frame hit-stop
+      if (!spec.launch && !spec.tatsu && chainType(attacker) === 'human') hitstopFrames = 4;
       if (spec.launch) {
         shakeFrames = Math.max(shakeFrames, spec.slam ? 22 : 16);
         shakeIntensity = Math.max(shakeIntensity, spec.slam ? 13 : 10);
@@ -2647,11 +2733,18 @@
     loser.vy = -4.5;
     // Cornered against the wall: the finishing blow smashes them through the fence and far beyond
     const dir = winner.facing;
-    if (dir > 0 ? loser.x > STAGE.rightBound - 300 : loser.x < STAGE.leftBound + 300) {
+    const hurricaneKO = winner.state === 'finisher' && winner.finKind === 'tatsu';
+    if (hurricaneKO || (dir > 0 ? loser.x > STAGE.rightBound - 300 : loser.x < STAGE.leftBound + 300)) {
       loser.ringOut = dir;
       loser.fenceHit = false;
       loser.vx = dir * 24;
       loser.vy = -9;
+      if (hurricaneKO) {
+        // flung the whole width of the stage, flat and fast, into the barrier
+        loser.vx = dir * 34;
+        loser.vy = -6;
+        loser.heavyWallKO = true;
+      }
     }
     winner.state = 'victory';
     if (winner.y >= STAGE.groundY) winner.vx = 0;
@@ -2909,6 +3002,13 @@
         f.fenceHit = true;
         if (window.Stage3D && window.Stage3D.breakFence) window.Stage3D.breakFence(f.ringOut);
         SoundFX.playFenceBreak();
+        if (f.heavyWallKO) {
+          // Hurricane Kick KO: a heavy wall-splat impact before the barrier gives way
+          SoundFX.playFinisher('slam');
+          hitstopFrames = Math.max(hitstopFrames, 10);
+          shockwaves.push({ x: f.x, y: f.y - 100, r: 16, maxR: 170, color: '#bfefff', alpha: 0.95 });
+          f.vy = Math.min(f.vy, -5);
+        }
         shakeFrames = Math.max(shakeFrames, 18);
         shakeIntensity = Math.max(shakeIntensity, 11);
         hitstopFrames = Math.max(hitstopFrames, 5);

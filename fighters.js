@@ -114,9 +114,15 @@ const FIGHTERS = [
   {
     id: 'vickey',
     name: 'Vickey Shrestha',
+    // 14-pose human sheet + 8 special poses. Human 3-hit branching chain (60-frame window): the 3rd
+    // input decides - a KICK fires the Hurricane Kick (3 climbing juggle spins + a spin-kick finisher),
+    // a PUNCH fires the Rising Dragon uppercut (invincible startup, launches high).
+    humanSheet: true,
+    humanChain: { window: 60, kick: 'tatsu', punch: 'shoryu' },
+    humanExtra: ['_tatsu1', '_tatsu2', '_tatsu3', '_tatsu4', '_shoryu1', '_shoryu2', '_shoryu3', '_shoryu4'],
     beastName: 'Cat',
-    portraitSrc: 'assets/Vickey.jpg',
-    desc: 'Predatory panther-build fighter with lethal claws & long combo reach.',
+    portraitSrc: 'assets/Vickey.jpg?v=2',
+    desc: 'Street brawler in red hand wraps: any 3-hit chain ends in a Hurricane Kick (kick) or a Rising Dragon uppercut (punch).',
     stats: { speed: 8, power: 7, range: 8, health: 102, jumpForce: -14.0, scale: 1.0 },
     palette: {
       skin: '#b58460',
@@ -319,7 +325,7 @@ function getFighterById(id) {
 // Preload multi-action PNG sprites from assets/sprites/
 // Actions: '' (idle), '_punch', '_kick' for both 'human' and 'beast' forms
 const SPRITE_CACHE = {};
-const SPRITE_VERSION = '11';
+const SPRITE_VERSION = '12';
 
 function preloadAllSprites() {
   const loadSpriteKey = (key) => {
@@ -346,7 +352,7 @@ function preloadAllSprites() {
 
   // 14-pose human sheets: the extra key poses beyond the classic set
   FIGHTERS.forEach((f) => {
-    if (f.humanSheet) HUMAN_SHEET_EXTRA.forEach((a) => loadSpriteKey(`${f.id}_human${a}`));
+    if (f.humanSheet) HUMAN_SHEET_EXTRA.concat(f.humanExtra || []).forEach((a) => loadSpriteKey(`${f.id}_human${a}`));
     if (f.beastSheet) BEAST_SHEET_EXTRA.concat(f.beastExtra || []).forEach((a) => loadSpriteKey(`${f.id}_beast${a}`));
   });
 
@@ -460,8 +466,23 @@ const BEAST_FINISHERS = {
   //         one crushing hit that hurls the opponent a set distance across the stage
   trunk: { su: 9, act: 7, rec: 18, hits: 1, tick: 99, drive: 5, range: 196, height: 96, top: 186, reachDash: 150,
            dmgTick: [0, 0], dmgFinal: [12, 1.0], launchVx: 22, launchVy: -6, launch: 48, stop: 7,
-           name: 'TRUNK THROW!', color: '#cfd6dc', voice: true }
+           name: 'TRUNK THROW!', color: '#cfd6dc', voice: true },
+  //  tatsu: Vickey's Hurricane Kick (human chain, 3rd input a kick) - small hop, 3 spinning kicks that
+  //         each lift the opponent higher (climbing juggle), then a grounded spin-kick finisher that
+  //         sends them flying across the stage; on a KO it smashes them through the barrier
+  tatsu: { su: 5, act: 32, rec: 14, hits: 4, tick: 8, hop: -5.6, drive: 4.6, range: 150, height: 230, top: 250, reachDash: 80,
+           dmgTick: [3, 0.3], dmgFinal: [9, 0.8], launchVx: 18, launchVy: -6, launch: 60, stop: 8,
+           juggleVy: [-8, -6, -5], name: 'HURRICANE KICK!', color: '#bfefff' },
+  //  shoryu: Vickey's Rising Dragon uppercut (human chain, 3rd input a punch) - invincible crouch,
+  //          one rising hit through the peak that launches the opponent high, vulnerable on the fall
+  shoryu: { su: 6, act: 16, rec: 16, hits: 1, tick: 99, leap: -14, drive: 3.2, range: 130, height: 260, top: 260, reachDash: 40,
+            dmgTick: [0, 0], dmgFinal: [11, 0.9], launchVx: 4, launchVy: -16, launch: 50, stop: 8,
+            name: 'RISING DRAGON!', color: '#ffb02e' }
 };
+// which chain finisher a fighter is performing (human chains pick it per combo; beasts have one)
+function finKindOf(f) {
+  return f.finKind || f.data.beastFinisher;
+}
 
 preloadAllSprites();
 
@@ -1194,10 +1215,45 @@ function drawSheetFighter(ctx, f, globalTime) {
 
     // ---- Beast chain finishers ----
     case 'finisher': {
-      const cfg = BEAST_FINISHERS[f.data.beastFinisher] || BEAST_FINISHERS.kick;
+      const kindF = finKindOf(f);
+      const cfg = BEAST_FINISHERS[kindF] || BEAST_FINISHERS.kick;
       const fr = f.stateFrame || 0;
       const special = pose('_special') || pose('_kick') || idle;
-      if (f.data.beastFinisher === 'trunk') {
+      if (kindF === 'tatsu') {
+        // Hurricane Kick: tatsu_1 -> _2 -> _3 (one pose per spinning hit), tatsu_4 = the finisher kick
+        const seg = Math.max(0, Math.min(3, Math.floor((fr - cfg.su) / cfg.tick)));
+        if (fr < cfg.su) {
+          const p = fr / cfg.su;
+          img = pose('_tatsu1') || idle;
+          offsetX = -6 * p; rot = -5 * deg * p; sy = 1 - 0.04 * p;
+        } else if (fr < cfg.su + cfg.act) {
+          img = pose('_tatsu' + (seg + 1)) || pose('_kick') || idle;
+          const k = ((fr - cfg.su) % cfg.tick) / cfg.tick;
+          // each rotation: a whip through the kick, body tilting with the spin
+          rot = (seg < 3 ? Math.sin(k * Math.PI * 2) * 6 - 2 : -3) * deg;
+          sx = 1.02 + (seg < 3 ? Math.sin(k * Math.PI) * 0.03 : 0.02);
+          ghosts = true;
+        } else {
+          const p = Math.min(1, (fr - cfg.su - cfg.act) / cfg.rec);
+          img = p < 0.55 ? pose('_tatsu4') || idle : idle;
+          offsetX = 10 * (1 - p);
+        }
+      } else if (kindF === 'shoryu') {
+        // Rising Dragon: crouch (invincible) -> rising -> peak -> fall
+        if (fr < cfg.su) {
+          const p = fr / cfg.su;
+          img = pose('_shoryu1') || idle;
+          sy = 1 - 0.05 * p; sx = 1 + 0.03 * p;
+        } else if (airborne) {
+          const vy = f.vy || 0;
+          img = vy < -5 ? pose('_shoryu2') || idle : vy < 1.5 ? pose('_shoryu3') || idle : pose('_shoryu4') || idle;
+          rot = vy < -5 ? -3 * deg : vy < 1.5 ? 0 : Math.min(6, vy * 0.6) * deg;
+          sy = vy < -5 ? 1.05 : 1; sx = vy < -5 ? 0.96 : 1;
+          ghosts = vy < 1.5;
+        } else {
+          img = pose('_shoryu4') || idle;
+        }
+      } else if (kindF === 'trunk') {
         if (fr < cfg.su) {
           // heavy wind-up: rear back, sink into the stance
           const p = fr / cfg.su;
@@ -1216,7 +1272,7 @@ function drawSheetFighter(ctx, f, globalTime) {
           img = p < 0.55 ? special : idle;
           offsetX = 18 * (1 - p);
         }
-      } else if (f.data.beastFinisher === 'rise') {
+      } else if (kindF === 'rise') {
         if (fr < cfg.su) {
           // coil low, weight on the back leg
           const p = fr / cfg.su;
@@ -1237,7 +1293,7 @@ function drawSheetFighter(ctx, f, globalTime) {
           img = pose('_block_low') || idle;
           lowSprite = true;
         }
-      } else if (f.data.beastFinisher === 'slam') {
+      } else if (kindF === 'slam') {
         if (!f.slamLanded) {
           // hop: arms up (strike_2) on the rise, belly-first dive pose on the way down
           const rising = (f.vy || 0) < 0 && fr < cfg.su;
@@ -1359,7 +1415,7 @@ function drawSheetFighter(ctx, f, globalTime) {
   const fxOpts = { offsetX, offsetY, rot, sx, sy, skewX, alpha, tint, tintAlpha, pivotY };
   if (beast && f.data.drillTalon) fxOpts.wings = { rate: wingRate, drill };
   if (ghosts && f.__trail) {
-    const fin = BEAST_FINISHERS[f.data.beastFinisher];
+    const fin = BEAST_FINISHERS[finKindOf(f)];
     fxOpts.trail = { pts: f.__trail, color: fin && !f.data.drillTalon ? fin.color : '#ffd23f' };
   }
   // procedural tail: idle sway, faster wag while walking, whipping during strikes
