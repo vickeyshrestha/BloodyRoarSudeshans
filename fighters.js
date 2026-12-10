@@ -120,9 +120,16 @@ const FIGHTERS = [
     humanSheet: true,
     humanChain: { window: 60, kick: 'tatsu', punch: 'shoryu' },
     humanExtra: ['_tatsu1', '_tatsu2', '_tatsu3', '_tatsu4', '_shoryu1', '_shoryu2', '_shoryu3', '_shoryu4'],
-    beastName: 'Cat',
+    // Black Panther: 14-pose sheet + 8 special poses. Beast branching chain: 3rd input a PUNCH ->
+    // Tornado Claw (spinning rising multi-slash launcher), a KICK -> Soaring Kick (diagonal
+    // straight-legged flying kick)
+    beastSheet: true,
+    beastChain: { window: 60, punch: 'tornado', kick: 'hishou' },
+    beastExtra: ['_jump_punch', '_jump_kick', '_hit', '_tornado1', '_tornado2', '_tornado3', '_tornado4', '_hishou1', '_hishou2', '_hishou3', '_hishou4'],
+    tail: true,
+    beastName: 'Black Panther',
     portraitSrc: 'assets/Vickey.jpg?v=2',
-    desc: 'Street brawler in red hand wraps: any 3-hit chain ends in a Hurricane Kick (kick) or a Rising Dragon uppercut (punch).',
+    desc: 'Street brawler turned Black Panther: 3-hit chains end in a Hurricane Kick or Rising Dragon (human), a Tornado Claw or Soaring Kick (panther).',
     stats: { speed: 8, power: 7, range: 8, health: 102, jumpForce: -14.0, scale: 1.0 },
     palette: {
       skin: '#b58460',
@@ -325,7 +332,7 @@ function getFighterById(id) {
 // Preload multi-action PNG sprites from assets/sprites/
 // Actions: '' (idle), '_punch', '_kick' for both 'human' and 'beast' forms
 const SPRITE_CACHE = {};
-const SPRITE_VERSION = '12';
+const SPRITE_VERSION = '13';
 
 function preloadAllSprites() {
   const loadSpriteKey = (key) => {
@@ -477,7 +484,17 @@ const BEAST_FINISHERS = {
   //          one rising hit through the peak that launches the opponent high, vulnerable on the fall
   shoryu: { su: 6, act: 16, rec: 16, hits: 1, tick: 99, leap: -14, drive: 3.2, range: 130, height: 260, top: 260, reachDash: 40,
             dmgTick: [0, 0], dmgFinal: [11, 0.9], launchVx: 4, launchVy: -16, launch: 50, stop: 8,
-            name: 'RISING DRAGON!', color: '#ffb02e' }
+            name: 'RISING DRAGON!', color: '#ffb02e' },
+  //  tornado: Vickey's Black Panther Tornado Claw (beast chain, 3rd input a punch) - coiled wind-up,
+  //           a spinning rising climb with a flurry of claw slashes that drags the opponent up, launches
+  tornado: { su: 7, act: 18, rec: 12, hits: 3, tick: 5, leap: -12.5, drive: 3.4, range: 128, height: 250, top: 262, reachDash: 70,
+             dmgTick: [3, 0.3], dmgFinal: [8, 0.8], launchVx: 6, launchVy: -13, launch: 60, stop: 8,
+             name: 'TORNADO CLAW!', color: '#d8e6ff' },
+  //  hishou: Vickey's Black Panther Soaring Kick (beast chain, 3rd input a kick) - springs off the
+  //          floor into a fast diagonal straight-legged flying kick; one heavy hit, big launch
+  hishou: { su: 6, act: 30, rec: 12, hits: 1, tick: 99, hop: -6.2, drive: 12, range: 170, height: 130, top: 190, reachDash: 160,
+            dmgTick: [0, 0], dmgFinal: [12, 1.0], launchVx: 20, launchVy: -7, launch: 60, stop: 8,
+            name: 'SOARING KICK!', color: '#9fd0ff' }
 };
 // which chain finisher a fighter is performing (human chains pick it per combo; beasts have one)
 function finKindOf(f) {
@@ -1252,6 +1269,35 @@ function drawSheetFighter(ctx, f, globalTime) {
           ghosts = vy < 1.5;
         } else {
           img = pose('_shoryu4') || idle;
+        }
+      } else if (kindF === 'tornado') {
+        // Tornado Claw: windup -> spin rise -> peak -> recover
+        if (fr < cfg.su) {
+          const p = fr / cfg.su;
+          img = pose('_tornado1') || idle;
+          offsetX = -5 * p; sy = 1 - 0.05 * p; rot = -4 * deg * p;
+        } else if (airborne) {
+          const vy = f.vy || 0;
+          img = vy < -4 ? pose('_tornado2') || idle : vy < 2 ? pose('_tornado3') || idle : pose('_tornado4') || idle;
+          // the spin: a fast wobble while climbing, settling at the peak
+          rot = (vy < -4 ? Math.sin(fr * 1.3) * 7 : 0) * deg;
+          sx = vy < -4 ? 1 + Math.sin(fr * 1.3) * 0.06 : 1;
+          ghosts = vy < 2;
+        } else {
+          img = fr < cfg.su + 2 ? pose('_tornado2') || idle : pose('_tornado4') || idle;
+        }
+      } else if (kindF === 'hishou') {
+        // Soaring Kick: launch crouch -> flight (straight leg chambered) -> impact (leg locked out) -> recover
+        if (fr < cfg.su) {
+          const p = fr / cfg.su;
+          img = pose('_hishou1') || idle;
+          sy = 1 - 0.05 * p; offsetX = -4 * p;
+        } else if (airborne) {
+          img = f.hasHitThisAttack || (f.vy || 0) > 0 ? pose('_hishou3') || idle : pose('_hishou2') || idle;
+          rot = Math.max(-4, Math.min(6, (f.vy || 0) * 0.5)) * deg;
+          ghosts = !f.hasHitThisAttack;
+        } else {
+          img = pose('_hishou4') || idle;
         }
       } else if (kindF === 'trunk') {
         if (fr < cfg.su) {
