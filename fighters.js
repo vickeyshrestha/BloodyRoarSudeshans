@@ -493,7 +493,7 @@ const BEAST_FINISHERS = {
   //  hishou: Vickey's Black Panther Soaring Kick (beast chain, 3rd input a kick) - springs off the
   //          floor into a fast diagonal straight-legged flying kick; one heavy hit, big launch
   hishou: { su: 6, act: 30, rec: 12, hits: 1, tick: 99, hop: -6.2, drive: 12, range: 170, height: 130, top: 190, reachDash: 160,
-            dmgTick: [0, 0], dmgFinal: [12, 1.0], launchVx: 20, launchVy: -7, launch: 60, stop: 8,
+            dmgTick: [0, 0], dmgFinal: [12, 1.0], launchVx: 32, launchVy: -8, launch: 90, stop: 8,
             name: 'SOARING KICK!', color: '#9fd0ff' }
 };
 // which chain finisher a fighter is performing (human chains pick it per combo; beasts have one)

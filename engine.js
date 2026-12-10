@@ -1454,13 +1454,22 @@
     arcadeStartTime = Date.now();
     OnlineManager.logPlayerVisit({ playerName, mode: 'arcade', fighterId: playerFighter.id });
     const nonBossPool = FIGHTERS.filter((f) => f.id !== playerFighter.id && f.id !== 'vickey');
-    // Shuffle non-boss pool for Stages 1-4
+    // Shuffle non-boss pool for the middle stages
     for (let i = nonBossPool.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [nonBossPool[i], nonBossPool[j]] = [nonBossPool[j], nonBossPool[i]];
     }
     const boss = getFighterById('vickey');
-    arcadeOpponents = [nonBossPool[0], nonBossPool[1], nonBossPool[2], nonBossPool[3], boss];
+    if (playerFighter.id !== 'vickey') {
+      // Vickey opens the ladder (Stage 1) and closes it as the Final Boss
+      arcadeOpponents = [boss, nonBossPool[0], nonBossPool[1], nonBossPool[2], boss];
+    } else {
+      // Playing as Vickey: no Stage 1 mirror - start against the next fighter in roster order,
+      // the mirror waits at the end as the Final Boss
+      const first = FIGHTERS.find((f) => f.id !== 'vickey');
+      const rest = nonBossPool.filter((f) => f !== first);
+      arcadeOpponents = [first, rest[0], rest[1], rest[2], boss];
+    }
     arcadeStage = 1;
     stageDeck = [];
     nextStageIdx = typeof firstStageIdx === 'number' ? firstStageIdx : null;
@@ -2240,6 +2249,8 @@
     if (f.sideEvade > 0) f.sideEvade--;
     if (f.sideBurst > 0) f.sideBurst--;
     if (f.drillInvuln > 0) f.drillInvuln--;
+    // Final Boss (Vickey at Stage 5): the beast meter keeps refilling (~5 per second)
+    if (f.isCPU && !versusMode && arcadeStage === 5 && !f.isBeast && f.state !== 'ko') f.beastGauge = Math.min(100, f.beastGauge + 0.06);
     if (f.state === 'ko' || f.state === 'victory') return;
     if (f.state === 'drill_up' || f.state === 'drill_dive' || f.state === 'drill_land') {
       updateDrillTalon(f, opponent);
@@ -2637,6 +2648,12 @@
       spawnBlockDust(impactX, impactY, defender.x >= attacker.x ? 1 : -1);
       spawnFloatingText(defender.x, defender.y - 150, 'BLOCK!', '#d9dee6');
       hitstopFrames = 4;
+      if (spec.tatsu) {
+        // Hurricane Kick guarded: every kick still freezes on contact (EX2 Plus rhythm) + guard-spark shiver
+        hitstopFrames = spec.launch ? 8 : 7;
+        shakeFrames = Math.max(shakeFrames, hitstopFrames);
+        shakeIntensity = Math.max(shakeIntensity, 2.5);
+      }
     } else {
       defender.health = Math.max(0, defender.health - spec.damage);
       defender.noGravity = false;
@@ -2707,7 +2724,11 @@
         defender.juggle = Math.max(defender.juggle || 0, 2);
         defender.vy = spec.tatsuStep === 0 ? lift : Math.min(defender.vy, 0) + lift;
         defender.vx = attacker.facing * 4.2;
-        hitstopFrames = 4;
+        // EX2 Plus weight: each kick freezes both fighters on contact (7 frames) with a 2-3 px shiver;
+        // the next rotation only starts once the freeze ends
+        hitstopFrames = 7;
+        shakeFrames = Math.max(shakeFrames, 7);
+        shakeIntensity = Math.max(shakeIntensity, 2.5);
       } else if (juggling && !spec.launch) {
         // air follow-up: keep them airborne a little longer (max 3 juggle hits), reduced damage
         if (defender.health > 0) defender.health = Math.min(defender.maxHealth, defender.health + Math.round(spec.damage * 0.3));
