@@ -127,9 +127,9 @@ const FIGHTERS = [
     beastChain: { window: 60, punch: 'tornado', kick: 'hishou' },
     beastExtra: ['_jump_punch', '_jump_kick', '_hit', '_tornado1', '_tornado2', '_tornado3', '_tornado4', '_hishou1', '_hishou2', '_hishou3', '_hishou4'],
     tail: true,
-    beastName: 'Black Panther',
+    beastName: 'Cat',
     portraitSrc: 'assets/Vickey.jpg?v=2',
-    desc: 'Street brawler turned Black Panther: 3-hit chains end in a Hurricane Kick or Rising Dragon (human), a Tornado Claw or Soaring Kick (panther).',
+    desc: 'Street brawler turned Cat: 3-hit chains end in a Hurricane Kick or Rising Dragon (human), a Tornado Claw or Soaring Kick (Cat).',
     stats: { speed: 8, power: 7, range: 8, health: 102, jumpForce: -14.0, scale: 1.0 },
     palette: {
       skin: '#b58460',
