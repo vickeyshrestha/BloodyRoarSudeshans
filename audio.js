@@ -621,7 +621,7 @@ const SoundFX = (() => {
       if (!muted) {
         const key = beastId || 'munna';
         // per-beast transformation call (null = synthesized only)
-        const TRANSFORM_VOICE = { krishna: 'assets/sfx/rooster_crow.mp3', sumit: 'assets/sfx/mouse_transform.mp3', vickey: 'assets/sfx/cat_transform.mp3', sunmaya: 'assets/sfx/bee_transform.mp3' };
+        const TRANSFORM_VOICE = { krishna: 'assets/sfx/rooster_crow.mp3', sumit: 'assets/sfx/mouse_transform.mp3', vickey: 'assets/sfx/cat_transform.mp3', adheesh: 'assets/sfx/elephant_transform.mp3', suwas: 'assets/sfx/monkey_transform.mp3', sunil: 'assets/sfx/sunil_transform.mp3', beemal: 'assets/sfx/beemal_transform.mp3', sunmaya: 'assets/sfx/bee_transform.mp3' };
         const src = key in TRANSFORM_VOICE ? TRANSFORM_VOICE[key] : `assets/beast_${key}.wav`;
         if (src && !beastTransformVoices[key]) {
           const v = new Audio(src);
@@ -632,7 +632,26 @@ const SoundFX = (() => {
         if (voice) {
           voice.muted = muted;
           voice.currentTime = 0;
+          voice.volume = 1;
           voice.play().catch(() => {});
+          // long clips are cut short: [fade starts, silent by] in seconds
+          const FADE = { beemal: [3, 5] };
+          const fade = FADE[key];
+          if (voice.__fadeTimer) clearInterval(voice.__fadeTimer);
+          if (fade) {
+            const t0 = performance.now();
+            voice.__fadeTimer = setInterval(() => {
+              const t = (performance.now() - t0) / 1000;
+              if (t >= fade[1]) {
+                voice.pause();
+                voice.volume = 1;
+                clearInterval(voice.__fadeTimer);
+                voice.__fadeTimer = null;
+              } else if (t > fade[0]) {
+                voice.volume = Math.max(0, 1 - (t - fade[0]) / (fade[1] - fade[0]));
+              }
+            }, 50);
+          }
         }
       }
       playNoiseBurst(0.35, 950, 0.24, 'bandpass');

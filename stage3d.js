@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from './lib/three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './lib/three/addons/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from './lib/three/addons/utils/SkeletonUtils.js';
+import { mergeVertices } from './lib/three/addons/utils/BufferGeometryUtils.js';
 
 const STAGE_W = 960;
 const STAGE_H = 540;
@@ -52,8 +53,8 @@ const NPC = {
   trex: { file: 'trex.glb', fwd: '-z', size: 26, proc: 'trex', planarShadow: true },
   roadRoller: { file: 'road_roller_truck.glb', fwd: 'z', size: 5.6, roller: true },
   t34: { file: 't34_tank.glb', fwd: 'z', size: 6.2, wheels: true },
-  ghoul: { file: 'crypt_ghoul.glb', fwd: 'z', size: 2.5 },
-  plagueDoctor: { file: 'plague_doctor.glb', fwd: 'z', size: 2.2, bright: 0.75 },
+  ghoul: { file: 'crypt_ghoul.glb', fwd: 'z', size: 2.5, gait: { legs: 2, hip: 0.46, amp: 0.42, freq: 5.2 } },
+  plagueDoctor: { file: 'plague_doctor.glb', fwd: 'z', size: 2.2, bright: 1.6, gait: { legs: 2, hip: 0.44, amp: 0.3, freq: 4.4 } },
   furnaceBull: { file: 'furnace_bull.glb', fwd: 'z', size: 4.6, ember: true, bright: 1.5, gait: { legs: 4, hip: 0.45, amp: 0.3, freq: 3.4 } },
   // rigged + clips (converted from FBX): roams with Idle / Sniff / Walk / Run blended by its speed
   dog: { file: 'german_shepherd.glb', fwd: 'z', size: 1.15, anim: 'Idle', idleAlt: 'Sniff', moveAnim: 'Walk', walkV: 1.3, runAnim: 'Run', runV: 4.6 }
@@ -130,10 +131,11 @@ const STAGES = [
       { file: 'decor_root.glb', fit: ['x', 6], pos: [10.5, 0, -9], rotY: -0.4, ground: 0.0 }
     ],
     lights: [['#ff7a2a', 2.6, [-WALL_X, 3.4, -1], 14, 'flicker'], ['#ff7a2a', 2.6, [WALL_X, 3.4, -1], 14, 'flicker'],
-      ['#ffb060', 1.8, [4.1, 2.2, -7.6], 7, 'flicker']], // the plague doctor's lantern
+      ['#ffb060', 1.6, [5, 2.6, -8.6], 10, 'flicker']], // the plague doctor's lantern
     npcs: [
-      { type: 'ghoul', mode: 'lurk', pos: [-4.4, 0, -8.5], heading: 0.35, scan: 0.5, sway: 0.05, lunge: 1, wander: 0.6 },
-      { type: 'plagueDoctor', mode: 'lurk', pos: [4.6, 0, -8.2], heading: -0.45, scan: 0.3, sway: 0.02 }
+      // both stalk the crypt floor on procedurally swinging legs, stopping now and then to look round
+      { type: 'ghoul', mode: 'roam', x: [-8, -1.5], z: [-10.5, -7.5], speed: 1.0, turn: 0.6, pause: [1.5, 4], look: 0.5 },
+      { type: 'plagueDoctor', mode: 'roam', x: [2, 8], z: [-10.5, -7.5], speed: 0.8, turn: 0.5, pause: [2, 5], look: 0.4 }
     ],
     crowd: false,
     weather: ['sunny'], accent: '#7dffb6'
@@ -241,11 +243,11 @@ const STAGES = [
     sky: ['#5b6f86', '#d5d9d2', '#6f7564'], fog: ['#c4c8bd', 60, 380],
     hemi: ['#f4f6ff', '#4a4430', 1.15], sun: ['#fff1d8', 1.3, [0.5, 0.7, 0.3]],
     floor: { proc: 'grass', ground: '#536b30' }, edge: 'rocks',
-    props: [{ file: 'village.glb', fit: ['x', 120], pos: [10, -4, -150], rotY: 3.44, ground: 0.05, cull: true,
+    props: [{ file: 'village.glb', fit: ['x', 120], pos: [10, -0.06, -150], rotY: 3.44, ground: 0.05, cull: true,
       // open side of the cliff ring faces the arena; the low-LOD cliffs get a clean projected stone
       // texture (their own UVs smear into zig-zag strata) and the shard-like dead trees are dropped
-      retex: { MI_Massive_Nordic_Coastal_Cliff_vdssailfa_4K: 'stone' },
-      dropMats: ['MI_Pruned_Tree_vcwhcexqx_2K', 'MI_Pruned_Tree_vcrwcdqfa_2K', 'MI_Pruned_Tree_vdeled3va_2K', 'MI_Pruned_Tree_vdfhcjmfa_2K', 'MI_Japanese_Bridge_Railing_ubnhbetfa_2K', 'MI_Fallen_Pine_Tree_rfgxx_2K', 'MI_Nordic_Forest_Ledge_Root_Large_xj1odjt_2K', 'MI_Nordic_Forest_Ledge_Rock_Medium_xeumfdu_2K', 'MI_Burnt_Firewood_udthdasiw_2K', 'MI_Burnt_Firewood_udtmberiw_2K', 'MI_Old_Well_Crank_ugcicbhga_2K', 'SM_Carpet0102', 'MI_Nordic_Forest_Cliff_Large_xibjbg3_2K', 'MI_Nordic_Forest_Cliff_Large_xibsff1_2K'] }],
+      retex: { MI_Massive_Nordic_Coastal_Cliff_vdssailfa_4K: 'rock' },
+      dropMats: ['brown_mud_leaves_01', 'MI_Pruned_Tree_vcwhcexqx_2K', 'MI_Pruned_Tree_vcrwcdqfa_2K', 'MI_Pruned_Tree_vdeled3va_2K', 'MI_Pruned_Tree_vdfhcjmfa_2K', 'MI_Japanese_Bridge_Railing_ubnhbetfa_2K', 'MI_Fallen_Pine_Tree_rfgxx_2K', 'MI_Nordic_Forest_Ledge_Root_Large_xj1odjt_2K', 'MI_Nordic_Forest_Ledge_Rock_Medium_xeumfdu_2K', 'MI_Burnt_Firewood_udthdasiw_2K', 'MI_Burnt_Firewood_udtmberiw_2K', 'MI_Old_Well_Crank_ugcicbhga_2K', 'SM_Carpet0102', 'MI_Nordic_Forest_Cliff_Large_xibjbg3_2K', 'MI_Nordic_Forest_Cliff_Large_xibsff1_2K'] }],
     npcs: [
       // Just the road roller working the village green: drums roll, the front frame steers
       { type: 'roadRoller', mode: 'roam', x: [-15, 15], z: [-27, -20], speed: 1.7, turn: 0.32, pause: [1.5, 4], look: 0 }
@@ -586,6 +588,36 @@ const PROC = {
     }
     noise(g, s, 14000, 0.2);
   },
+  // natural cliff rock: mottled grey-brown masses, fine grain, dark fissures, pale weathering, moss
+  rock: (g, s) => {
+    g.fillStyle = '#6a655c'; g.fillRect(0, 0, s, s);
+    const blob = (n, rMin, rMax, cols) => {
+      for (let i = 0; i < n; i++) {
+        const r = rMin + Math.random() * (rMax - rMin);
+        const gr = g.createRadialGradient(0, 0, 0, 0, 0, r);
+        gr.addColorStop(0, cols[Math.floor(Math.random() * cols.length)]); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        const x = Math.random() * s, y = Math.random() * s;
+        // wrap so the tile repeats seamlessly
+        for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) {
+          g.save(); g.translate(x + ox, y + oy); g.scale(1.6, 1); g.fillStyle = gr; g.fillRect(-r, -r, r * 2, r * 2); g.restore();
+        }
+      }
+    };
+    blob(90, 30, 110, ['rgba(40,37,33,0.35)', 'rgba(140,134,122,0.3)', 'rgba(96,84,66,0.3)']);
+    blob(40, 10, 40, ['rgba(70,92,48,0.28)', 'rgba(25,22,20,0.3)']);
+    noise(g, s, 70000, 0.22);
+    g.lineCap = 'round';
+    for (let i = 0; i < 46; i++) {
+      let x = Math.random() * s, y = Math.random() * s;
+      const dark = Math.random() < 0.75;
+      g.strokeStyle = dark ? `rgba(20,18,16,${0.35 + Math.random() * 0.35})` : 'rgba(190,184,170,0.25)';
+      g.lineWidth = dark ? 1 + Math.random() * 2.2 : 1;
+      g.beginPath(); g.moveTo(x, y);
+      const dx = (Math.random() < 0.6 ? 1 : 0.3) * (Math.random() < 0.5 ? -1 : 1);
+      for (let k = 0; k < 8; k++) { x += dx * (8 + Math.random() * 18); y += (Math.random() - 0.5) * 16; g.lineTo(x, y); }
+      g.stroke();
+    }
+  },
   sandbag: (g, s) => {
     g.fillStyle = '#8a7a58'; g.fillRect(0, 0, s, s); noise(g, s, 12000, 0.25);
     for (let y = 0; y < s; y += s / 4) { g.strokeStyle = 'rgba(40,30,15,0.6)'; g.lineWidth = 4; g.beginPath(); g.moveTo(0, y); g.lineTo(s, y); g.stroke(); }
@@ -762,6 +794,26 @@ function levelObject(obj) {
   obj.quaternion.premultiply(qL);
   obj.updateMatrixWorld(true);
 }
+// World-space triplanar texturing: the map is sampled along all three axes and blended by the
+// surface normal, so steep rock faces never stretch or smear
+function triplanar(mat, tile) {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vTpPos;\nvarying vec3 vTpNor;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vTpPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+      vTpNor = normalize(mat3(modelMatrix) * objectNormal);`);
+    sh.fragmentShader = 'varying vec3 vTpPos;\nvarying vec3 vTpNor;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+      #ifdef USE_MAP
+        vec3 tpW = pow(abs(normalize(vTpNor)), vec3(4.0));
+        tpW /= (tpW.x + tpW.y + tpW.z);
+        vec4 tpC = texture2D(map, vTpPos.zy / ${tile.toFixed(2)}) * tpW.x
+                 + texture2D(map, vTpPos.xz / ${tile.toFixed(2)}) * tpW.y
+                 + texture2D(map, vTpPos.xy / ${tile.toFixed(2)}) * tpW.z;
+        diffuseColor *= tpC;
+      #endif`);
+  };
+  mat.customProgramCacheKey = () => 'triplanar' + tile;
+  mat.needsUpdate = true;
+}
 // Meshes exported without UVs: box-project fresh UVs in world space and use a procedural texture
 function retexture(obj, map) {
   const mats = {};
@@ -773,12 +825,21 @@ function retexture(obj, map) {
     if (!o.isMesh) return;
     const kind = map[[].concat(o.material)[0]?.name];
     if (!kind) return;
-    const g = o.geometry = toFloatGeometry(o.geometry);
+    let g = toFloatGeometry(o.geometry);
+    if (kind === 'rock') {
+      // faceted low-LOD rock: weld the vertices and smooth the shading so facets don't read as shards
+      const bare = new THREE.BufferGeometry();
+      bare.setAttribute('position', g.attributes.position);
+      if (g.index) bare.setIndex(g.index);
+      g = mergeVertices(bare, 1e-3);
+      g.computeVertexNormals();
+    }
+    o.geometry = g;
     if (!g.attributes.normal) g.computeVertexNormals();
     const pos = g.attributes.position, nor = g.attributes.normal;
     nm.getNormalMatrix(o.matrixWorld);
     const uv = new Float32Array(pos.count * 2);
-    const tile = kind === 'grass' ? 9 : 4;
+    const tile = kind === 'grass' ? 9 : kind === 'rock' ? 16 : 4;
     for (let i = 0; i < pos.count; i++) {
       v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
       n.fromBufferAttribute(nor, i).applyMatrix3(nm);
@@ -789,8 +850,10 @@ function retexture(obj, map) {
     }
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     if (!mats[kind]) {
-      const tex = canvasTex(512, kind === 'grass' ? PROC.grass : PROC.stone, 1);
-      mats[kind] = std({ map: tex, color: kind === 'grass' ? '#c8cfa0' : '#d8d2c8', roughness: 1 });
+      const tex = canvasTex(512, PROC[kind] || PROC.stone, 1);
+      mats[kind] = std({ map: tex, color: kind === 'grass' ? '#c8cfa0' : kind === 'rock' ? '#e6e0d6' : '#d8d2c8', roughness: 1 });
+      // per-pixel triplanar mapping in world space: no per-vertex projection seams / zig-zag smears
+      triplanar(mats[kind], tile);
     }
     o.material = mats[kind];
   });
@@ -2798,6 +2861,13 @@ function updateRoam(n, dt) {
     if (n.moveK < 0.08) {
       const P = Math.PI / g.freq, ph = ((n.gaitU.value % P) + P) % P;
       if (ph > P * 0.04 && ph < P * 0.96) n.gaitU.value += dt * 0.5;
+    }
+    if (g.legs === 2 && !n.def.waddle && n.inner) {
+      // walking biped: the body rises over each planted foot and rolls side to side with the stride
+      const sw = Math.sin(n.gaitU.value * g.freq), k = Math.min(1, n.moveK);
+      n.inner.position.y = Math.abs(sw) * n.def.size * 0.014 * k;
+      n.inner.rotation.z = sw * 0.045 * k;
+      n.inner.rotation.x = 0.05 * k;               // lean into the walk
     }
   }
 }
