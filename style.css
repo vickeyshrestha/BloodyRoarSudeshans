@@ -1981,6 +1981,26 @@ kbd {
   }
 }
 
+/* Fullscreen (desktop) and the desktop app window: the 16:9 game fills the screen, letterboxed */
+@media (min-width: 901px) and (min-height: 561px) {
+  body.is-fullscreen #game-shell,
+  body.desktop-app #game-shell {
+    max-width: none;
+    width: min(100vw, calc(100vh * 16 / 9));
+    padding: 0;
+  }
+  body.is-fullscreen,
+  body.desktop-app { background: #000; }
+  body.is-fullscreen #arcade-frame > :not(canvas),
+  body.desktop-app #arcade-frame > :not(canvas) { zoom: var(--ui-scale, 1); }
+  body.is-fullscreen #arcade-frame,
+  body.desktop-app #arcade-frame {
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
 /* Responsive Fullscreen & Mobile Layout */
 @media (max-width: 900px), (max-height: 560px) {
   body {
