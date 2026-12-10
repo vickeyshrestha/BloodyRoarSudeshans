@@ -311,7 +311,7 @@
   // Fighters-only freeze (cinematic Hurricane Kick contact): the two fighters hold their contact
   // frames while the round timer, effects, crowd and stage keep running
   let fighterFreeze = 0;
-  const TATSU_FREEZE = 64; // 0.8 s at the 80 Hz sim
+  const TATSU_FREEZE = 24; // 0.3 s at the 80 Hz sim
   let shakeFrames = 0;
   let shakeIntensity = 0;
   let roundNumber = 1;
