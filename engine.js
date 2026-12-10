@@ -1983,9 +1983,11 @@
     const ct = chainType(f);
     f.chainStep = 0;
     if (ct && grounded) {
-      f.beeChain = f.beeChainTimer > 0 ? (f.beeChain || 0) + 1 : 1;
+      // f.beeChain counts CONFIRMED contacts (hit or block) inside the chain window - it is raised in
+      // checkAttackHit, never here. Two connected strikes + this 3rd input = the finisher; whiffs
+      // reset it, so swinging at air can never bank a raw finisher.
       f.beeChainTimer = 0;
-      if (f.beeChain >= 3) {
+      if ((f.beeChain || 0) >= 2) {
         f.beeChain = 0;
         if (ct === 'drill') startDrillTalon(f, opponent);
         else if (ct === 'human' || ct === 'branch') {
@@ -1996,7 +1998,7 @@
         else startFinisher(f, opponent);
         return;
       }
-      f.chainStep = f.beeChain;   // 1 -> strike_1 pose, 2 -> strike_2 pose
+      f.chainStep = (f.beeChain || 0) + 1;   // 1 -> strike_1 pose, 2 -> strike_2 pose
     }
     f.state = type;
     f.stateFrame = 0;
@@ -2330,6 +2332,7 @@
 
       const total = spec.startup + spec.active + spec.recovery;
       if (f.stateFrame >= total && chainType(f)) {
+        if (!f.hasHitThisAttack) f.beeChain = 0;   // whiffed into empty air: the chain is broken
         const brW = f.isBeast ? f.data.beastChain : f.data.humanChain;
         f.beeChainTimer = (brW && brW.window) || DRILL.window;
         const grounded = f.y >= STAGE.groundY;
@@ -2628,6 +2631,10 @@
     if (!boxesIntersect(hitbox, hurtbox)) return;
 
     attacker.hasHitThisAttack = true;
+    // Chain fighters: this normal strike connected (hit OR block) -> it counts toward the 1-2-3 chain
+    if (chainType(attacker) && /^(low_)?(punch|kick)$/.test(attacker.state)) {
+      attacker.beeChain = Math.min(2, (attacker.beeChain || 0) + 1);
+    }
     const impactX = Math.max(hurtbox.x, Math.min(hurtbox.x + hurtbox.w, hitbox.x + (attacker.facing === 1 ? hitbox.w * 0.75 : hitbox.w * 0.25)));
     const impactY = hitbox.y + hitbox.h * 0.5;
 
