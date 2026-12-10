@@ -190,6 +190,7 @@
     currentStageIdx = nextIdx;
     const S3 = window.Stage3D;
     const meta = S3 && S3.STAGES[nextIdx];
+    if (meta) SoundFX.setStageMusic(meta.id);
     if (weatherSystem) {
       const preset = meta && meta.weather.length === 1 ? meta.weather[0] : forcedWeather || (meta ? meta.weather[Math.floor(Math.random() * meta.weather.length)] : null);
       if (preset) weatherSystem.setPreset(preset);
@@ -1254,7 +1255,7 @@
   }
 
   function goToSelect() {
-    SoundFX.startBattleBGM();
+    SoundFX.startSelectBGM();
     SoundFX.playMenuConfirm();
     SoundFX.playChooseFighter();
     gameMode = 'SELECT';
