@@ -1336,6 +1336,7 @@
 
   function startRound() {
     arenaYaw = 0;
+    if (window.Stage3D && window.Stage3D.resetFence) window.Stage3D.resetFence();
     [p1, p2].forEach((f, idx) => {
       f.sideEvade = 0;
       f.sideBurst = 0;
@@ -1359,6 +1360,8 @@
       f.comboDisplayTimer = 0;
       f.hitstunFrames = 0;
       f.launchFrames = 0;
+      f.ringOut = 0;           // KO'd through the fence: flies past the arena wall
+      f.fenceHit = false;
       f.beeChain = 0;          // Drill Talon chain (Bee form): attacks thrown inside the window
       f.beeChainTimer = 0;
       f.beeQueued = null;
@@ -2155,6 +2158,14 @@
     loser.state = 'ko';
     loser.vx = winner.facing * 6;
     loser.vy = -4.5;
+    // Cornered against the wall: the finishing blow smashes them through the fence and far beyond
+    const dir = winner.facing;
+    if (dir > 0 ? loser.x > STAGE.rightBound - 300 : loser.x < STAGE.leftBound + 300) {
+      loser.ringOut = dir;
+      loser.fenceHit = false;
+      loser.vx = dir * 24;
+      loser.vy = -9;
+    }
     winner.state = 'victory';
     if (winner.y >= STAGE.groundY) winner.vx = 0;
     winner.roundsWon++;
@@ -2307,7 +2318,7 @@
     if (f.state === 'knockdown') {
       // Launched by a Beast eruption: barely any drag in the air, then a long skid on landing
       f.vx *= f.launchFrames > 0 ? (f.y < STAGE.groundY ? 0.995 : 0.975) : 0.94;
-    } else if (f.state === 'hitstun' || f.state === 'ko') {
+    } else if ((f.state === 'hitstun' || f.state === 'ko') && !f.ringOut) {
       f.vx *= 0.86;
     } else if (f.state === 'victory' && f.y >= STAGE.groundY) {
       // the winner plants their feet: no sliding off on leftover walk / attack momentum
@@ -2315,8 +2326,22 @@
       if (Math.abs(f.vx) < 0.05) f.vx = 0;
     }
 
-    const minX = f.state === 'knockdown' || f.state === 'ko' ? STAGE.leftBound + 20 : STAGE.leftBound;
-    const maxX = f.state === 'knockdown' || f.state === 'ko' ? STAGE.rightBound - 20 : STAGE.rightBound;
+    let minX = f.state === 'knockdown' || f.state === 'ko' ? STAGE.leftBound + 20 : STAGE.leftBound;
+    let maxX = f.state === 'knockdown' || f.state === 'ko' ? STAGE.rightBound - 20 : STAGE.rightBound;
+    if (f.ringOut) {
+      // through the fence (ring at 13.4 m = wall + 100px) and well out beyond it
+      if (f.ringOut > 0) maxX = STAGE.rightBound + 1500; else minX = STAGE.leftBound - 1500;
+      f.vx *= f.y < STAGE.groundY ? 0.993 : 0.93;
+      if (!f.fenceHit && (f.ringOut > 0 ? f.x > STAGE.rightBound + 100 : f.x < STAGE.leftBound - 100)) {
+        f.fenceHit = true;
+        if (window.Stage3D && window.Stage3D.breakFence) window.Stage3D.breakFence(f.ringOut);
+        SoundFX.playFenceBreak();
+        shakeFrames = Math.max(shakeFrames, 18);
+        shakeIntensity = Math.max(shakeIntensity, 11);
+        hitstopFrames = Math.max(hitstopFrames, 5);
+        spawnHitSparks(f.x, f.y - 90, '#e8e2d0', 16);
+      }
+    }
     const hitWall = f.x < minX || f.x > maxX;
     f.x = Math.max(minX, Math.min(maxX, f.x));
     if (hitWall && f.launchFrames > 0 && Math.abs(f.vx) > 6) {
@@ -2964,8 +2989,10 @@
 
   function clampCamX(x, zoom) {
     const half = STAGE.width / 2 / zoom;
-    const lo = STAGE.leftBound - VIEW.wallMargin + half;
-    const hi = STAGE.rightBound + VIEW.wallMargin - half;
+    // a fighter smashed through the fence: let the camera chase them past the wall
+    const ro = p1 && p2 && (p1.ringOut || p2.ringOut) ? 900 : 0;
+    const lo = STAGE.leftBound - VIEW.wallMargin - ro + half;
+    const hi = STAGE.rightBound + VIEW.wallMargin + ro - half;
     if (lo > hi) return (STAGE.leftBound + STAGE.rightBound) / 2;
     return Math.max(lo, Math.min(hi, x));
   }

@@ -577,6 +577,15 @@ const SoundFX = (() => {
       const rate = (heavy ? 0.9 : 1) * (0.95 + Math.random() * 0.1);
       if (!playSample(kind === 'kick' ? 'kick' : 'punch', heavy ? 1.0 : 0.85, rate)) this.playHit(heavy);
     },
+    // Fence smashed by a knocked-out body: crunch + clatter + debris rain
+    playFenceBreak() {
+      if (muted) return;
+      playSample('kick', 1.0, 0.62);
+      playNoiseBurst(0.45, 900, 0.36, 'lowpass');
+      playNoiseBurst(0.3, 3200, 0.16, 'highpass', 0.04);
+      playTone(420, 160, 0.22, 'square', 0.08, 0.02);
+      for (let i = 0; i < 5; i++) playNoiseBurst(0.05, 1800 + Math.random() * 2400, 0.1, 'bandpass', 0.18 + i * 0.09 + Math.random() * 0.05);
+    },
     // A body hitting the floor (knockdowns, launches, KOs)
     playFall(heavy = true) {
       if (muted) return;
