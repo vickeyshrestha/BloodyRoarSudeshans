@@ -101,10 +101,10 @@ const STAGES = [
     floor: { proc: 'helipad', elevated: true }, edge: 'barrier',
     props: [{ file: 'manhattan.glb', fit: ['x', 2600], pos: [200, -520, -2500], rotY: 0.6, ground: 0.1, cull: true, tilt: [0, 0.2] }],
     npcs: [
-      { type: 'chopper', mode: 'orbit', center: [-30, 24, -70], radius: [38, 18], speed: 0.16 },
+      { type: 'chopper', mode: 'orbit', center: [-4, 7.5, -52], radius: [22, 8], speed: 0.16 },   // small loop that stays in frame
       // two military jets on low passes, well inside the frame
-      { type: 'jet', mode: 'flyby', y: 26, z: -120, speed: 80, every: [5, 10] },
-      { type: 'jet', mode: 'flyby', y: 34, z: -150, speed: 95, every: [7, 13] }
+      { type: 'jet', mode: 'flyby', y: 7, z: -105, speed: 80, every: [1.5, 3.5], spread: 6 },
+      { type: 'jet', mode: 'flyby', y: 9, z: -130, speed: 95, every: [2.5, 5], spread: 6 }
     ],
     weather: ['sunny', 'rain'], accent: '#ff9b5c'
   },
@@ -131,11 +131,11 @@ const STAGES = [
       { file: 'decor_root.glb', fit: ['x', 6], pos: [10.5, 0, -9], rotY: -0.4, ground: 0.0 }
     ],
     lights: [['#ff7a2a', 2.6, [-WALL_X, 3.4, -1], 14, 'flicker'], ['#ff7a2a', 2.6, [WALL_X, 3.4, -1], 14, 'flicker'],
-      ['#ffb060', 1.6, [5, 2.6, -8.6], 10, 'flicker']], // the plague doctor's lantern
+      ['#ffb060', 1.8, [5, 2.6, -16.2], 11, 'flicker']], // the plague doctor's lantern
     npcs: [
       // both stalk the crypt floor on procedurally swinging legs, stopping now and then to look round
-      { type: 'ghoul', mode: 'roam', x: [-8, -1.5], z: [-10.5, -7.5], speed: 1.0, turn: 0.6, pause: [1.5, 4], look: 0.5 },
-      { type: 'plagueDoctor', mode: 'roam', x: [2, 8], z: [-10.5, -7.5], speed: 0.8, turn: 0.5, pause: [2, 5], look: 0.4 }
+      { type: 'ghoul', mode: 'roam', x: [-8, -1.5], z: [-18, -15], speed: 1.0, turn: 0.6, pause: [1.5, 4], look: 0.5 },
+      { type: 'plagueDoctor', mode: 'roam', x: [2, 8], z: [-18, -15], speed: 0.8, turn: 0.5, pause: [2, 5], look: 0.4 }
     ],
     crowd: false,
     weather: ['sunny'], accent: '#7dffb6'
@@ -2111,7 +2111,7 @@ function rigPerson(geos, H) {
 }
 
 const CROWD_ARC = [-Math.PI + 0.3, -0.3];
-const CROWD_R = [14.2, 16.6];
+const CROWD_R = [14.9, 17.0];   // always behind the fence ring (FENCE_R 13.4), reaction lunges included
 const CROWD_MOVES_CALM = ['clap', 'dance', 'point', 'hop', 'clap', 'cheer', 'dance', 'idle'];
 const CROWD_MOVES_HYPE = ['cheer', 'pump', 'jump', 'hop', 'spin', 'headbang', 'jump', 'clap', 'wave', 'cheer', 'dance', 'pump'];
 function buildCrowd(st, persons, ctx) {
@@ -2302,6 +2302,9 @@ function updateCrowd(dt) {
     const acc = k * ((p.surgeT || 0) - sx) - 2 * Math.sqrt(k) * sv;
     p.surgeV = sv + acc * dt;
     p.surge = sx + p.surgeV * dt;
+    // never lunge through the fence: keep at least 0.7 m of clearance behind the rail
+    if (p.maxSurge === undefined) p.maxSurge = Math.max(0, Math.hypot(p.obj.position.x, p.obj.position.z) - (FENCE_R + 0.7));
+    if (p.surge > p.maxSurge) { p.surge = p.maxSurge; p.surgeV = Math.min(0, p.surgeV); }
     p.inner.position.z = (p.z0 ?? (p.z0 = p.inner.position.z)) + p.surge;
     // Off-screen spectators: skip rendering, and only pose them at ~15 Hz
     crowdSphere.center.set(p.obj.position.x, p.obj.position.y + 1, p.obj.position.z);
@@ -3169,7 +3172,7 @@ function updateNPCs(dt) {
         n.wait -= dt;
         if (n.wait <= 0) {
           n.dir = Math.random() < 0.5 ? 1 : -1;
-          o.position.set(-n.dir * 420, c.y + Math.random() * 15, c.z - Math.random() * 40);
+          o.position.set(-n.dir * 420, c.y + Math.random() * (c.spread ?? 15), c.z - Math.random() * 40);
           o.rotation.y = n.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
           o.visible = true;
         }
