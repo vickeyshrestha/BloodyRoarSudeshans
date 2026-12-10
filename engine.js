@@ -308,6 +308,10 @@
   let selectedIndex = 0;
   let globalTime = 0;
   let hitstopFrames = 0;
+  // Fighters-only freeze (cinematic Hurricane Kick contact): the two fighters hold their contact
+  // frames while the round timer, effects, crowd and stage keep running
+  let fighterFreeze = 0;
+  const TATSU_FREEZE = 64; // 0.8 s at the 80 Hz sim
   let shakeFrames = 0;
   let shakeIntensity = 0;
   let roundNumber = 1;
@@ -1568,6 +1572,7 @@
   }
 
   function startRound() {
+    fighterFreeze = 0;
     arenaYaw = 0;
     if (window.Stage3D && window.Stage3D.resetFence) window.Stage3D.resetFence();
     [p1, p2].forEach((f, idx) => {
@@ -2656,9 +2661,10 @@
       spawnFloatingText(defender.x, defender.y - 150, 'BLOCK!', '#d9dee6');
       hitstopFrames = 4;
       if (spec.tatsu) {
-        // Hurricane Kick guarded: every kick still freezes on contact (EX2 Plus rhythm) + guard-spark shiver
-        hitstopFrames = spec.launch ? 8 : 7;
-        shakeFrames = Math.max(shakeFrames, hitstopFrames);
+        // Hurricane Kick guarded: every kick still holds on contact for 0.8 s (fighters only) + a shiver
+        hitstopFrames = 0;
+        fighterFreeze = TATSU_FREEZE;
+        shakeFrames = Math.max(shakeFrames, 12);
         shakeIntensity = Math.max(shakeIntensity, 2.5);
       }
     } else {
@@ -2733,8 +2739,7 @@
         defender.vx = attacker.facing * 4.2;
         // EX2 Plus weight: each kick freezes both fighters on contact (7 frames) with a 2-3 px shiver;
         // the next rotation only starts once the freeze ends
-        hitstopFrames = 7;
-        shakeFrames = Math.max(shakeFrames, 7);
+        shakeFrames = Math.max(shakeFrames, 12);
         shakeIntensity = Math.max(shakeIntensity, 2.5);
       } else if (juggling && !spec.launch) {
         // air follow-up: keep them airborne a little longer (max 3 juggle hits), reduced damage
@@ -2779,6 +2784,12 @@
       }
     }
 
+    if (spec.tatsu && attacker.hasHitThisAttack) {
+      // Cinematic Hurricane Kick: each connecting kick (finisher too) holds both fighters 0.8 s;
+      // the timer, effects and stage keep moving
+      hitstopFrames = 0;
+      fighterFreeze = TATSU_FREEZE;
+    }
     if (defender.health <= 0) {
       handleKO(attacker, defender);
     }
@@ -4046,12 +4057,18 @@
             roundTimer = Math.max(0, roundTimer - 1);
             if (roundTimer === 0) handleTimeOver();
           }
-          updateFighterInput(p1, p2);
-          updateFighterInput(p2, p1);
         }
-        applyPhysics(p1);
-        applyPhysics(p2);
-        resolvePushbox();
+        if (fighterFreeze > 0) {
+          fighterFreeze--;
+        } else {
+          if (gameMode === 'FIGHT') {
+            updateFighterInput(p1, p2);
+            updateFighterInput(p2, p1);
+          }
+          applyPhysics(p1);
+          applyPhysics(p2);
+          resolvePushbox();
+        }
       }
     }
 
