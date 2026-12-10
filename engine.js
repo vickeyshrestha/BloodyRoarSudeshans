@@ -1530,7 +1530,7 @@
     } else {
       // kick / rise: dash through the startup so the move opens right on top of the opponent
       f.vx = 0;
-      f.finDash = f.facing * Math.max(0, Math.min(11, (Math.abs(opponent.x - f.x) - (kind === 'rise' ? 70 : 85)) / cfg.su));
+      f.finDash = f.facing * Math.max(0, Math.min(11, (Math.abs(opponent.x - f.x) - (cfg.reachDash || (kind === 'rise' ? 70 : 85))) / cfg.su));
       f.finLand = 0;
     }
     SoundFX.playFinisher(kind === 'slam' ? 'hop' : 'spin');
@@ -1605,6 +1605,8 @@
       f.vx = f.finDash || 0;
     } else if (active) {
       f.vx = f.facing * cfg.drive;
+      // Trunk Throw: the elephant's trumpet (his transformation call) rings out as the trunk lashes out
+      if (cfg.voice && f.stateFrame === cfg.su) SoundFX.playTransformVoice(f.data.id);
       if (f.hasHitThisAttack && f.finHits < cfg.hits && f.stateFrame - f.finTick >= cfg.tick) f.hasHitThisAttack = false;
       if (!f.hasHitThisAttack && f.finHits < cfg.hits) {
         checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
@@ -1771,6 +1773,7 @@
         launch: final ? cfg : null,
         slam: kind === 'slam',
         rise: kind === 'rise',
+        kind,
         color: cfg.color
       };
     }
@@ -2396,7 +2399,7 @@
         defender.launchFrames = L.launch;
         defender.vx = attacker.facing * L.launchVx;
         defender.vy = L.launchVy;
-        defender.wallBounce = !spec.slam && !spec.rise;
+        defender.wallBounce = spec.kind === 'kick';
         defender.juggle = spec.rise ? 3 : 0;          // airborne follow-ups allowed until they land
         if (spec.rise) defender.knockdownFrames = 110;  // hard knockdown when they crash down
         shockwaves.push({ x: impactX, y: impactY, r: 10, maxR: spec.slam ? 130 : 100, color: L.color, alpha: 0.95 });

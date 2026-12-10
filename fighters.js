@@ -138,9 +138,12 @@ const FIGHTERS = [
     name: 'Adheesh Bhandari',
     beastName: 'Elephant',
     portraitSrc: 'assets/Adheesh.jpg',
-    // Human form uses the 14-pose photo sheet (see HUMAN_SHEET_POSES / drawSheetFighter);
-    // the Elephant beast form still uses the classic sprite set.
+    // 14-pose sheets for both forms. Elephant chain: beast punch/kick x2 -> Trunk Throw finisher
+    // (3rd strike), which replays his transformation trumpet.
     humanSheet: true,
+    beastSheet: true,
+    beastFinisher: 'trunk',
+    beastExtra: ['_jump_punch', '_jump_kick', '_special'],
     desc: 'Towering juggernaut with thick wrinkled hide, ivory tusks & crushing power.',
     stats: { speed: 4, power: 10, range: 9, health: 132, jumpForce: -11.8, scale: 1.16 },
     palette: {
@@ -316,7 +319,7 @@ function getFighterById(id) {
 // Preload multi-action PNG sprites from assets/sprites/
 // Actions: '' (idle), '_punch', '_kick' for both 'human' and 'beast' forms
 const SPRITE_CACHE = {};
-const SPRITE_VERSION = '10';
+const SPRITE_VERSION = '11';
 
 function preloadAllSprites() {
   const loadSpriteKey = (key) => {
@@ -452,7 +455,12 @@ const BEAST_FINISHERS = {
   //        the opponent high (juggle state) for air follow-ups, hard knockdown on the crash
   rise: { su: 6, act: 14, rec: 10, hits: 3, tick: 4, leap: -12.5, drive: 3.4, range: 112, height: 236, top: 214,
           dmgTick: [3, 0.3], dmgFinal: [8, 0.8], launchVx: 3, launchVy: -14, launch: 60, stop: 8,
-          name: 'RISING SCRAPE UP!', color: '#ff8a1e' }
+          name: 'RISING SCRAPE UP!', color: '#ff8a1e' },
+  //  trunk: Adheesh's Elephant Trunk Throw - heavy wind-up, the trunk whips out far beyond his fists,
+  //         one crushing hit that hurls the opponent a set distance across the stage
+  trunk: { su: 9, act: 7, rec: 18, hits: 1, tick: 99, drive: 5, range: 196, height: 96, top: 186, reachDash: 150,
+           dmgTick: [0, 0], dmgFinal: [12, 1.0], launchVx: 22, launchVy: -6, launch: 48, stop: 7,
+           name: 'TRUNK THROW!', color: '#cfd6dc', voice: true }
 };
 
 preloadAllSprites();
@@ -1189,7 +1197,26 @@ function drawSheetFighter(ctx, f, globalTime) {
       const cfg = BEAST_FINISHERS[f.data.beastFinisher] || BEAST_FINISHERS.kick;
       const fr = f.stateFrame || 0;
       const special = pose('_special') || pose('_kick') || idle;
-      if (f.data.beastFinisher === 'rise') {
+      if (f.data.beastFinisher === 'trunk') {
+        if (fr < cfg.su) {
+          // heavy wind-up: rear back, sink into the stance
+          const p = fr / cfg.su;
+          img = idle;
+          offsetX = -12 * p; rot = -5 * deg * p; sy = 1 - 0.04 * p; sx = 1 + 0.02 * p;
+        } else if (fr < cfg.su + cfg.act) {
+          // the whip: lunge forward, body stretched along the throw
+          const p = (fr - cfg.su) / cfg.act;
+          img = special;
+          offsetX = 8 + 10 * Math.min(1, p * 2);
+          sx = 1.04; sy = 0.98;
+          rot = 2 * deg;
+          ghosts = p < 0.6;
+        } else {
+          const p = Math.min(1, (fr - cfg.su - cfg.act) / cfg.rec);
+          img = p < 0.55 ? special : idle;
+          offsetX = 18 * (1 - p);
+        }
+      } else if (f.data.beastFinisher === 'rise') {
         if (fr < cfg.su) {
           // coil low, weight on the back leg
           const p = fr / cfg.su;
