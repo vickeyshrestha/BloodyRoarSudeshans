@@ -344,6 +344,7 @@
   let shockwaves = [];
   let starbursts = [];
   let clawSlashes = [];   // tiger claw streaks (Munna beast hits, Rising Scrape Up)
+  let tornadoes = [];     // Screw Upper cyclones: a sky-high pillar on hit, a small ground vortex on block
 
   // Saved Options (Difficulty: easy|medium|hard|brutal, Match Time, Blood & Gore)
   const savedOpts = (() => {
@@ -1526,6 +1527,7 @@
     shockwaves = [];
     starbursts = [];
     clawSlashes = [];
+    tornadoes = [];
     particles = [];
     floatingTexts = [];
 
@@ -1631,6 +1633,7 @@
     shockwaves = [];
     starbursts = [];
     clawSlashes = [];
+    tornadoes = [];
     roundTimer = gameOptions.matchTime;
     timerTicks = 0;
     gameMode = 'ROUND_INTRO';
@@ -1793,6 +1796,7 @@
     spawnFloatingText(f.x, f.y - 210, cfg.name, cfg.color);
   }
   function endFinisher(f) {
+    tornadoes.forEach((t) => { if (t.owner === f && !t.released) t.released = performance.now(); });
     f.state = 'idle';
     f.stateFrame = 0;
     f.vx = 0;
@@ -1835,8 +1839,8 @@
       else if (fr > 140) endFinisher(f);
       return;
     }
-    if (kind === 'tiger') {
-      // Tiger Kick (Suwas, human): run-up, then 3 hopping flying knees (one per `tick`). Each knee
+    if (kind === 'tiger' || kind === 'btiger') {
+      // Tiger Kick (Suwas, human & Monkey): run-up, then 3 hopping flying knees (one per `tick`). Each knee
       // drives the opponent back; the 3rd is the finisher. Recovery: follow-through, land, guard.
       const fr = f.stateFrame;
       if (fr < cfg.su) {
@@ -1857,13 +1861,53 @@
         // the knee is out from the rise to just past the apex of each hop
         if (!f.hasHitThisAttack && k >= cfg.kneeOn && k <= cfg.kneeOff) {
           checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
-          if (f.hasHitThisAttack) { f.finHits++; f.finTick = fr; f.vx = f.facing * 1.2; }
+          if (f.hasHitThisAttack) {
+            f.finHits++; f.finTick = fr; f.vx = f.facing * 1.2;
+            if (seg === 2) SoundFX.playAttackVoice(f.data.id, true, true);   // the last knee: a yell
+          }
         }
       } else if (f.y >= STAGE.groundY) {
         f.vx *= 0.6;
       }
       if (fr >= cfg.su + cfg.act + cfg.rec && f.y >= STAGE.groundY) endFinisher(f);
       else if (fr > 160) endFinisher(f);
+      return;
+    }
+    if (kind === 'screw') {
+      // Screw Upper (Suwas's Monkey): coil, spring into a spinning uppercut, hang inside the cyclone
+      // for 5 hits (one per `tick`, each re-armed), then drop and recover
+      const fr = f.stateFrame;
+      const hitEnd = cfg.su + cfg.act;
+      if (fr < cfg.su) {
+        f.vx = f.finDash || 0;
+      } else if (fr < hitEnd) {
+        if (fr === cfg.su) {
+          f.vy = cfg.leap;
+          spawnDust(f.x, STAGE.groundY);
+          spawnDust(f.x + f.facing * 20, STAGE.groundY);
+          SoundFX.playFinisher('cyclone');
+        }
+        f.vx = f.facing * cfg.drive;
+        // hang in the vortex: cancel gravity (physics adds it back) and bleed off the rise
+        f.vy = f.vy * 0.9 - STAGE.gravity;
+        const rel = fr - cfg.su;
+        const seg = Math.min(cfg.hits - 1, Math.floor(rel / cfg.tick));
+        f.finSeg = seg;
+        if (rel % cfg.tick === 0) {
+          f.hasHitThisAttack = false;
+          SoundFX.playFinisher('spin');
+        }
+        if (!f.hasHitThisAttack) {
+          checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+          if (f.hasHitThisAttack) { f.finHits++; f.finTick = fr; }
+        }
+      } else {
+        f.vx *= f.y >= STAGE.groundY ? 0.6 : 0.9;
+        const tw = tornadoes.find((t) => t.owner === f && !t.released);
+        if (tw) tw.released = performance.now();
+      }
+      if (fr >= hitEnd + cfg.rec && f.y >= STAGE.groundY) endFinisher(f);
+      else if (fr > 170) endFinisher(f);
       return;
     }
     if (kind === 'shoryu') {
@@ -2123,7 +2167,7 @@
       const kind = fighter.finKind || fighter.data.beastFinisher;
       const cfg = BEAST_FINISHERS[kind];
       // Hurricane Kick: the 4th rotation is the finisher kick whatever connected before it
-      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' ? (fighter.finSeg || 0) >= 2 : (fighter.finHits || 0) >= cfg.hits - 1;
+      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' || kind === 'btiger' ? (fighter.finSeg || 0) >= 2 : kind === 'screw' ? (fighter.finSeg || 0) >= 4 : (fighter.finHits || 0) >= cfg.hits - 1;
       const d = final ? cfg.dmgFinal : cfg.dmgTick;
       return {
         startup: cfg.su,
@@ -2142,7 +2186,8 @@
         rise: kind === 'rise' || kind === 'tornado',
         tatsu: kind === 'tatsu',
         tatsuStep: fighter.finSeg || 0,
-        tiger: kind === 'tiger',
+        tiger: kind === 'tiger' || kind === 'btiger',
+        screw: kind === 'screw',
         freeze: cfg.freeze || 0,   // fighter-only freeze per connecting hit (sim frames)
         kind,
         color: cfg.color
@@ -2702,6 +2747,11 @@
       }
       // a guarded flying knee still shoves them back across the floor
       if (spec.tiger) defender.guardSlide = attacker.facing * (spec.launch ? 7 : 5.5);
+      if (spec.screw) {
+        tornadoes.push({ x: impactX, y: STAGE.groundY, small: true, born: performance.now() });
+        spawnHitSparks(impactX, impactY, '#d8f6ff', 8);
+        defender.guardSlide = attacker.facing * (spec.launch ? 6 : 2.5);
+      }
     } else {
       defender.health = Math.max(0, defender.health - spec.damage);
       defender.noGravity = false;
@@ -2765,10 +2815,22 @@
       }
       if (spec.tiger && !spec.launch) {
         defender.hitstunFrames = Math.max(defender.hitstunFrames, 34);
-        defender.vx = attacker.facing * BEAST_FINISHERS.tiger.kneeVx;
+        defender.vx = attacker.facing * BEAST_FINISHERS[spec.kind].kneeVx;
         defender.vy = Math.min(defender.vy || 0, -2.2);
         shakeFrames = Math.max(shakeFrames, 10);
         shakeIntensity = Math.max(shakeIntensity, 3);
+      } else if (spec.screw && !spec.launch) {
+        // Screw Upper hits 1-4: the cyclone carries them higher with every hit, kept over its eye
+        const lift = BEAST_FINISHERS.screw.juggleVy[Math.min(3, spec.tatsuStep)];
+        defender.state = 'knockdown';
+        defender.knockdownFrames = 110;
+        defender.launchFrames = Math.max(defender.launchFrames || 0, 30);
+        defender.juggle = 3;
+        defender.vy = spec.tatsuStep === 0 ? lift : Math.min(defender.vy, 0) + lift;
+        defender.vx = attacker.facing * 1.4;
+        spawnHitSparks(impactX, impactY, '#d8f6ff', 12);
+        shakeFrames = Math.max(shakeFrames, 12);
+        shakeIntensity = Math.max(shakeIntensity, 4);
       } else if (spec.tatsu && !spec.launch) {
         // Hurricane Kick climbing juggle: each spin lifts them higher (-8, then a further -6, -5)
         const lift = (BEAST_FINISHERS.tatsu.juggleVy || [-8, -6, -5])[Math.min(2, spec.tatsuStep)];
@@ -2825,6 +2887,16 @@
       }
     }
 
+    // Screw Upper connected (not guarded): raise the sky-high tornado pillar at their feet
+    if (spec.screw && defender.state !== 'block' && !tornadoes.some((t) => t.owner === attacker && !t.released)) {
+      tornadoes.push({ x: defender.x, y: STAGE.groundY, owner: attacker, target: defender, born: performance.now() });
+    }
+    if (spec.screw && spec.launch) {
+      const tw = tornadoes.find((t) => t.owner === attacker && !t.released);
+      if (tw) tw.released = performance.now() + 250;
+      shakeFrames = Math.max(shakeFrames, 20);
+      shakeIntensity = Math.max(shakeIntensity, 10);
+    }
     if (spec.freeze && attacker.hasHitThisAttack) {
       // Cinematic multi-strike finishers (Hurricane Kick 0.3 s, Tiger Kick 0.2 s): each connecting
       // strike, finisher included, holds both fighters; the timer, effects and stage keep moving
@@ -2836,7 +2908,46 @@
     }
   }
 
+  // Screw Upper tornado: frames 1-3 rise, 4-6 loop while the move holds, 7-8 dissolve after release.
+  // The pillar is stretched to reach the top of the screen whatever the camera zoom; a guarded hit
+  // gets a small ground-level vortex that plays straight through
+  const TORNADO_RISE = 330, TORNADO_LOOP = 110, TORNADO_FADE = 520;
+  function drawTornadoes() {
+    const now = performance.now();
+    for (let i = tornadoes.length - 1; i >= 0; i--) {
+      const t = tornadoes[i];
+      const age = now - t.born;
+      let frame, alpha = 0.88;
+      if (t.small) {
+        frame = Math.min(8, 1 + Math.floor(age / 70));
+        if (age > 640) { tornadoes.splice(i, 1); continue; }
+      } else if (t.released && now >= t.released) {
+        const k = (now - t.released) / TORNADO_FADE;
+        if (k >= 1) { tornadoes.splice(i, 1); continue; }
+        frame = 6 + Math.min(2, Math.floor(k * 3));
+        alpha = 0.88 * (1 - k * 0.5);
+      } else if (age < TORNADO_RISE) {
+        frame = 1 + Math.floor((age / TORNADO_RISE) * 3);
+      } else {
+        frame = 4 + (Math.floor((age - TORNADO_RISE) / TORNADO_LOOP) % 3);
+        if (age > 6000) t.released = now;   // safety: never linger
+      }
+      const img = getFxSprite('fx_tornado' + frame);
+      if (!img) continue;
+      if (t.target && !t.released) t.x += (t.target.x - t.x) * 0.15;   // stays under them
+      const topY = STAGE.groundY - STAGE.groundY / VIEW.zoom - 30;       // the top edge of the view
+      const h = t.small ? 170 : (t.y - topY) * Math.min(1, 0.35 + age / TORNADO_RISE * 0.65);
+      const w = t.small ? 140 : 300;
+      const wob = Math.sin(now * 0.02) * (t.small ? 2 : 6);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(img, t.x - w / 2 + wob, t.y - h + 6, w, h);
+      ctx.restore();
+    }
+  }
+
   function handleKO(winner, loser) {
+    tornadoes.forEach((t) => { if (!t.released) t.released = performance.now() + 300; });
     loser.state = 'ko';
     // Default KO: knocked back a couple of metres in a short arc, then a skid.
     // A finishing move that already launched harder (Rising Dragon, Soaring Kick...) keeps its launch.
@@ -3631,6 +3742,7 @@
   }
 
   function renderEffects() {
+    drawTornadoes();
     // Floor Blood Splatters
     for (let i = bloodStains.length - 1; i >= 0; i--) {
       const st = bloodStains[i];

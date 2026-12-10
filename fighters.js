@@ -255,9 +255,16 @@ const FIGHTERS = [
     humanSheet: true,
     humanChain: { window: 60, kick: 'tiger', punch: 'tiger' },
     humanExtra: ['_tiger1', '_tiger2', '_tiger3', '_tiger4', '_tiger5', '_tiger6', '_tiger7', '_tiger8'],
+    // Monkey: 14-pose Muay Thai beast sheet + 8 special poses. Beast branching chain (60-frame window,
+    // confirmed contact): 3rd input a KICK -> Tiger Kick (3 flying knees), a PUNCH -> Screw Upper
+    // (5-hit spinning uppercut that raises a sky-high tornado). Every hit freezes both fighters 0.2 s
+    beastSheet: true,
+    beastChain: { window: 60, punch: 'screw', kick: 'btiger' },
+    beastExtra: ['_jump_punch', '_jump_kick', '_hit', '_screw1', '_screw2', '_screw3', '_screw4', '_btiger1', '_btiger2', '_btiger3', '_btiger4'],
+    tail: true,
     beastName: 'Monkey',
     portraitSrc: 'assets/Suwas.jpg',
-    desc: 'Relentless Muay Thai brawler: 3-hit chains end in a Tiger Kick flying-knee rush; unleashes agile Monkey ferocity.',
+    desc: 'Relentless Muay Thai brawler: 3-hit chains end in a Tiger Kick flying-knee rush; his Monkey adds the 5-hit Screw Upper tornado.',
     stats: { speed: 9, power: 7, range: 7, health: 102, jumpForce: -14.5, scale: 1.0 },
     palette: {
       skin: '#b8825e',
@@ -338,7 +345,7 @@ function getFighterById(id) {
 // Preload multi-action PNG sprites from assets/sprites/
 // Actions: '' (idle), '_punch', '_kick' for both 'human' and 'beast' forms
 const SPRITE_CACHE = {};
-const SPRITE_VERSION = '14';
+const SPRITE_VERSION = '15';
 
 function preloadAllSprites() {
   const loadSpriteKey = (key) => {
@@ -436,7 +443,9 @@ function preloadAllSprites() {
     'suwas_beast_crouch',
     'suwas_beast_low_punch',
     'suwas_beast_low_kick',
-    'suwas_beast_ko'
+    'suwas_beast_ko',
+    // Screw Upper tornado pillar (8-frame VFX: rising, fully formed, dissolving)
+    'fx_tornado1', 'fx_tornado2', 'fx_tornado3', 'fx_tornado4', 'fx_tornado5', 'fx_tornado6', 'fx_tornado7', 'fx_tornado8'
   ].forEach(loadSpriteKey);
 }
 
@@ -493,6 +502,20 @@ const BEAST_FINISHERS = {
            range: 118, height: 190, top: 240, reachDash: 70, kneeVx: 10,
            dmgTick: [3, 0.3], dmgFinal: [5, 0.5], launchVx: 7, launchVy: -5, launch: 24, stop: 0,
            freeze: 16, name: 'TIGER KICK!', color: '#ffcf6b' },
+  //  btiger: Suwas's Monkey Tiger Kick (beast chain, 3rd input a kick) - the same 3 hopping flying
+  //          knees with beast power: moderate damage, 0.2 s freeze per knee, pushed back several feet
+  btiger: { su: 7, act: 63, rec: 16, hits: 3, tick: 21, hop: -5, drive: 5, kneeOn: 4, kneeOff: 15,
+            range: 128, height: 200, top: 250, reachDash: 75, kneeVx: 12,
+            dmgTick: [2, 0.25], dmgFinal: [4, 0.4], launchVx: 9, launchVy: -6, launch: 30, stop: 0,
+            freeze: 16, name: 'TIGER KICK!', color: '#ffcf6b' },
+  //  screw: Suwas's Monkey Screw Upper (beast chain, 3rd input a punch) - coiled wind-up, a spinning
+  //         close-range uppercut that rises and hangs inside a cyclone: 5 hits (one per `tick`), each
+  //         freezing both fighters 0.2 s; on hit a tornado pillar to the top of the screen lifts the
+  //         opponent higher on hits 1-4 and the 5th blasts them away. Guarded: a small ground vortex
+  screw: { su: 9, act: 50, rec: 16, hits: 5, tick: 10, leap: -6.5, drive: 1.6, range: 125, height: 560, top: 540,
+           reachDash: 55, juggleVy: [-9, -6, -5, -5],
+           dmgTick: [2, 0.25], dmgFinal: [6, 0.6], launchVx: 17, launchVy: -9, launch: 50, stop: 0,
+           freeze: 16, name: 'SCREW UPPER!', color: '#cfeeff' },
   //  shoryu: Vickey's Rising Dragon uppercut (human chain, 3rd input a punch) - invincible crouch,
   //          one rising hit through the peak that launches the opponent high, vulnerable on the fall
   shoryu: { su: 6, act: 16, rec: 16, hits: 1, tick: 99, leap: -14, drive: 3.2, range: 130, height: 260, top: 260, reachDash: 40,
@@ -509,6 +532,11 @@ const BEAST_FINISHERS = {
             dmgTick: [0, 0], dmgFinal: [12, 1.0], launchVx: 32, launchVy: -8, launch: 90, stop: 8,
             name: 'SOARING KICK!', color: '#9fd0ff' }
 };
+// a loaded VFX sprite (assets/sprites/<key>.png) or null
+function getFxSprite(key) {
+  const e = SPRITE_CACHE[key];
+  return e && !e.error && (e.loaded || (e.img.complete && e.img.naturalWidth > 0)) ? e.img : null;
+}
 // which chain finisher a fighter is performing (human chains pick it per combo; beasts have one)
 function finKindOf(f) {
   return f.finKind || f.data.beastFinisher;
@@ -1267,6 +1295,46 @@ function drawSheetFighter(ctx, f, globalTime) {
           const p = Math.min(1, (fr - cfg.su - cfg.act) / cfg.rec);
           img = p < 0.55 ? pose('_tatsu4') || idle : idle;
           offsetX = 10 * (1 - p);
+        }
+      } else if (kindF === 'screw') {
+        // Screw Upper: windup crouch -> launch -> vortex spin (hits) -> recover / land
+        const hitEnd = cfg.su + cfg.act;
+        if (fr < cfg.su) {
+          const p = fr / cfg.su;
+          img = pose('_screw1') || idle;
+          sy = 1 - 0.06 * p; sx = 1 + 0.04 * p; rot = -4 * deg * p;
+        } else if (fr < cfg.su + 6) {
+          img = pose('_screw2') || idle;
+          sy = 1.05; sx = 0.96; ghosts = true;
+        } else if (fr < hitEnd) {
+          img = pose('_screw3') || pose('_screw2') || idle;
+          // corkscrewing in the cyclone: a fast wobble and a slight stretch
+          rot = Math.sin(fr * 0.9) * 5 * deg;
+          sx = 1 + Math.sin(fr * 0.9) * 0.04;
+          sy = 1.03;
+          ghosts = true;
+        } else {
+          img = airborne ? pose('_screw2') || idle : pose('_screw4') || idle;
+          if (!airborne) sy = 0.97;
+        }
+      } else if (kindF === 'btiger') {
+        // Monkey Tiger Kick: prep -> knee 1 -> knee 2 -> knee 3 impact -> land
+        if (fr < cfg.su) {
+          const p = fr / cfg.su;
+          img = pose('_btiger1') || idle;
+          rot = 4 * deg * p; sy = 1 - 0.04 * p;
+        } else if (fr < cfg.su + cfg.act) {
+          const rel = fr - cfg.su;
+          const seg = Math.min(2, Math.floor(rel / cfg.tick));
+          const k = rel % cfg.tick;
+          const kneeOut = k >= cfg.kneeOn - 2;
+          img = kneeOut ? pose('_btiger' + (seg + 2)) || pose('_kick') || idle : pose('_jump') || idle;
+          rot = (kneeOut ? 6 - Math.min(1, (k - cfg.kneeOn) / 10) * 4 : 2) * deg;
+          sx = kneeOut ? 1.03 : 1;
+          ghosts = kneeOut;
+        } else {
+          img = airborne ? pose('_jump') || idle : (fr - cfg.su - cfg.act) < cfg.rec * 0.6 ? pose('_btiger1') || idle : idle;
+          if (!airborne && (fr - cfg.su - cfg.act) < cfg.rec * 0.6) sy = 0.97;
         }
       } else if (kindF === 'tiger') {
         // Tiger Kick: guard -> run-up -> knee 1 (_tiger3) -> knee 2 (_tiger4) -> knee 3 impact (_tiger5)
