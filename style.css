@@ -2594,3 +2594,34 @@ body.versus-match #hud-score-box { display: none; }
   }
   .roar-screen.has-art { padding-bottom: clamp(70px, 14vh, 140px); }
 }
+
+/* Sony Trinitron CRT look: aperture-grille RGB phosphor ramps + scanlines + CRT glass vignette.
+   Same values as the Injured Dragons filter (its toned-down default). */
+#arcade-frame.filter-trinitron::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 35;
+  background:
+    radial-gradient(ellipse at center, transparent 62%, rgba(0, 0, 0, 0.27) 100%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(0, 0, 0, 0.17) 0px,
+      rgba(0, 0, 0, 0.17) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 60, 60, 0.033) 0px,
+      rgba(60, 255, 100, 0.029) 2px,
+      rgba(80, 140, 255, 0.033) 4px,
+      rgba(255, 60, 60, 0.033) 6px
+    );
+  box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.29);
+}
+#arcade-frame.filter-trinitron #game-canvas,
+#arcade-frame.filter-trinitron #stage3d-canvas {
+  filter: contrast(1.039) saturate(1.078) brightness(1.02);
+}
