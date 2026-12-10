@@ -2583,14 +2583,31 @@ body.versus-match #hud-score-box { display: none; }
   from { opacity: 0; transform: scale(1.12); filter: brightness(2.2) saturate(0.4); }
   to { opacity: 1; transform: scale(1); filter: none; }
 }
-/* Portrait phones: keep the logo and the centre fighters, fade the art into the dark lower half */
+/* Portrait phones: the whole key art (logo + all six fighters) fits the width, centred; a blurred, darkened
+   cover-crop of the same art fills the screen behind it, and the bottom darkens for PRESS START */
 @media (orientation: portrait) {
   .roar-art {
-    background-size: auto 66vh;
-    background-position: center top;
+    background: #030205;
+  }
+  .roar-art::before {
+    /* blurred fill (own layer so the blur never touches the sharp art) */
+    content: '';
+    position: absolute;
+    inset: -30px;
+    background: url('assets/title_art.webp?v=1') center 40% / cover no-repeat;
+    filter: blur(16px) brightness(0.42) saturate(1.1);
   }
   .roar-art::after {
-    background: linear-gradient(180deg, rgba(3, 2, 5, 0) 0%, rgba(3, 2, 5, 0) 48vh, #030205 66vh);
+    /* the sharp art, full width (a hair wider so the frame edge trims only empty street), soft top/bottom edges */
+    inset: auto;
+    left: -3vw;
+    right: -3vw;
+    top: calc(42% - 29.8vw);
+    height: 59.6vw;
+    background: url('assets/title_art.webp?v=1') center / 100% 100% no-repeat;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 9%, #000 86%, transparent 100%);
+    mask-image: linear-gradient(180deg, transparent 0%, #000 9%, #000 86%, transparent 100%);
+    box-shadow: none;
   }
   .roar-screen.has-art { padding-bottom: clamp(70px, 14vh, 140px); }
 }
