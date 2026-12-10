@@ -27,6 +27,8 @@ const FIGHTERS = [
   {
     id: 'nirbhaya',
     name: 'Nirbhaya Risal',
+    humanSheet: true,
+    sheetCoat: 0.3, // loose beach shirt: light fabric sway
     beastName: 'Ant',
     portraitSrc: 'assets/Nirbhaya.jpg',
     desc: 'Armored chitinous brawler with serrated mandibles & rapid strikes.',
@@ -240,7 +242,7 @@ function getFighterById(id) {
 // Preload multi-action PNG sprites from assets/sprites/
 // Actions: '' (idle), '_punch', '_kick' for both 'human' and 'beast' forms
 const SPRITE_CACHE = {};
-const SPRITE_VERSION = '7';
+const SPRITE_VERSION = '8';
 
 function preloadAllSprites() {
   const loadSpriteKey = (key) => {
@@ -279,6 +281,8 @@ function preloadAllSprites() {
     'munna_beast_low_punch',
     'munna_beast_low_kick',
     'munna_beast_ko',
+    'nirbhaya_human_low_punch',
+    'nirbhaya_human_low_kick',
     'nirbhaya_human_ko',
     'nirbhaya_beast_ko',
     'dinesh_human_ko',
