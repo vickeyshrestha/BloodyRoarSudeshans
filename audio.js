@@ -615,6 +615,12 @@ const SoundFX = (() => {
         playNoiseBurst(0.32, 1400, 0.26, 'bandpass');
         playNoiseBurst(0.22, 2600, 0.14, 'bandpass', 0.12);
         playTone(260, 620, 0.26, 'triangle', 0.08);
+      } else if (kind === 'cyclone') {
+        // Screw Upper: a howling wind vortex - layered band-passed gusts rising in pitch + a low roar
+        for (let i = 0; i < 6; i++) playNoiseBurst(0.42, 500 + i * 260, 0.2, 'bandpass', i * 0.11);
+        playTone(220, 880, 0.9, 'sawtooth', 0.05);
+        playTone(330, 1320, 0.9, 'triangle', 0.06, 0.08);
+        playNoiseBurst(0.9, 260, 0.22, 'lowpass');
       } else if (kind === 'hop') {
         playNoiseBurst(0.2, 500, 0.2, 'lowpass');
         playTone(140, 220, 0.18, 'sine', 0.14);
