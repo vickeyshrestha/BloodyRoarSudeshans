@@ -1917,7 +1917,7 @@
       if (!attacker.isBeast) attacker.beastGauge = Math.min(100, attacker.beastGauge + 1.5);
       if (!defender.isBeast) defender.beastGauge = Math.min(100, defender.beastGauge + 5);
 
-      SoundFX.playHit(spec.heavy);
+      SoundFX.playImpact(/kick/.test(attacker.state) ? 'kick' : 'punch', spec.heavy);
       SoundFX.playHitVoice(defender.data.id, defender.isBeast);
       spawnHitSparks(impactX, impactY, spec.heavy ? '#ff4d6d' : '#ffd369', spec.heavy ? 18 : 11);
       if (gameOptions.bloodGore) {
