@@ -339,6 +339,7 @@
   let floatingTexts = [];
   let shockwaves = [];
   let starbursts = [];
+  let clawSlashes = [];   // tiger claw streaks (Munna beast hits, Rising Scrape Up)
 
   // Saved Options (Difficulty: easy|medium|hard|brutal, Match Time, Blood & Gore)
   const savedOpts = (() => {
@@ -1294,6 +1295,7 @@
     bloodStains = [];
     shockwaves = [];
     starbursts = [];
+    clawSlashes = [];
     particles = [];
     floatingTexts = [];
 
@@ -1373,6 +1375,7 @@
       f.finHits = 0;
       f.slamLanded = false;
       f.wallBounce = false;
+      f.juggle = 0;
       f.noGravity = false;
       f.hitFlash = 0;
       f.aiCooldown = 30;
@@ -1387,6 +1390,7 @@
     floatingTexts = [];
     shockwaves = [];
     starbursts = [];
+    clawSlashes = [];
     roundTimer = gameOptions.matchTime;
     timerTicks = 0;
     gameMode = 'ROUND_INTRO';
@@ -1524,9 +1528,10 @@
       spawnDust(f.x, STAGE.groundY);
       spawnDust(f.x - f.facing * 18, STAGE.groundY);
     } else {
-      // crescent kick: dash through the startup so the spin opens right on top of the opponent
+      // kick / rise: dash through the startup so the move opens right on top of the opponent
       f.vx = 0;
-      f.finDash = f.facing * Math.max(0, Math.min(11, (Math.abs(opponent.x - f.x) - 85) / cfg.su));
+      f.finDash = f.facing * Math.max(0, Math.min(11, (Math.abs(opponent.x - f.x) - (kind === 'rise' ? 70 : 85)) / cfg.su));
+      f.finLand = 0;
     }
     SoundFX.playFinisher(kind === 'slam' ? 'hop' : 'spin');
     SoundFX.playAttackVoice(f.data.id, true, true);
@@ -1566,6 +1571,32 @@
       f.slamFrame++;
       if (!f.hasHitThisAttack && f.slamFrame <= cfg.act) checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
       if (f.slamFrame >= cfg.act + cfg.rec) endFinisher(f);
+      return;
+    }
+    if (kind === 'rise') {
+      // Rising Scrape Up: leap at the end of the coil, flurry of rising claws during the ascent
+      if (f.stateFrame < cfg.su) {
+        f.vx = f.finDash || 0;
+      } else if (f.stateFrame === cfg.su) {
+        f.vy = cfg.leap;
+        f.vx = f.facing * cfg.drive;
+        spawnDust(f.x, STAGE.groundY);
+        spawnDust(f.x - f.facing * 20, STAGE.groundY);
+        SoundFX.playFinisher('spin');
+      }
+      const activeR = f.stateFrame >= cfg.su && f.stateFrame < cfg.su + cfg.act;
+      if (activeR) {
+        if (f.hasHitThisAttack && f.finHits < cfg.hits && f.stateFrame - f.finTick >= cfg.tick) f.hasHitThisAttack = false;
+        if (!f.hasHitThisAttack && f.finHits < cfg.hits) {
+          checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+          if (f.hasHitThisAttack) { f.finHits++; f.finTick = f.stateFrame; }
+        }
+      }
+      if (f.stateFrame > cfg.su + 2 && f.y >= STAGE.groundY) {
+        f.vx *= 0.5;
+        f.finLand = (f.finLand || 0) + 1;
+        if (f.finLand >= cfg.rec) endFinisher(f);
+      } else if (f.stateFrame > 120) endFinisher(f);
       return;
     }
     // crescent kick: drive forward through the active spin, re-arming every `tick` frames
@@ -1739,6 +1770,7 @@
         multi: cfg.hits > 1,
         launch: final ? cfg : null,
         slam: kind === 'slam',
+        rise: kind === 'rise',
         color: cfg.color
       };
     }
@@ -2235,7 +2267,9 @@
   }
 
   function checkAttackHit(attacker, defender, spec) {
-    if (defender.state === 'ko' || defender.state === 'transform' || defender.state === 'knockdown') return;
+    // juggle: a Rising-Scrape-launched opponent can be hit again while still airborne
+    const juggling = defender.state === 'knockdown' && defender.juggle > 0 && defender.y < STAGE.groundY - 12;
+    if (defender.state === 'ko' || defender.state === 'transform' || (defender.state === 'knockdown' && !juggling)) return;
     // Sidestep: the attack travels down the old fight line and whiffs
     if (defender.sideEvade > 0) return;
     if (defender.drillInvuln > 0) return;            // Drill Talon ascent i-frames
@@ -2263,11 +2297,11 @@
     const impactX = Math.max(hurtbox.x, Math.min(hurtbox.x + hurtbox.w, hitbox.x + (attacker.facing === 1 ? hitbox.w * 0.75 : hitbox.w * 0.25)));
     const impactY = hitbox.y + hitbox.h * 0.5;
 
-    const defenderCanBlock =
+    const defenderCanBlock = !juggling && (
       defender.state === 'block' ||
       (defender.holdingBack &&
         defender.y >= STAGE.groundY - 1 &&
-        (defender.state === 'idle' || defender.state === 'walk' || defender.state === 'crouch'));
+        (defender.state === 'idle' || defender.state === 'walk' || defender.state === 'crouch')));
     if (defenderCanBlock) {
       defender.state = 'block';
       defender.vx = 0;
@@ -2334,6 +2368,24 @@
         hitstopFrames = 3;
         spawnHitSparks(impactX, impactY, spec.color, 8);
       }
+      if (spec.rise) {
+        clawSlashes.push({ x: impactX, y: impactY, dir: attacker.facing, life: 12, maxLife: 12, rise: true });
+        // the claw flurry drags the opponent up with the climb
+        if (!spec.finisher) { defender.vy = -5.5; defender.vx = attacker.facing * 2.2; }
+      } else if (attacker.isBeast && attacker.data.id === 'munna' && /punch|kick/.test(attacker.state)) {
+        clawSlashes.push({ x: impactX, y: impactY, dir: attacker.facing, life: 9, maxLife: 9 });
+      }
+      if (juggling && !spec.launch) {
+        // air follow-up: keep them airborne a little longer (max 3 juggle hits), reduced damage
+        if (defender.health > 0) defender.health = Math.min(defender.maxHealth, defender.health + Math.round(spec.damage * 0.3));
+        defender.state = 'knockdown';
+        defender.knockdownFrames = 100;
+        defender.launchFrames = Math.max(defender.launchFrames || 0, 30);
+        defender.vy = Math.min(defender.vy, -6.5);
+        defender.vx = attacker.facing * 3;
+        defender.juggle--;
+        spawnFloatingText(defender.x, defender.y - 180, 'JUGGLE!', '#ffb347');
+      }
       if (spec.launch) {
         // chain finisher: long hit-stop, big shake, then the opponent is launched into a hard
         // knockdown (the kick bounces them off the wall; the slam sends them skidding far away)
@@ -2344,7 +2396,9 @@
         defender.launchFrames = L.launch;
         defender.vx = attacker.facing * L.launchVx;
         defender.vy = L.launchVy;
-        defender.wallBounce = !spec.slam;
+        defender.wallBounce = !spec.slam && !spec.rise;
+        defender.juggle = spec.rise ? 3 : 0;          // airborne follow-ups allowed until they land
+        if (spec.rise) defender.knockdownFrames = 110;  // hard knockdown when they crash down
         shockwaves.push({ x: impactX, y: impactY, r: 10, maxR: spec.slam ? 130 : 100, color: L.color, alpha: 0.95 });
         SoundFX.playFinisher('impact');
       }
@@ -2523,6 +2577,7 @@
       if (f.vy > 2.5) spawnDust(f.x, STAGE.groundY);
       // body slams into the floor: knockdowns, launches and KOs
       if (f.vy > 1.5 && (f.state === 'ko' || f.state === 'knockdown')) SoundFX.playFall(f.state === 'ko' || f.vy > 6);
+      if (f.juggle && f.vy > 0) f.juggle = 0;
       f.y = STAGE.groundY;
       f.vy = 0;
     }
@@ -3104,6 +3159,30 @@
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.restore();
+    }
+
+    // Tiger claw streaks: three parallel curved slashes (rising ones sweep upward)
+    for (let i = clawSlashes.length - 1; i >= 0; i--) {
+      const c = clawSlashes[i];
+      c.life--;
+      if (c.life <= 0) { clawSlashes.splice(i, 1); continue; }
+      const r = c.life / c.maxLife;
+      const grow = 1 - r;
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.scale(c.dir, 1);
+      ctx.rotate(c.rise ? -1.15 : -0.45);
+      ctx.globalCompositeOperation = 'lighter';
+      for (let k = -1; k <= 1; k++) {
+        const len = 70 + grow * 40;
+        ctx.strokeStyle = `rgba(255, ${200 + k * 20}, 150, ${(0.9 * r).toFixed(2)})`;
+        ctx.lineWidth = 4.5 * r + 1;
+        ctx.beginPath();
+        ctx.moveTo(-len / 2, k * 13);
+        ctx.quadraticCurveTo(0, k * 13 - 16, len / 2, k * 13);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
