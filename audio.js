@@ -95,6 +95,10 @@ const SoundFX = (() => {
   // zero-latency, overlap freely, and the clips' leading silence is skipped automatically ----
   const SAMPLE_SRC = {
     fight: 'assets/sfx/fight_voice.mp3',
+    round1: 'assets/sfx/round1_voice.mp3',
+    round2: 'assets/sfx/round2_voice.mp3',
+    round3: 'assets/sfx/final_round_voice.mp3',
+    ko: 'assets/sfx/ko_voice.mp3',
     punch: 'assets/sfx/punch_impact.mp3',
     kick: 'assets/sfx/kick_impact.mp3',
     block: 'assets/sfx/block.mp3'
@@ -102,7 +106,7 @@ const SoundFX = (() => {
   const sampleBytes = {};
   const samples = {};
   Object.entries(SAMPLE_SRC).forEach(([key, src]) => {
-    fetch(`${src}?v=1`)
+    fetch(`${src}?v=2`)
       .then((r) => (r.ok ? r.arrayBuffer() : null))
       .then((bytes) => {
         if (!bytes) return;
@@ -565,6 +569,7 @@ const SoundFX = (() => {
     },
     playRoundAnnounce(roundNum = 1) {
       if (muted) return;
+      if (playSample(roundNum === 1 ? 'round1' : roundNum === 2 ? 'round2' : 'round3', 1.2)) return;
       const key = roundNum === 1 ? '1' : roundNum === 2 ? '2' : 'final';
       const src =
         key === '1'
@@ -596,7 +601,12 @@ const SoundFX = (() => {
       playTone(330, 440, 0.12, 'square', 0.10);
       playTone(440, 660, 0.18, 'square', 0.12, 0.12);
     },
-    playKO() {
+    // KO call only on a real knockout; a time-over just gets the low impact thud
+    playKO(voice = true) {
+      if (!muted && (!voice || playSample('ko', 1.25))) {
+        playNoiseBurst(0.42, 550, 0.3, 'lowpass');
+        return;
+      }
       if (!muted) {
         if (!koVoice) {
           koVoice = new Audio('assets/knockout.wav');
