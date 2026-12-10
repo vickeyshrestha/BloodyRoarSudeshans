@@ -2797,8 +2797,11 @@
 
   function handleKO(winner, loser) {
     loser.state = 'ko';
-    loser.vx = winner.facing * 6;
-    loser.vy = -4.5;
+    // Default KO: knocked back a couple of metres in a short arc, then a skid.
+    // A finishing move that already launched harder (Rising Dragon, Soaring Kick...) keeps its launch.
+    const koVx = winner.facing * 6.5, koVy = -6;
+    loser.vx = Math.sign(loser.vx) === winner.facing && Math.abs(loser.vx) > Math.abs(koVx) ? loser.vx : koVx;
+    loser.vy = Math.min(loser.vy || 0, koVy);
     // Cornered against the wall: the finishing blow smashes them through the fence and far beyond
     const dir = winner.facing;
     const hurricaneKO = winner.state === 'finisher' && winner.finKind === 'tatsu';
@@ -3052,7 +3055,10 @@
     if (f.state === 'knockdown') {
       // Launched by a Beast eruption: barely any drag in the air, then a long skid on landing
       f.vx *= f.launchFrames > 0 ? (f.y < STAGE.groundY ? 0.995 : 0.975) : 0.94;
-    } else if ((f.state === 'hitstun' || f.state === 'ko') && !f.ringOut) {
+    } else if (f.state === 'ko' && !f.ringOut) {
+      // KO body: carried through the air, then skids to a stop
+      f.vx *= f.y < STAGE.groundY ? 0.985 : 0.88;
+    } else if (f.state === 'hitstun' && !f.ringOut) {
       f.vx *= 0.86;
     } else if (f.state === 'victory' && f.y >= STAGE.groundY) {
       // the winner plants their feet: no sliding off on leftover walk / attack momentum
