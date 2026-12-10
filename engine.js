@@ -1283,7 +1283,7 @@
   function startMatch(f1Data, f2Data) {
     bannerTimer = 0;
     postMatchCallback = null;
-    if (fightBanner) fightBanner.classList.add('hidden');
+    if (fightBanner) hideBanners();
     hitstopFrames = 0;
     timerTicks = 0;
     isPaused = false;
@@ -1402,7 +1402,52 @@
     SoundFX.playRoundAnnounce(roundNumber);
   }
 
+  // Announcement art: these titles use the PNG banners (preloaded); anything else (TIME OVER, DRAW)
+  // keeps the styled text banner. A title whose image failed / is missing falls back to text too.
+  const BANNER_ART = {
+    'ROUND 1': 'round_1', 'ROUND 2': 'round_2', 'FINAL ROUND': 'final_round', 'FIGHT!': 'fight',
+    'K.O.!': 'ko', 'YOU WIN!': 'you_win'
+    // 'YOU LOSE!': 'you_lose' - add once assets/banners/you_lose.webp exists (text banner until then)
+  };
+  const BANNER_SHAKE = new Set(['ko', 'final_round']);
+  const bannerImgs = {};
+  Object.values(BANNER_ART).forEach((k) => {
+    const im = new Image();
+    im.decoding = 'async';
+    im.onload = () => { im.__ok = true; };
+    im.src = `assets/banners/${k}.webp?v=1`;
+    bannerImgs[k] = im;
+  });
+  const imgBanner = document.getElementById('img-banner');
+  const imgBannerImg = document.getElementById('img-banner-img');
+  let imgBannerOutAt = 0;
+
+  function hideBanners() {
+    fightBanner.classList.add('hidden');
+    imgBanner.classList.add('hidden');
+    imgBanner.classList.remove('in', 'out', 'shake');
+  }
+
   function showBanner(main, sub = '', duration = 75) {
+    const key = BANNER_ART[main];
+    const art = key && bannerImgs[key];
+    if (art && art.__ok) {
+      fightBanner.classList.add('hidden');
+      imgBannerImg.src = art.src;
+      imgBanner.classList.remove('hidden', 'in', 'out', 'shake');
+      void imgBanner.offsetWidth;
+      imgBanner.classList.add('in');
+      if (BANNER_SHAKE.has(key)) {
+        imgBanner.classList.add('shake');
+        shakeFrames = Math.max(shakeFrames, 14);
+        shakeIntensity = Math.max(shakeIntensity, 6);
+      }
+      imgBannerOutAt = Math.min(16, Math.floor(duration / 3));   // start the zoom-out ~0.2s before the end
+      bannerTimer = duration;
+      return;
+    }
+    imgBanner.classList.add('hidden');
+    imgBannerOutAt = 0;
     fightBannerText.textContent = main;
     fightBannerSub.textContent = sub;
     fightBanner.classList.remove('hidden', 'flash');
@@ -3355,8 +3400,12 @@
 
     if (bannerTimer > 0) {
       bannerTimer--;
+      if (imgBannerOutAt && bannerTimer === imgBannerOutAt) {
+        imgBanner.classList.remove('in', 'shake');
+        imgBanner.classList.add('out');
+      }
       if (bannerTimer <= 0) {
-        fightBanner.classList.add('hidden');
+        hideBanners();
         if (gameMode === 'ROUND_END') {
           finishRoundTransition();
         } else if (gameMode === 'POST_MATCH_BANNER' && postMatchCallback) {
