@@ -363,6 +363,103 @@
   const keysHeld = new Set();
   const keysJustPressed = new Set();
 
+  // ---- Controllers (PC only) + per-player input for local 2-player VERSUS ----
+  // 1P: keyboard and every connected pad drive P1. 2P: two pads -> P1 = pad 1 (+ keyboard), P2 = pad 2;
+  // one pad -> P1 = keyboard, P2 = the pad. VERSUS cannot start without at least one controller.
+  const GP = window.GamepadInput && window.GamepadInput.enabled ? window.GamepadInput : null;
+  let versusMode = false;
+  let versusSelectPhase = 1; // 1 = P1 picking, 2 = P2 picking
+  let versusP1Data = null;
+  const PLAYER_INPUT = [{ held: new Set(), just: new Set() }, { held: new Set(), just: new Set() }];
+  function mergeInput(dst, held, just) {
+    held.forEach((c) => dst.held.add(c));
+    just.forEach((c) => dst.just.add(c));
+  }
+  function rebuildPlayerInputs() {
+    const [a, b] = PLAYER_INPUT;
+    a.held.clear(); a.just.clear(); b.held.clear(); b.just.clear();
+    mergeInput(a, keysHeld, keysJustPressed);
+    const pads = GP ? GP.list() : [];
+    if (!versusMode) pads.forEach((pd) => mergeInput(a, pd.held, pd.just));
+    else if (pads.length >= 2) { mergeInput(a, pads[0].held, pads[0].just); mergeInput(b, pads[1].held, pads[1].just); }
+    else if (pads.length === 1) mergeInput(b, pads[0].held, pads[0].just);
+  }
+  function inputOf(f) {
+    return PLAYER_INPUT[f === p2 ? 1 : 0];
+  }
+  function versusDeviceLabel() {
+    const n = GP ? GP.count() : 0;
+    return n >= 2 ? 'P1: CONTROLLER 1  \u2022  P2: CONTROLLER 2' : 'P1: KEYBOARD  \u2022  P2: CONTROLLER';
+  }
+
+  const PAD_FIGHT_MODES = ['FIGHT', 'ROUND_INTRO', 'ROUND_END'];
+  function handlePadStart(padIdx) {
+    if (PAD_FIGHT_MODES.includes(gameMode)) { togglePause(); return; }
+    handlePadMenu('Enter', padIdx);
+  }
+  function handlePadMenu(code, padIdx) {
+    if (document.body.classList.contains('intro-active')) {
+      if (code === 'Enter' || code === 'Escape') {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: code, code, bubbles: true }));
+      }
+      return;
+    }
+    if (isPaused) {
+      if (code === 'Escape') togglePause();
+      else padNavigateDom(code, pauseScreen);
+      return;
+    }
+    if (PAD_FIGHT_MODES.includes(gameMode) || gameMode === 'POST_MATCH_BANNER') return;
+    if (['TITLE', 'STORY', 'SELECT', 'STAGE_SELECT', 'VS', 'BOSS_INTRO'].includes(gameMode)) {
+      handleMenuKey(code);
+      return;
+    }
+    padNavigateDom(code);
+  }
+  // Button menus (main menu, options, results, credits): D-pad moves a highlight, A/Cross presses it
+  let padFocusEl = null;
+  function padNavigateDom(code, rootEl) {
+    const root = rootEl || [...document.querySelectorAll('.screen-overlay:not(.hidden)')].pop();
+    if (!root) return;
+    const items = [...root.querySelectorAll('button, select')].filter(
+      (el) => !el.disabled && el.offsetParent !== null && !el.closest('.hidden')
+    );
+    if (!items.length) return;
+    let i = items.indexOf(padFocusEl);
+    const cur = i >= 0 ? items[i] : null;
+    if (code === 'Enter') {
+      if (!cur) padFocus(items[0]);
+      else if (cur.tagName === 'SELECT') padCycleSelect(cur, 1);
+      else cur.click();
+      return;
+    }
+    if (code === 'Escape') {
+      const back = items.find((el) => /back|close|resume/i.test(el.id));
+      if (back) back.click();
+      return;
+    }
+    if (cur && cur.tagName === 'SELECT' && (code === 'ArrowLeft' || code === 'ArrowRight')) {
+      padCycleSelect(cur, code === 'ArrowRight' ? 1 : -1);
+      return;
+    }
+    const d = code === 'ArrowDown' || code === 'ArrowRight' ? 1 : code === 'ArrowUp' || code === 'ArrowLeft' ? -1 : 0;
+    if (!d) return;
+    i = i < 0 ? (d > 0 ? 0 : items.length - 1) : (i + d + items.length) % items.length;
+    padFocus(items[i]);
+    SoundFX.playMenuSelect();
+  }
+  function padFocus(el) {
+    if (padFocusEl) padFocusEl.classList.remove('pad-focus');
+    padFocusEl = el;
+    el.classList.add('pad-focus');
+    el.focus({ preventScroll: true });
+  }
+  function padCycleSelect(sel, d) {
+    sel.selectedIndex = (sel.selectedIndex + d + sel.options.length) % sel.options.length;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    SoundFX.playMenuSelect();
+  }
+
   function normalizeCode(e) {
     if (e.code) return e.code;
     return e.key;
@@ -388,7 +485,11 @@
       }
     }
     keysHeld.add(code);
+    handleMenuKey(code);
+  });
 
+  // Menu routing shared by the keyboard and controllers (a pad's A/Cross arrives as Enter, B/Circle as Escape)
+  function handleMenuKey(code) {
     if (gameMode === 'TITLE' && (code === 'Enter' || code === 'Space')) {
       goToMenu();
     } else if (gameMode === 'STORY' && (code === 'Enter' || code === 'Space')) {
@@ -402,7 +503,7 @@
     } else if (gameMode === 'BOSS_INTRO' && (code === 'Enter' || code === 'Space')) {
       acceptBossChallenge();
     }
-  });
+  }
 
   window.addEventListener('keyup', (e) => {
     keysHeld.delete(normalizeCode(e));
@@ -448,8 +549,54 @@
     goToMenu();
   });
   btnModeArcade.addEventListener('click', () => {
+    versusMode = false;
     goToStory();
   });
+
+  // 2-player VERSUS (PC only, needs at least one controller)
+  const btnModeVersus = document.getElementById('btn-mode-versus');
+  const versusNote = document.getElementById('versus-note');
+  function updateVersusButton() {
+    if (!btnModeVersus) return;
+    const n = GP ? GP.count() : 0;
+    btnModeVersus.classList.toggle('locked', n === 0);
+    if (versusNote) {
+      versusNote.textContent = n === 0
+        ? 'Plug in an Xbox or PlayStation controller to unlock 2-player VERSUS'
+        : versusDeviceLabel();
+    }
+    const dev = document.getElementById('select-versus-devices');
+    if (dev) dev.textContent = versusDeviceLabel();
+  }
+  function startVersusSelect() {
+    versusMode = true;
+    versusSelectPhase = 1;
+    versusP1Data = null;
+    goToSelect();
+  }
+  if (btnModeVersus) {
+    btnModeVersus.addEventListener('click', () => {
+      if (!GP || GP.count() === 0) {
+        updateVersusButton();
+        if (versusNote) {
+          versusNote.classList.remove('flash');
+          void versusNote.offsetWidth;
+          versusNote.classList.add('flash');
+        }
+        SoundFX.playMenuSelect();
+        return;
+      }
+      startVersusSelect();
+    });
+  }
+  if (GP) {
+    GP.onChange((pads) => {
+      updateVersusButton();
+      // a VERSUS player's controller dropped out mid-fight: pause until it is back
+      if (versusMode && pads.length === 0 && PAD_FIGHT_MODES.includes(gameMode) && !isPaused) togglePause();
+    });
+  }
+  updateVersusButton();
   btnModeOptions.addEventListener('click', openOptions);
   btnOptionsBack.addEventListener('click', saveAndCloseOptions);
   btnModeCredits.addEventListener('click', openStandaloneCredits);
@@ -509,7 +656,8 @@
   });
   btnChangeFighter.addEventListener('click', () => {
     SoundFX.playMenuSelect();
-    goToMenu();
+    if (versusMode) startVersusSelect();
+    else goToMenu();
   });
   btnCreditsRematch.addEventListener('click', () => {
     SoundFX.playMenuConfirm();
@@ -771,10 +919,26 @@
     updateSelectUI();
   }
 
+  function updateSelectHeader() {
+    const h = selectScreen.querySelector('.select-header h2');
+    if (h) {
+      h.textContent = !versusMode
+        ? 'SELECT YOUR FIGHTER'
+        : versusSelectPhase === 1 ? 'PLAYER 1 \u2022 SELECT YOUR FIGHTER' : 'PLAYER 2 \u2022 SELECT YOUR FIGHTER';
+    }
+    selectScreen.classList.toggle('versus', versusMode);
+    selectScreen.classList.toggle('versus-p2', versusMode && versusSelectPhase === 2);
+    const dev = document.getElementById('select-versus-devices');
+    if (dev) dev.textContent = versusMode ? versusDeviceLabel() : '';
+    updateSelectUI();
+  }
+
   function updateSelectUI() {
     const cards = rosterGrid.querySelectorAll('.fighter-card');
+    const p1Pick = versusMode && versusSelectPhase === 2 && versusP1Data ? FIGHTERS.indexOf(versusP1Data) : -1;
     cards.forEach((card, i) => {
       card.classList.toggle('selected', i === selectedIndex);
+      card.classList.toggle('p1-pick', i === p1Pick);
     });
     const f = FIGHTERS[selectedIndex];
     selName.textContent = f.name;
@@ -791,6 +955,15 @@
     else if (code === 'ArrowUp') next = (selectedIndex - cols + FIGHTERS.length) % FIGHTERS.length;
     else if (code === 'Enter' || code === 'Space') {
       startMatchFromSelect();
+      return;
+    } else if (code === 'Escape') {
+      if (versusMode && versusSelectPhase === 2) {
+        versusSelectPhase = 1;
+        SoundFX.playMenuSelect();
+        updateSelectHeader();
+      } else {
+        goToMenu();
+      }
       return;
     }
     if (next !== selectedIndex) {
@@ -855,6 +1028,8 @@
   function togglePause() {
     if (gameMode !== 'FIGHT' && gameMode !== 'ROUND_INTRO' && gameMode !== 'ROUND_END') return;
     isPaused = !isPaused;
+    const pk = pauseScreen.querySelector('.arcade-kicker');
+    if (pk) pk.textContent = versusMode ? 'VERSUS PAUSED' : 'ARCADE PAUSED';
     pauseScreen.classList.toggle('hidden', !isPaused);
     SoundFX.playMenuSelect();
   }
@@ -866,6 +1041,7 @@
     SoundFX.playMenuConfirm();
     isPaused = false;
     standaloneCredits = false;
+    versusMode = false;
     gameMode = 'MENU';
     hudEl.classList.add('hidden');
     showOnlyScreen(menuScreen);
@@ -1084,6 +1260,7 @@
     gameMode = 'SELECT';
     hudEl.classList.add('hidden');
     showOnlyScreen(selectScreen);
+    updateSelectHeader();
   }
 
   function showMatchEndScreen(title, subtitle) {
@@ -1097,6 +1274,26 @@
 
   function startMatchFromSelect() {
     SoundFX.playMenuConfirm();
+    if (versusMode) {
+      if (versusSelectPhase === 1) {
+        versusP1Data = FIGHTERS[selectedIndex];
+        versusSelectPhase = 2;
+        updateSelectHeader();
+        return;
+      }
+      const p1Data = versusP1Data;
+      const p2Data = FIGHTERS[selectedIndex];
+      openStageSelect({
+        kicker: 'VERSUS \u2022 CHOOSE THE BATTLEGROUND',
+        onConfirm: (idx) => {
+          nextStageIdx = idx;
+          arcadeStage = 0;
+          startMatch(p1Data, p2Data);
+        },
+        onBack: () => goToSelect()
+      });
+      return;
+    }
     const playerFighter = FIGHTERS[selectedIndex];
     openStageSelect({
       kicker: 'ARCADE • CHOOSE YOUR FIRST BATTLEGROUND',
@@ -1305,7 +1502,8 @@
     VIEW.zoom = 1;
     arenaYaw = 0;
     p1 = createFighterState(f1Data, 260, 1, false);
-    p2 = createFighterState(f2Data, 700, -1, true);
+    p2 = createFighterState(f2Data, 700, -1, !versusMode);
+    document.body.classList.toggle('versus-match', versusMode);
     if (arcadeStage === 5) {
       p2.maxHealth = Math.round(p2.maxHealth * 2.0);
       p2.health = p2.maxHealth;
@@ -1320,11 +1518,13 @@
       vsStageBadge.textContent =
         arcadeStage === 5 ? 'FINAL STAGE • CLASS BOSS' : `STAGE ${arcadeStage} OF 5`;
       vsStageBadge.textContent += ` • ${stageName(currentStageIdx)}`;
+      if (versusMode) vsStageBadge.textContent = `VERSUS • PLAYER 1 vs PLAYER 2 • ${stageName(currentStageIdx)}`;
     }
-    document.getElementById('vs-p1-name').textContent = f1Data.name.toUpperCase();
+    document.getElementById('vs-p1-name').textContent = (versusMode ? 'P1 ' : '') + f1Data.name.toUpperCase();
     document.getElementById('vs-p1-beast').textContent = `BEAST: ${f1Data.beastName.toUpperCase()}`;
     document.getElementById('vs-p2-name').textContent =
-      arcadeStage === 5 ? `BOSS: ${f2Data.name.toUpperCase()}` : f2Data.name.toUpperCase();
+      versusMode ? `P2 ${f2Data.name.toUpperCase()}`
+      : arcadeStage === 5 ? `BOSS: ${f2Data.name.toUpperCase()}` : f2Data.name.toUpperCase();
     document.getElementById('vs-p2-beast').textContent = `BEAST: ${f2Data.beastName.toUpperCase()}`;
     const vsP1Canvas = document.getElementById('vs-p1-canvas');
     const vsP2Canvas = document.getElementById('vs-p2-canvas');
@@ -1403,7 +1603,7 @@
 
     const roundTitle =
       roundNumber === 1 ? 'ROUND 1' : roundNumber === 2 ? 'ROUND 2' : 'FINAL ROUND';
-    const subTitle = arcadeStage === 5 ? 'FINAL STAGE' : `STAGE ${arcadeStage}`;
+    const subTitle = versusMode ? 'VERSUS' : arcadeStage === 5 ? 'FINAL STAGE' : `STAGE ${arcadeStage}`;
     showBanner(roundTitle, subTitle, SIM_HZ * 2);
     SoundFX.playRoundAnnounce(roundNumber);
   }
@@ -1982,15 +2182,16 @@
         // Beast chain (Bee / Mouse / Hippo): buffer the next strike (A/S, low with down) - it chains on recovery
         let qa = false, qk = false, qd = false;
         if (!f.isCPU) {
-          qa = keysJustPressed.has('KeyA');
-          qk = keysJustPressed.has('KeyS');
-          qd = keysHeld.has('ArrowDown');
+          const inp = inputOf(f);
+          qa = inp.just.has('KeyA');
+          qk = inp.just.has('KeyS');
+          qd = inp.held.has('ArrowDown');
         } else if (f.stateFrame > spec.startup) {
           const ai = computeCPUInput(f, opponent);
           qa = ai.punch; qk = ai.kick; qd = ai.down;
         }
         if (qa || qk) f.beeQueued = qk ? (qd ? 'low_kick' : 'kick') : qd ? 'low_punch' : 'punch';
-      } else if (!f.isCPU && (f.state === 'punch' || f.state === 'low_punch') && keysJustPressed.has('KeyS')) {
+      } else if (!f.isCPU && (f.state === 'punch' || f.state === 'low_punch') && inputOf(f).just.has('KeyS')) {
         f.comboQueued = true;
       }
 
@@ -2043,15 +2244,16 @@
     let sidePress = false;
 
     if (!f.isCPU) {
-      left = keysHeld.has('ArrowLeft');
-      right = keysHeld.has('ArrowRight');
-      up = keysHeld.has('ArrowUp') || keysJustPressed.has('ArrowUp');
-      down = keysHeld.has('ArrowDown') || keysJustPressed.has('ArrowDown');
-      sidePress = keysJustPressed.has('KeyD');
-      sideHeld = keysHeld.has('KeyD') || sidePress;
-      punch = keysJustPressed.has('KeyA');
-      kick = keysJustPressed.has('KeyS');
-      transform = keysJustPressed.has('KeyX');
+      const { held, just } = inputOf(f);
+      left = held.has('ArrowLeft');
+      right = held.has('ArrowRight');
+      up = held.has('ArrowUp') || just.has('ArrowUp');
+      down = held.has('ArrowDown') || just.has('ArrowDown');
+      sidePress = just.has('KeyD');
+      sideHeld = held.has('KeyD') || sidePress;
+      punch = just.has('KeyA');
+      kick = just.has('KeyS');
+      transform = just.has('KeyX');
     } else {
       const ai = computeCPUInput(f, opponent);
       left = ai.left;
@@ -2480,7 +2682,34 @@
     updateHUD();
   }
 
+  function finishVersusRound() {
+    gameMode = 'POST_MATCH_BANNER';
+    if (p1.roundsWon >= 2 || p2.roundsWon >= 2) {
+      const w = p1.roundsWon >= 2 ? p1 : p2;
+      const l = w === p1 ? p2 : p1;
+      const tag = w === p1 ? 'PLAYER 1' : 'PLAYER 2';
+      showBanner(`${tag} WINS!`, `${w.data.name.toUpperCase()} TAKES THE MATCH`, 240);
+      SoundFX.playWin();
+      postMatchCallback = () => {
+        hudEl.classList.add('hidden');
+        showMatchEndScreen(`${tag} WINS`, `${w.data.name} (Beast: ${w.data.beastName}) defeated ${l.data.name}!`);
+      };
+      return;
+    }
+    if (!lastRoundWinner) {
+      showBanner('DRAW ROUND!', `ROUND ${roundNumber} TIED`, 180);
+    } else {
+      showBanner(lastRoundWinner === p1 ? 'P1 WINS ROUND' : 'P2 WINS ROUND', `ROUND ${roundNumber} COMPLETE`, 180);
+      SoundFX.playWin();
+    }
+    postMatchCallback = () => {
+      roundNumber++;
+      startRound();
+    };
+  }
+
   function finishRoundTransition() {
+    if (versusMode) { finishVersusRound(); return; }
     if (p1.roundsWon >= 2 || p2.roundsWon >= 2) {
       const p1Won = p1.roundsWon >= 2;
 
@@ -2821,7 +3050,7 @@
 
       const stageBadge = document.getElementById('stage-badge');
       if (stageBadge) {
-        stageBadge.textContent = arcadeStage === 5 ? 'FINAL STAGE' : `STAGE ${arcadeStage}`;
+        stageBadge.textContent = versusMode ? 'VERSUS' : arcadeStage === 5 ? 'FINAL STAGE' : `STAGE ${arcadeStage}`;
         stageBadge.classList.toggle('boss', arcadeStage === 5);
       }
     }
@@ -2845,7 +3074,7 @@
       const keyMap = { KeyA: 'hud-key-A', KeyS: 'hud-key-S', KeyX: 'hud-key-X' };
       Object.entries(keyMap).forEach(([code, elId]) => {
         const el = document.getElementById(elId);
-        if (el) el.classList.toggle('active', keysHeld.has(code));
+        if (el) el.classList.toggle('active', PLAYER_INPUT[0].held.has(code));
       });
     }
   }
@@ -3470,8 +3699,10 @@
   function stepSimulation() {
     if (isPaused) {
       keysJustPressed.clear();
+      if (GP) GP.clearJust();
       return;
     }
+    rebuildPlayerInputs();
     globalTime++;
     SoundFX.setRainAmbience(
       !!weatherSystem && weatherSystem.preset === 'rain' &&
@@ -3552,9 +3783,11 @@
     }
 
     keysJustPressed.clear();
+    if (GP) GP.clearJust();
   }
 
   function loop(now) {
+    if (GP && GP.enabled) GP.poll(handlePadMenu, handlePadStart);
     // Fixed 60 Hz simulation on every device: low frame rates no longer cause slow motion and
     // high-refresh monitors (120/144 Hz) no longer speed the fight up
     {

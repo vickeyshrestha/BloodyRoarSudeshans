@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>Bloody Roar: Sudeshans</title>
-  <link rel="stylesheet" href="style.css?v=20261213a" />
+  <link rel="stylesheet" href="style.css?v=20261214a" />
 </head>
 <body>
   <!-- Launch sequence (intro.js): presents card -> SUDESHANS ROAR title -> press start -> main menu -->
@@ -201,9 +201,11 @@
           <div class="arcade-kicker">CLASS OF 2004 &bull; SELECT MODE</div>
           <h2 class="menu-title">MAIN MENU</h2>
           <div class="menu-buttons">
-            <button id="btn-mode-arcade" class="arcade-btn primary">1. ARCADE MODE (5 STAGES)</button>
-            <button id="btn-mode-options" class="arcade-btn secondary">2. OPTIONS</button>
-            <button id="btn-mode-credits" class="arcade-btn secondary">3. CREDITS</button>
+            <button id="btn-mode-arcade" class="arcade-btn primary">ARCADE MODE (5 STAGES)</button>
+            <button id="btn-mode-versus" class="arcade-btn primary pc-only">VERSUS (2 PLAYERS)</button>
+            <div id="versus-note" class="versus-note pc-only"></div>
+            <button id="btn-mode-options" class="arcade-btn secondary">OPTIONS</button>
+            <button id="btn-mode-credits" class="arcade-btn secondary">CREDITS</button>
             <button id="btn-mode-scores" class="arcade-btn secondary">ONLINE HIGH SCORES</button>
           </div>
           <div class="admin-link-row">
@@ -343,6 +345,7 @@
         <div class="select-header">
           <h2>SELECT YOUR FIGHTER</h2>
           <p>Click a fighter card or use <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> &amp; <kbd>Enter</kbd></p>
+          <p id="select-versus-devices" class="select-versus-devices"></p>
         </div>
         <div id="roster-grid" class="roster-grid"></div>
         <div class="select-footer">
@@ -465,7 +468,7 @@
         <div class="victory-card">
           <div class="arcade-kicker">ARCADE PAUSED</div>
           <h2 class="victory-title">PAUSED</h2>
-          <p class="victory-subtitle">Press <kbd>P</kbd> or <kbd>Esc</kbd> to resume</p>
+          <p class="victory-subtitle">Press <kbd>P</kbd><span class="kb-only"> or <kbd>Esc</kbd></span> to resume</p>
           <div class="victory-actions" style="flex-wrap:wrap;">
             <button id="btn-pause-resume" class="arcade-btn primary">RESUME</button>
             <button id="btn-pause-restart" class="arcade-btn secondary">RESTART</button>
@@ -490,7 +493,8 @@
   <script src="weather.js?v=20261209"></script>
   <script src="intro.js?v=20261212a"></script>
   <script src="ai.js?v=20261213b"></script>
-  <script src="engine.js?v=20261213i"></script>
+  <script src="gamepad.js?v=20261214a"></script>
+  <script src="engine.js?v=20261214a"></script>
   <script type="importmap">{ "imports": { "three": "./lib/three/three.module.min.js" } }</script>
   <script type="module" src="stage3d.js?v=20261213f"></script>
 </body>

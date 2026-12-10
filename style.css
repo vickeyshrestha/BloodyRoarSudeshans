@@ -2454,3 +2454,105 @@ kbd {
   from { opacity: 1; transform: scale(1); }
   to { opacity: 0; transform: scale(1.12); }
 }
+
+/* ---- Controller support (PC): pad glyphs replace keyboard prompts while a pad is connected ---- */
+kbd.pad-kbd {
+  background: none !important;
+  border: none !important;
+  padding: 0 1px !important;
+  box-shadow: none !important;
+  vertical-align: middle;
+}
+.pg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.6em;
+  height: 1.6em;
+  border-radius: 50%;
+  font-family: 'Segoe UI', Arial, sans-serif;
+  font-weight: 800;
+  font-size: 0.95em;
+  line-height: 1;
+  background: #15171f;
+  border: 2px solid currentColor;
+  box-shadow: 0 2px 0 #000, inset 0 0 6px rgba(255, 255, 255, 0.12);
+  vertical-align: middle;
+}
+.pg-xbox { color: #fff; border-color: transparent; }
+.pg-xa { background: #3fb844; }
+.pg-xb { background: #d9332a; }
+.pg-xx { background: #2f78d6; }
+.pg-xy { background: #e6b22a; color: #1a1300; }
+.pg-pcross { color: #7fa6ff; }
+.pg-pcircle { color: #ff6464; }
+.pg-psquare { color: #f08ad8; }
+.pg-ptri { color: #3fdcb2; }
+.pg-ps { font-size: 1.05em; }
+.pg-pill {
+  border-radius: 999px;
+  min-width: 2.2em;
+  padding: 0 0.5em;
+  font-size: 0.72em;
+  letter-spacing: 0.06em;
+  color: #fff;
+  border-color: #8e97b5;
+}
+.pg-dpad {
+  border-radius: 5px;
+  color: #fff;
+  border-color: #6f7894;
+  background: #2a2f40;
+}
+.hud-ctrl-pill.active kbd.pad-kbd .pg { filter: brightness(1.35); box-shadow: 0 0 10px #fff; }
+.press-start-btn .pg { font-size: 0.9em; margin: 0 0.15em; }
+body.pad-active .kb-only { display: none; }
+
+/* pad highlight in button menus */
+.pad-focus {
+  outline: 3px solid var(--accent-gold) !important;
+  outline-offset: 3px;
+  filter: brightness(1.15);
+}
+
+/* 2-player VERSUS (PC only) */
+@media (hover: none) and (pointer: coarse) {
+  .pc-only { display: none !important; }
+}
+.arcade-btn.locked { opacity: 0.55; filter: grayscale(0.6); }
+.versus-note {
+  margin: 4px 0 2px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: #9fb0d8;
+  text-align: center;
+}
+.versus-note.flash { animation: versusNoteFlash 0.9s ease; }
+@keyframes versusNoteFlash {
+  0%, 40% { color: #ff5a5a; transform: scale(1.06); }
+  100% { color: #9fb0d8; transform: none; }
+}
+.select-versus-devices {
+  display: none;
+  color: #7fd1ff;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  margin-top: 2px;
+}
+#select-screen.versus .select-versus-devices { display: block; }
+#select-screen.versus-p2 .select-header h2 { color: #6fc3ff; }
+#select-screen.versus-p2 .fighter-card.selected { border-color: #4fb3ff; box-shadow: 0 0 18px rgba(79, 179, 255, 0.45); }
+.fighter-card.p1-pick { position: relative; border-color: #ff5a3c; }
+.fighter-card.p1-pick::after {
+  content: 'P1';
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff;
+  background: #d8322a;
+  border-radius: 4px;
+  padding: 0 4px;
+}
+body.versus-match #hud-score-box { display: none; }
