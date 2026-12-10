@@ -2556,3 +2556,41 @@ body.pad-active .kb-only { display: none; }
   padding: 0 4px;
 }
 body.versus-match #hud-score-box { display: none; }
+
+/* ---- Title key art (press start screen): the art carries the logo, so the CSS logo is hidden ---- */
+.roar-screen.has-art {
+  justify-content: flex-end;
+  padding-bottom: clamp(48px, 9vh, 96px);
+  background: #030205;
+  overflow: hidden;
+}
+.roar-art {
+  position: absolute;
+  inset: 0;
+  background: url('assets/title_art.webp?v=1') center 30% / cover no-repeat;
+  animation: roarArtIn 1.1s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.roar-art::after {
+  /* darken the bottom so PRESS START and the copyright read over the fighters */
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(3, 2, 5, 0) 55%, rgba(3, 2, 5, 0.55) 80%, rgba(3, 2, 5, 0.9) 100%);
+}
+.roar-screen.has-art .roar-logo { display: none; }
+.roar-screen.has-art .roar-embers { z-index: 2; }
+@keyframes roarArtIn {
+  from { opacity: 0; transform: scale(1.12); filter: brightness(2.2) saturate(0.4); }
+  to { opacity: 1; transform: scale(1); filter: none; }
+}
+/* Portrait phones: keep the logo and the centre fighters, fade the art into the dark lower half */
+@media (orientation: portrait) {
+  .roar-art {
+    background-size: auto 66vh;
+    background-position: center top;
+  }
+  .roar-art::after {
+    background: linear-gradient(180deg, rgba(3, 2, 5, 0) 0%, rgba(3, 2, 5, 0) 48vh, #030205 66vh);
+  }
+  .roar-screen.has-art { padding-bottom: clamp(70px, 14vh, 140px); }
+}
