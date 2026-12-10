@@ -670,7 +670,11 @@ const SoundFX = (() => {
       playTone(720, 420, 0.08, 'square', 0.14);
       playTone(1080, 640, 0.09, 'triangle', 0.12, 0.02);
     },
-    playTransform(beastId = 'munna') {
+    // just the per-beast transformation call (sample), e.g. replayed by Adheesh's Trunk Throw
+    playTransformVoice(beastId) {
+      this.playTransform(beastId, true);
+    },
+    playTransform(beastId = 'munna', voiceOnly = false) {
       if (!muted) {
         const key = beastId || 'munna';
         // per-beast transformation call (null = synthesized only)
@@ -707,6 +711,7 @@ const SoundFX = (() => {
           }
         }
       }
+      if (voiceOnly) return;
       playNoiseBurst(0.35, 950, 0.24, 'bandpass');
       playTone(110, 320, 0.22, 'sawtooth', 0.16);
       playBeastSound(beastId, false);
