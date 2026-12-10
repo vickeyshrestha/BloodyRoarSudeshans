@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>Bloody Roar: Sudeshans</title>
-  <link rel="stylesheet" href="style.css?v=20261212a" />
+  <link rel="stylesheet" href="style.css?v=20261213a" />
 </head>
 <body>
   <!-- Launch sequence (intro.js): presents card -> SUDESHANS ROAR title -> press start -> main menu -->
@@ -106,6 +106,11 @@
           </svg>
           <span id="fight-banner-text">ROUND 1</span>
           <span id="fight-banner-sub" class="fight-banner-sub"></span>
+        </div>
+
+        <!-- Announcement art (Round 1 / Round 2 / Final Round / Fight / K.O. / You Win / You Lose) -->
+        <div id="img-banner" class="img-banner hidden" aria-hidden="true">
+          <img id="img-banner-img" alt="" decoding="async" draggable="false">
         </div>
 
         <!-- MK-Style Side-Popping Beast Activate Banners (P1 Left, P2 Right) -->
@@ -479,13 +484,13 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="audio.js?v=20261213h"></script>
+  <script src="audio.js?v=20261213i"></script>
   <script src="online.js?v=20261209"></script>
   <script src="fighters.js?v=20261213b"></script>
   <script src="weather.js?v=20261209"></script>
   <script src="intro.js?v=20261212a"></script>
   <script src="ai.js?v=20261213b"></script>
-  <script src="engine.js?v=20261213e"></script>
+  <script src="engine.js?v=20261213f"></script>
   <script type="importmap">{ "imports": { "three": "./lib/three/three.module.min.js" } }</script>
   <script type="module" src="stage3d.js?v=20261213e"></script>
 </body>

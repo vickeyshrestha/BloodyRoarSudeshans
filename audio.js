@@ -21,12 +21,26 @@ const SoundFX = (() => {
   let rainLoop = null;   // soft rainy-day music, looped while a fight runs in the rain
   let rainOn = false;
 
+  // Only the current mode's track may ever be audible: any other music element that starts playing
+  // (late-resolving iOS unlock "priming", a resume racing a mode switch...) is paused on the spot.
+  function trackForMode() {
+    return currentBgmMode === 'boss' ? bossBgm : currentBgmMode === 'battle' ? battleBgm : bgm;
+  }
+  function guardTrack(tr) {
+    tr.addEventListener('playing', () => {
+      if (tr.__priming) return;
+      if (tr !== trackForMode()) tr.pause();
+    });
+    return tr;
+  }
+
   function initBGM() {
     if (!bgm) {
       bgm = new Audio('assets/bgm.mp3');
       bgm.loop = true;
       bgm.volume = 0.36;
       bgm.muted = muted;
+      guardTrack(bgm);
     }
     return bgm;
   }
@@ -38,6 +52,7 @@ const SoundFX = (() => {
       battleBgm.preload = 'auto';
       battleBgm.volume = 0.40;
       battleBgm.muted = muted;
+      guardTrack(battleBgm);
     }
     return battleBgm;
   }
@@ -49,6 +64,7 @@ const SoundFX = (() => {
       bossBgm.preload = 'auto';
       bossBgm.volume = 0.42;
       bossBgm.muted = muted;
+      guardTrack(bossBgm);
     }
     return bossBgm;
   }
@@ -59,22 +75,22 @@ const SoundFX = (() => {
     bgmTracksPrimed = true;
     const tracks = [initBattleBGM(), initBossBGM()];
     tracks.forEach((tr) => {
+      if (tr === trackForMode()) return;          // already the live track: nothing to unlock
       try {
         tr.load();
-        const prevVol = tr.volume;
-        tr.volume = 0;
-        const p = tr.play();
-        if (p && typeof p.then === 'function') {
-          p.then(() => {
+        tr.__priming = true;
+        tr.muted = true;                           // iOS ignores .volume - muting is the only silence
+        const done = () => {
+          tr.__priming = false;
+          if (tr !== trackForMode()) {
             tr.pause();
             if (tr.readyState > 0 && tr.currentTime > 0) tr.currentTime = 0;
-            tr.volume = prevVol;
-          }).catch(() => {
-            tr.volume = prevVol;
-          });
-        } else {
-          tr.volume = prevVol;
-        }
+          }
+          tr.muted = muted;
+        };
+        const p = tr.play();
+        if (p && typeof p.then === 'function') p.then(done, done);
+        else done();
       } catch {}
     });
   }
