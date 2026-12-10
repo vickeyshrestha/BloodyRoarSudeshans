@@ -3613,6 +3613,19 @@
     f.__noGroundShadow = false;
     litCtx.setTransform(1, 0, 0, 1, 0, 0);
 
+    // Planar silhouette shadow (stages that ask for it): hand the 3D stage this exact pose, cropped
+    // to a fixed box around the feet, before any lighting is composited onto it
+    if (S3.wantsSilhouettes && S3.wantsSilhouettes() && (f === p1 || f === p2)) {
+      const box = S3.silhouetteSize.box;
+      const sx = T.a * (f.x + box.left) + T.c * (f.y - box.top) + T.e;
+      const sy = T.b * (f.x + box.left) + T.d * (f.y - box.top) + T.f;
+      const sw = T.a * (box.right - box.left);
+      const sh = T.d * (box.top - box.bottom);
+      S3.setFighterSilhouette(f === p1 ? 0 : 1, (g, w, h) => {
+        if (sw > 1 && sh > 1) g.drawImage(litCanvas, sx, sy, sw, sh, 0, 0, w, h);
+      });
+    }
+
     // Rim light: the sprite's edge band facing the light
     const d = Math.max(2, Math.round(4 * scale));
     rimCtx.setTransform(1, 0, 0, 1, 0, 0);
