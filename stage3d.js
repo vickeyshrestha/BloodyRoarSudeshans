@@ -97,9 +97,19 @@ const STAGES = [
   {
     id: 'skydeck', fence: 'factory_rail', name: 'MANHATTAN SKYDECK', tag: 'New York • Rooftop at Dusk',
     sky: ['#22325e', '#f0b48c', '#2a1b2b'], fog: ['#c9a28e', 2600, 9000], keepFar: true,
-    hemi: ['#ffd7b0', '#433044', 1.1], sun: ['#ffb27a', 1.6, [-0.6, 0.35, -0.7]], sunDisc: true,
+    // Sun sits on the panorama's sunset glow (low, behind the skyline): long shadows toward camera
+    hemi: ['#ffd7b0', '#433044', 1.1], sun: ['#ffb27a', 1.6, [0.19, 0.34, -0.95]],
     floor: { proc: 'helipad', elevated: true }, edge: 'barrier',
-    props: [{ file: 'manhattan.glb', fit: ['x', 2600], pos: [200, -520, -2500], rotY: 0.6, ground: 0.1, cull: true, tilt: [0, 0.2] }],
+    // Distant Manhattan is a flat 360° equirectangular photo on the sky sphere (1 draw call): no city
+    // meshes, no skyline band. rot turns it so downtown + the sunset face the default camera and the
+    // Brooklyn Bridge / Statue of Liberty swing in as the arena rotates; shift drops the horizon
+    // slightly below eye level so the helipad reads as elevated.
+    pano: { file: 'skydeck_pano.webp', rot: 0.15, shift: 0.03 }, horizon: false,
+    // Retro planar silhouette shadows for the fighters instead of the real-time shadow map
+    // (the sunset is BEHIND the fighters, so a true sun projection would fall straight at the camera,
+    // under the HUD; the deck floodlight key from camera-right throws them back across the helipad)
+    silhouetteShadows: true, noShadowMap: true, shadowLight: [0.55, 0.8, 0.62],
+    props: [],
     npcs: [
       { type: 'chopper', mode: 'orbit', center: [-4, 7.5, -52], radius: [22, 8], speed: 0.16 },   // small loop that stays in frame
       // two military jets on low passes, well inside the frame
@@ -317,7 +327,7 @@ function arenaToWorld(x, z) {
 const fighterProxies = [];
 const fighterState = [];
 const floorMats = [];
-const baseLight = { hemi: 1, sun: 1, horizon: new THREE.Color(), top: new THREE.Color() };
+const baseLight = { hemi: 1, sun: 1, horizon: new THREE.Color(), top: new THREE.Color(), panoTint: new THREE.Color(1, 1, 1) };
 const mixers = [];
 const npcs = [];
 const sprite2d = [];   // 2D hand-drawn onlookers standing in the 3D arena (camera-facing cards)
@@ -408,6 +418,7 @@ function init() {
     fighterProxies.push(g);
     fighterState.push({ x: 0, y: 0, h: 1.9, on: false });
   }
+  makeSilhouetteShadows();
   pmrem = new THREE.PMREMGenerator(renderer);
   try { bloom = createBloom(); } catch (e) { bloom = null; console.warn('[Stage3D] bloom disabled', e); }
 
@@ -437,7 +448,12 @@ function makeSky() {
       sunColor: { value: new THREE.Color('#ffffff') },
       sunSize: { value: 0 },
       stars: { value: 0 },
-      time: { value: 0 }
+      time: { value: 0 },
+      pano: { value: null },
+      usePano: { value: 0 },
+      panoRot: { value: 0 },
+      panoShift: { value: 0 },
+      panoTint: { value: new THREE.Color(1, 1, 1) }
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
@@ -450,10 +466,19 @@ function makeSky() {
     fragmentShader: /* glsl */ `
       uniform vec3 top; uniform vec3 horizon; uniform vec3 bottom; uniform vec3 sunDir; uniform vec3 sunColor;
       uniform float sunSize; uniform float stars; uniform float time;
+      uniform sampler2D pano; uniform float usePano; uniform float panoRot; uniform float panoShift; uniform vec3 panoTint;
       varying vec3 vDir;
       float h(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 45.164))) * 43758.5453); }
       void main() {
         vec3 d = normalize(vDir);
+        if (usePano > 0.5) {
+          // Equirectangular 360° photo. No mipmaps + linear filtering: no seam where u wraps
+          vec2 uv = vec2(fract(atan(d.z, d.x) * 0.15915494 + 0.5 + panoRot),
+                         clamp(asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5 + panoShift, 0.001, 0.999));
+          gl_FragColor = vec4(texture2D(pano, uv).rgb * panoTint, 1.0);
+          #include <colorspace_fragment>
+          return;
+        }
         float y = d.y;
         vec3 col = y > 0.0 ? mix(horizon, top, pow(clamp(y, 0.0, 1.0), 0.55)) : mix(horizon, bottom, pow(clamp(-y, 0.0, 1.0), 0.45));
         float s = max(dot(d, normalize(sunDir)), 0.0);
@@ -1289,8 +1314,36 @@ function updateDust(dt) {
 // ---------------------------------------------------------------------------
 // Atmosphere
 // ---------------------------------------------------------------------------
+// 360° panoramas are cached for the session (one texture per stage, ~3K x 1.5K)
+const panoCache = new Map();
+function loadPano(file) {
+  if (panoCache.has(file)) return panoCache.get(file);
+  const p = new Promise((resolve, reject) => {
+    new THREE.TextureLoader().load(S + file + '?v=' + ASSET_V, (t) => {
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.mapping = THREE.EquirectangularReflectionMapping;
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.ClampToEdgeWrapping;
+      t.minFilter = THREE.LinearFilter;
+      t.magFilter = THREE.LinearFilter;
+      t.generateMipmaps = false;
+      t.userData.shared = true;
+      p.tex = t;
+      resolve(t);
+    }, undefined, reject);
+  });
+  panoCache.set(file, p);
+  return p;
+}
+
 function applyAtmosphere(st) {
   const u = skyMesh.material.uniforms;
+  const panoTex = st.pano && panoCache.get(st.pano.file) && panoCache.get(st.pano.file).tex;
+  u.pano.value = panoTex || null;
+  u.usePano.value = panoTex ? 1 : 0;
+  u.panoRot.value = st.pano ? st.pano.rot || 0 : 0;
+  u.panoShift.value = st.pano ? st.pano.shift || 0 : 0;
+  u.panoTint.value.setRGB(1, 1, 1);
   u.top.value.set(st.sky[0]);
   u.horizon.value.set(st.sky[1]);
   u.bottom.value.set(st.sky[2]);
@@ -1313,6 +1366,7 @@ function applyAtmosphere(st) {
     hemi.intensity *= 0.82; sun.intensity *= 0.45;
     u.top.value.lerp(new THREE.Color('#2a3140'), 0.6);
     u.horizon.value.lerp(new THREE.Color('#5d6673'), 0.6);
+    u.panoTint.value.setRGB(0.5, 0.54, 0.62); // overcast: the photo dims and cools
   } else if (weatherPreset === 'snow') {
     scene.fog.color.lerp(new THREE.Color('#dfe7f2'), 0.45);
     scene.fog.near *= 0.6; scene.fog.far *= 0.65;
@@ -1339,6 +1393,7 @@ function applyAtmosphere(st) {
   baseLight.sun = sun.intensity;
   baseLight.horizon.copy(u.horizon.value);
   baseLight.top.copy(u.top.value);
+  baseLight.panoTint.copy(u.panoTint.value);
   configureHorizon(st);
   applySurfaceWeather();
 }
@@ -1849,9 +1904,12 @@ async function buildStage(idx, token) {
   const report = () => emit('progress', { idx, value: 0.9 * prog.reduce((a, b) => a + b, 0) / files.length });
   const loaded = {};
   const crowdP = getCrowdTemplates();
+  const panoP = st.pano ? loadPano(st.pano.file) : null;
   await Promise.all(files.map((f, i) => loadGLB(S + f, (v) => { prog[i] = v; report(); }).then((gl) => { prog[i] = 1; report(); loaded[f] = gl; prepareModel(gl.scene, f === st.floor.glb ? { alphaTest: st.floor.alphaTest, receive: true } : f.startsWith('decor_') ? { cast: true, receive: true } : {}); })));
   if (token !== loadToken) { Object.values(loaded).forEach((gl) => disposeTree(gl.scene)); return null; }
 
+  if (panoP) { try { await panoP; } catch (e) { console.warn('[Stage3D] panorama failed', e); } }
+  if (token !== loadToken) { Object.values(loaded).forEach((gl) => disposeTree(gl.scene)); return null; }
   { const pf = buildPlatform(st, ctx); pf.userData.cat = 'platform'; group.add(pf); }
   if (st.water) group.add(buildWater(st.water, st, ctx));
 
@@ -3268,6 +3326,14 @@ function load(idx) {
       scene.add(group);
       applyAtmosphere(STAGES[idx]);
       applyNightGlow(group, STAGES[idx]);
+      silhouetteMode = !!STAGES[idx].silhouetteShadows;
+      silShadows.forEach((sh) => { sh.fresh = false; });
+      // Stages with planar silhouette shadows skip the real-time shadow map entirely (big GPU saving)
+      const wantSM = quality > 0 && !STAGES[idx].noShadowMap;
+      if (renderer.shadowMap.enabled !== wantSM) {
+        renderer.shadowMap.enabled = wantSM;
+        scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { if (m) m.needsUpdate = true; }); });
+      }
       emit('progress', { idx, value: 1, done: true });
       return true;
     } catch (e) {
@@ -3398,20 +3464,115 @@ function updateCamera(dt) {
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
 }
 
+// ---------------------------------------------------------------------------
+// Retro planar silhouette shadows (Xbox / GameCube era): each fighter's CURRENT 2D pose (handed over
+// by the engine as a small alpha canvas, see setFighterSilhouette) is projected onto the deck
+// along the sun direction. One quad per fighter, flat black, hard edge (alpha threshold, no blur).
+//  - grounded: the quad's bottom row is the feet line; an airborne fighter's shadow slides away
+//    along the light by the jump height, exactly like a real projection
+//  - no overlap doubling: inside one fighter the quad is a single layer; between the two fighters
+//    the upper quad (drawn first) writes depth, so the lower one fails the depth test where they
+//    overlap and the darkness stays one constant value
+// ---------------------------------------------------------------------------
+const SIL_W = 288, SIL_H = 240;            // silhouette texture (matches the engine's capture)
+const SIL_BOX = { left: -240, right: 240, top: 360, bottom: -40 }; // 2D px around the feet
+const silShadows = [];
+let silhouetteMode = false;
+function makeSilhouetteShadows() {
+  const geo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+  for (let i = 0; i < 2; i++) {
+    const cv = document.createElement('canvas');
+    cv.width = SIL_W; cv.height = SIL_H;
+    const tex = new THREE.CanvasTexture(cv);
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.userData.shared = true;
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { map: { value: tex }, opacity: { value: 0.4 } },
+      transparent: true,
+      depthWrite: true,
+      depthTest: true,
+      side: THREE.DoubleSide,
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D map; uniform float opacity;
+        varying vec2 vUv;
+        void main() {
+          if (texture2D(map, vUv).a < 0.5) discard;   // crisp silhouette edge, no blur
+          gl_FragColor = vec4(0.0, 0.0, 0.0, opacity);
+        }`
+    });
+    const m = new THREE.Mesh(geo, mat);
+    m.matrixAutoUpdate = false;
+    m.frustumCulled = false;
+    m.renderOrder = 2 + i;       // upper quad first (see depth note above)
+    m.visible = false;
+    m.userData.lift = i === 0 ? 0.016 : 0.01;
+    arenaFrame.add(m);
+    silShadows.push({ mesh: m, canvas: cv, ctx: cv.getContext('2d'), tex, fresh: false });
+  }
+}
+const _silS = new THREE.Vector3();
+const _silQ = new THREE.Quaternion();
+const _silC0 = new THREE.Vector3();
+const _silC1 = new THREE.Vector3();
+const _silC2 = new THREE.Vector3(0, 1, 0);
+function updateSilhouetteShadows(mode) {
+  // Shadow direction on the deck per metre of height, in the arena frame (which yaws with the camera)
+  _silQ.copy(arenaFrame.quaternion).invert();
+  const stCfg = STAGES[currentIdx];
+  if (stCfg && stCfg.shadowLight) _silS.set(...stCfg.shadowLight).normalize();
+  else _silS.copy(sunDir);
+  _silS.applyQuaternion(_silQ);
+  const up = Math.max(0.12, _silS.y);
+  _silS.set(-_silS.x / up, 0, -_silS.z / up);
+  const len = _silS.length();
+  if (len > 1e-4) _silS.multiplyScalar(Math.min(1.15, Math.max(0.55, len)) / len); // stretch "slightly"
+  else _silS.set(0, 0, 0.6);
+  const W = (SIL_BOX.right - SIL_BOX.left) / PX_PER_M;
+  const H = (SIL_BOX.top - SIL_BOX.bottom) / PX_PER_M;
+  for (let i = 0; i < silShadows.length; i++) {
+    const sh = silShadows[i];
+    const f = fighterState[i];
+    const on = silhouetteMode && f.on && sh.fresh && (mode === 'fight' || mode === 'ko');
+    sh.mesh.visible = on;
+    if (!on) continue;
+    _silC0.set(W, 0, 0);
+    _silC1.copy(_silS).multiplyScalar(H);
+    sh.mesh.matrix.makeBasis(_silC0, _silC1, _silC2);
+    // bottom edge of the quad = 0.4 m below the feet line, projected; airborne -> slides along the light
+    const k = f.y + SIL_BOX.bottom / PX_PER_M;
+    sh.mesh.matrix.setPosition(f.x + _silS.x * k, sh.mesh.userData.lift, _silS.z * k);
+    sh.mesh.matrixWorldNeedsUpdate = true;
+  }
+}
+
 // Adaptive resolution: keep mobile at a smooth frame rate
 let lockPR = false;
 function adaptResolution(dt) {
   if (lockPR) return;
   frameTimes.push(dt);
   if (frameTimes.length < 90) return;
-  const avg = frameTimes.reduce((a, b) => a + b, 0) / frameTimes.length;
+  const sample = frameTimes;
+  const avg = sample.reduce((a, b) => a + b, 0) / sample.length;
   frameTimes = [];
   const maxPR = Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.5 : LITE ? 1 : 2);
+  // Never render the 3D world below the screen's native (CSS) resolution: battery-saver modes cap
+  // phones at 30 fps, which used to read as "too slow" and crushed the 3D objects down to 0.6x.
+  const minPR = Math.min(1, maxPR);
+  // A steady ~30/40/48 fps with tiny jitter is a frame-rate CAP (low power mode, ProMotion
+  // throttling), not GPU overload: lowering the resolution would not buy a single frame back
+  const mean = avg;
+  const jitter = Math.sqrt(sample.reduce((a, b) => a + (b - mean) * (b - mean), 0) / sample.length);
+  const capped = jitter < 0.0035 && avg > 1 / 52;
   let pr = pixelRatio;
-  if (avg > 1 / 45) pr = Math.max(0.6, pr - 0.15);
-  else if (avg < 1 / 58 && pr < maxPR) pr = Math.min(maxPR, pr + 0.1);
-  // Still too slow at the lowest resolution: shed the expensive effects (bloom, then shadows)
-  if (avg > 1 / 40 && pixelRatio <= 0.61 && quality > 0) {
+  if (!capped && avg > 1 / 26) pr = Math.max(minPR, pr - 0.15);
+  else if (avg < 1 / 50 && pr < maxPR) pr = Math.min(maxPR, pr + 0.1);
+  // Still badly too slow at native resolution (and not just capped): shed bloom, then shadows
+  if (!capped && avg > 1 / 22 && pixelRatio <= minPR + 0.01 && quality > 0) {
     quality -= 1;
     if (quality <= 1 && bloom && IS_MOBILE) bloom.enabled = false;
     if (quality === 0) { renderer.shadowMap.enabled = false; if (bloom) bloom.enabled = false; scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); }); }
@@ -3543,18 +3704,20 @@ function updateLighting(dt) {
   const u = skyMesh.material.uniforms;
   u.horizon.value.copy(baseLight.horizon).lerp(new THREE.Color(0.85, 0.9, 1), L * 0.7);
   u.top.value.copy(baseLight.top).lerp(new THREE.Color(0.6, 0.65, 0.8), L * 0.6);
+  u.panoTint.value.copy(baseLight.panoTint).multiplyScalar(1 + L * 1.4);
   flashRGB.set(L * 0.12, L * 0.13, L * 0.16);
 
   // Fighter shadow casters
   for (let i = 0; i < fighterProxies.length; i++) {
     const f = fighterState[i];
     const g = fighterProxies[i];
-    g.visible = f.on && (mode === 'fight' || mode === 'ko') && renderer.shadowMap.enabled;
+    g.visible = f.on && (mode === 'fight' || mode === 'ko') && renderer.shadowMap.enabled && !silhouetteMode;
     if (!g.visible) continue;
     g.position.set(f.x, f.y, 0);
     const k = f.h / 1.9;
     g.scale.set(f.ko ? 2.2 : 1, f.ko ? 0.22 : k, f.ko ? 1 : 1);
   }
+  updateSilhouetteShadows(mode);
 }
 
 function tick(now) {
@@ -3621,6 +3784,21 @@ window.Stage3D = {
   // Blocked hit: 3D silver guard dust at 2D arena (xPx, yPx), sprayed toward `away` (+1/-1 along the fight line)
   blockDust(xPx, yPx, away) { spawnGuardDust(xPx, yPx, away); },
   react(kind, xPx) { crowdReact(kind, xPx == null ? null : (xPx - STAGE_W / 2) / PX_PER_M); },
+  // Stages with planar silhouette shadows want the fighters' live pose each frame
+  wantsSilhouettes() { return silhouetteMode; },
+  debugSilhouettes(op) { if (op != null) silShadows.forEach((sh) => { sh.mesh.material.uniforms.opacity.value = op; }); return silShadows.map((sh, i) => ({ vis: sh.mesh.visible, fresh: sh.fresh, on: fighterState[i].on, mode, pos: sh.mesh.matrix.elements.map((v) => +v.toFixed(2)), alpha: (() => { const d = sh.ctx.getImageData(0, 0, SIL_W, SIL_H).data; let n = 0; for (let k = 3; k < d.length; k += 4) if (d[k] > 127) n++; return n; })() })); },
+  silhouetteSize: { w: SIL_W, h: SIL_H, box: SIL_BOX },
+  // i: 0 = P1, 1 = P2. draw(ctx2d, w, h) paints the fighter's current pose (alpha = body) into a
+  // w x h canvas that spans SIL_BOX (2D px around the feet; feet at x = 0, y = 0)
+  setFighterSilhouette(i, draw) {
+    const sh = silShadows[i];
+    if (!sh || !silhouetteMode) return;
+    sh.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    sh.ctx.clearRect(0, 0, SIL_W, SIL_H);
+    draw(sh.ctx, SIL_W, SIL_H);
+    sh.tex.needsUpdate = true;
+    sh.fresh = true;
+  },
   // Fighters in 2D pixels: [{ x, y (feet), h (sprite height), ko }]. They cast real 3D shadows.
   setFighters(list) {
     for (let i = 0; i < fighterState.length; i++) {
