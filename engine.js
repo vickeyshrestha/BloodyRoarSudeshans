@@ -311,7 +311,6 @@
   // Fighters-only freeze (cinematic Hurricane Kick contact): the two fighters hold their contact
   // frames while the round timer, effects, crowd and stage keep running
   let fighterFreeze = 0;
-  const TATSU_FREEZE = 24; // 0.3 s at the 80 Hz sim
   let shakeFrames = 0;
   let shakeIntensity = 0;
   let roundNumber = 1;
@@ -1506,6 +1505,7 @@
       hitstunFrames: 0,
       hitFlash: 0,
       blockRecoil: 0,
+      guardSlide: 0,
       animOffset: isCPU ? 20 : 0,
       aiCooldown: 28,
       aiAction: 'pause',
@@ -1835,6 +1835,37 @@
       else if (fr > 140) endFinisher(f);
       return;
     }
+    if (kind === 'tiger') {
+      // Tiger Kick (Suwas, human): run-up, then 3 hopping flying knees (one per `tick`). Each knee
+      // drives the opponent back; the 3rd is the finisher. Recovery: follow-through, land, guard.
+      const fr = f.stateFrame;
+      if (fr < cfg.su) {
+        f.vx = f.finDash || 0;
+      } else if (fr < cfg.su + cfg.act) {
+        const rel = fr - cfg.su;
+        const seg = Math.min(2, Math.floor(rel / cfg.tick));
+        const k = rel % cfg.tick;
+        f.finSeg = seg;
+        if (k === 0) {
+          // spring into the next knee: whoosh, dust, re-arm (one hit per knee)
+          f.vy = cfg.hop;
+          f.vx = f.facing * cfg.drive;
+          f.hasHitThisAttack = false;
+          SoundFX.playFinisher('spin');
+          spawnDust(f.x, STAGE.groundY);
+        }
+        // the knee is out from the rise to just past the apex of each hop
+        if (!f.hasHitThisAttack && k >= cfg.kneeOn && k <= cfg.kneeOff) {
+          checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+          if (f.hasHitThisAttack) { f.finHits++; f.finTick = fr; f.vx = f.facing * 1.2; }
+        }
+      } else if (f.y >= STAGE.groundY) {
+        f.vx *= 0.6;
+      }
+      if (fr >= cfg.su + cfg.act + cfg.rec && f.y >= STAGE.groundY) endFinisher(f);
+      else if (fr > 160) endFinisher(f);
+      return;
+    }
     if (kind === 'shoryu') {
       // Rising Dragon: invincible crouch -> leap; one hit from the rise through the peak;
       // vulnerable while falling and through the landing recovery
@@ -2092,7 +2123,7 @@
       const kind = fighter.finKind || fighter.data.beastFinisher;
       const cfg = BEAST_FINISHERS[kind];
       // Hurricane Kick: the 4th rotation is the finisher kick whatever connected before it
-      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : (fighter.finHits || 0) >= cfg.hits - 1;
+      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' ? (fighter.finSeg || 0) >= 2 : (fighter.finHits || 0) >= cfg.hits - 1;
       const d = final ? cfg.dmgFinal : cfg.dmgTick;
       return {
         startup: cfg.su,
@@ -2111,6 +2142,8 @@
         rise: kind === 'rise' || kind === 'tornado',
         tatsu: kind === 'tatsu',
         tatsuStep: fighter.finSeg || 0,
+        tiger: kind === 'tiger',
+        freeze: cfg.freeze || 0,   // fighter-only freeze per connecting hit (sim frames)
         kind,
         color: cfg.color
       };
@@ -2660,13 +2693,15 @@
       spawnBlockDust(impactX, impactY, defender.x >= attacker.x ? 1 : -1);
       spawnFloatingText(defender.x, defender.y - 150, 'BLOCK!', '#d9dee6');
       hitstopFrames = 4;
-      if (spec.tatsu) {
-        // Hurricane Kick guarded: every kick still holds on contact for 0.8 s (fighters only) + a shiver
+      if (spec.freeze) {
+        // Hurricane Kick / Tiger Kick guarded: every strike still holds on contact (fighters only) + a shiver
         hitstopFrames = 0;
-        fighterFreeze = TATSU_FREEZE;
+        fighterFreeze = spec.freeze;
         shakeFrames = Math.max(shakeFrames, 12);
         shakeIntensity = Math.max(shakeIntensity, 2.5);
       }
+      // a guarded flying knee still shoves them back across the floor
+      if (spec.tiger) defender.guardSlide = attacker.facing * (spec.launch ? 7 : 5.5);
     } else {
       defender.health = Math.max(0, defender.health - spec.damage);
       defender.noGravity = false;
@@ -2684,7 +2719,7 @@
       if (!attacker.isBeast) attacker.beastGauge = Math.min(100, attacker.beastGauge + 1.5);
       if (!defender.isBeast) defender.beastGauge = Math.min(100, defender.beastGauge + 5);
 
-      SoundFX.playImpact(/kick/.test(attacker.state) ? 'kick' : 'punch', spec.heavy);
+      SoundFX.playImpact(/kick/.test(attacker.state) || spec.tiger || spec.tatsu ? 'kick' : 'punch', spec.heavy);
       SoundFX.playHitVoice(defender.data.id, defender.isBeast);
       spawnHitSparks(impactX, impactY, spec.heavy ? '#ff4d6d' : '#ffd369', spec.heavy ? 18 : 11);
       if (gameOptions.bloodGore) {
@@ -2728,7 +2763,13 @@
       } else if (attacker.isBeast && ((attacker.data.id === 'munna' && /punch|kick/.test(attacker.state)) || (attacker.data.id === 'vickey' && /punch/.test(attacker.state)))) {
         clawSlashes.push({ x: impactX, y: impactY, dir: attacker.facing, life: 9, maxLife: 9 });
       }
-      if (spec.tatsu && !spec.launch) {
+      if (spec.tiger && !spec.launch) {
+        defender.hitstunFrames = Math.max(defender.hitstunFrames, 34);
+        defender.vx = attacker.facing * BEAST_FINISHERS.tiger.kneeVx;
+        defender.vy = Math.min(defender.vy || 0, -2.2);
+        shakeFrames = Math.max(shakeFrames, 10);
+        shakeIntensity = Math.max(shakeIntensity, 3);
+      } else if (spec.tatsu && !spec.launch) {
         // Hurricane Kick climbing juggle: each spin lifts them higher (-8, then a further -6, -5)
         const lift = (BEAST_FINISHERS.tatsu.juggleVy || [-8, -6, -5])[Math.min(2, spec.tatsuStep)];
         defender.state = 'knockdown';
@@ -2770,7 +2811,7 @@
       }
       // Vickey's chain: the two opening hits get a crisp 4-frame hit-stop
       const ctA = chainType(attacker);
-      if (!spec.launch && !spec.tatsu && (ctA === 'human' || ctA === 'branch')) hitstopFrames = spec.heavy ? 6 : 4;
+      if (!spec.launch && !spec.freeze && (ctA === 'human' || ctA === 'branch')) hitstopFrames = spec.heavy ? 6 : 4;
       if (spec.launch) {
         shakeFrames = Math.max(shakeFrames, spec.slam ? 22 : 16);
         shakeIntensity = Math.max(shakeIntensity, spec.slam ? 13 : 10);
@@ -2784,11 +2825,11 @@
       }
     }
 
-    if (spec.tatsu && attacker.hasHitThisAttack) {
-      // Cinematic Hurricane Kick: each connecting kick (finisher too) holds both fighters 0.8 s;
-      // the timer, effects and stage keep moving
+    if (spec.freeze && attacker.hasHitThisAttack) {
+      // Cinematic multi-strike finishers (Hurricane Kick 0.3 s, Tiger Kick 0.2 s): each connecting
+      // strike, finisher included, holds both fighters; the timer, effects and stage keep moving
       hitstopFrames = 0;
-      fighterFreeze = TATSU_FREEZE;
+      fighterFreeze = spec.freeze;
     }
     if (defender.health <= 0) {
       handleKO(attacker, defender);
@@ -3066,6 +3107,12 @@
       if (Math.abs(f.vx) < 0.05) f.vx = 0;
     }
 
+    if (f.guardSlide) {
+      // pushed back while guarding (blocking pins vx to 0, so the shove rides on its own)
+      f.x += f.guardSlide;
+      f.guardSlide *= 0.84;
+      if (Math.abs(f.guardSlide) < 0.1) f.guardSlide = 0;
+    }
     let minX = f.state === 'knockdown' || f.state === 'ko' ? STAGE.leftBound + 20 : STAGE.leftBound;
     let maxX = f.state === 'knockdown' || f.state === 'ko' ? STAGE.rightBound - 20 : STAGE.rightBound;
     if (f.ringOut) {
