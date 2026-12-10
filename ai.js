@@ -100,6 +100,8 @@
     const theirKickR = spec(player, 'kick').range + 34;
     const grounded = cpu.y >= STAGE.groundY - 1;
     const playerAir = player.y < STAGE.groundY - 1;
+    // Showcase fighter (Vickey, whose chains branch into four finishers): plays his full arsenal
+    const showcase = !!(cpu.data && (cpu.data.humanChain || cpu.data.beastChain));
     const busy = isAttack(cpu.state) || cpu.state === 'hitstun' || cpu.state === 'knockdown' || cpu.state === 'transform';
     const wallBehind = (toward > 0 && cpu.x - STAGE.leftBound < 140) || (toward < 0 && STAGE.rightBound - cpu.x < 140);
     const hpFrac = cpu.health / Math.max(1, cpu.maxHealth || 100);
@@ -164,6 +166,7 @@
       if (close && pressed) urge += 2.4;                      // burst: launch them off
       else if (close) urge += 0.5 + 0.5 * T.beastIQ;          // fish for the point-blank launch
       if (m.beastWanted) urge += 2.0;
+      if (showcase) urge += 1.6;                              // Vickey shows off his Black Panther early
       if (Math.random() < (urge * T.beastIQ) / (window.GAME_SIM_HZ || SIM_HZ)) { m.beastWanted = false; out.transform = true; return out; }
     }
 
@@ -211,6 +214,15 @@
       else go(S.NEUTRAL, randi(24, 60));
     };
     const startString = (beast) => {
+      if (showcase) {
+        // Vickey: always the full 3-hit branching chain - the 3rd press picks the finisher
+        // (human: kick = Hurricane Kick, punch = Rising Dragon; panther: punch = Tornado Claw, kick = Soaring Kick)
+        const opener = () => (Math.random() < 0.5 ? 'punch' : 'kick');
+        m.string = [opener(), opener(), Math.random() < 0.5 ? 'punch' : 'kick'];
+        m.stringHits = 0; m.nextT = 0;
+        go(beast ? S.BEAST : S.PRESSURE, 160);
+        return;
+      }
       // A 2-3 hit string with a mix-up; the ender is the S kick (heavy knockback) only on hit-confirm
       const max = Math.max(1, T.comboLengthMax + (beast ? 1 : 0));
       const n = Math.max(1, Math.min(max, randi(2, max)));
@@ -311,7 +323,7 @@
       if (m.nextT > 0) { m.nextT--; if (dist > punchHit) walk(1); return; }
       if (m.stringHits > 0) {
         // Hit-confirm: continue only if the last hit landed; a blocked hit means stop or mix low once
-        if (!m.confirm) {
+        if (!m.confirm && !(showcase && m.blocked)) {
           if (m.blocked && m.string.length && Math.random() < 0.35) m.string = ['low_punch'];
           else { endString(); return; }
         }
@@ -322,7 +334,7 @@
       m.string.shift();
       m.stringHits++;
       press(nxt);
-      m.nextT = randi(4, 9);   // a visible gap between hits, never frame-perfect mashing
+      m.nextT = showcase ? randi(2, 5) : randi(4, 9);   // a visible gap between hits, never frame-perfect mashing
     }
   }
 
