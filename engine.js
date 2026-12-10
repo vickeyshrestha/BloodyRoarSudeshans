@@ -1372,7 +1372,7 @@
     timerTicks = 0;
     gameMode = 'ROUND_INTRO';
     introPhase = 1;
-    introTimer = 300; // 5 seconds hold for Round 1 / Round 2 / Final Round
+    introTimer = SIM_HZ * 2; // 2 second hold for Round 1 / Round 2 / Final Round
 
     showOnlyScreen(null);
     hudEl.classList.remove('hidden');
@@ -1381,7 +1381,7 @@
     const roundTitle =
       roundNumber === 1 ? 'ROUND 1' : roundNumber === 2 ? 'ROUND 2' : 'FINAL ROUND';
     const subTitle = arcadeStage === 5 ? 'FINAL STAGE' : `STAGE ${arcadeStage}`;
-    showBanner(roundTitle, subTitle, 300);
+    showBanner(roundTitle, subTitle, SIM_HZ * 2);
     SoundFX.playRoundAnnounce(roundNumber);
   }
 
@@ -1986,7 +1986,7 @@
       winner = p2;
     }
     lastRoundWinner = winner;
-    SoundFX.playKO();
+    SoundFX.playKO(false); // time over: thud only, no KO call
     showBanner('TIME OVER!', winner ? `${winner.data.name.toUpperCase()} WINS ROUND` : 'DRAW ROUND', 180); // 3 seconds
     updateHUD();
   }
