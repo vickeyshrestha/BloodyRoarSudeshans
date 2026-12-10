@@ -3128,6 +3128,10 @@
       return;
     }
     globalTime++;
+    SoundFX.setRainAmbience(
+      !!weatherSystem && weatherSystem.preset === 'rain' &&
+      ['VS', 'ROUND_INTRO', 'FIGHT', 'ROUND_END', 'POST_MATCH_BANNER'].includes(gameMode)
+    );
 
     if (gameMode === 'VS') {
       vsTimer--;
