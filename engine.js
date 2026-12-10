@@ -1731,7 +1731,7 @@
     if (!f) return null;
     // Vickey's human branching chain: 3rd input picks Hurricane Kick (kick) or Rising Dragon (punch)
     if (!f.isBeast) return f.data.humanChain ? 'human' : null;
-    return f.data.drillTalon ? 'drill' : f.data.beastFinisher || null;
+    return f.data.drillTalon ? 'drill' : f.data.beastChain ? 'branch' : f.data.beastFinisher || null;
   }
   function startFinisher(f, opponent, kindIn) {
     const kind = kindIn || f.data.beastFinisher;
@@ -1866,8 +1866,31 @@
       if (f.slamFrame >= cfg.act + cfg.rec) endFinisher(f);
       return;
     }
-    if (kind === 'rise') {
-      // Rising Scrape Up: leap at the end of the coil, flurry of rising claws during the ascent
+    if (kind === 'hishou') {
+      // Soaring Kick: spring, fast diagonal flight with the leg locked out; one hit, then a rebound
+      const fr = f.stateFrame;
+      if (fr < cfg.su) {
+        f.vx = f.finDash || 0;
+      } else if (fr === cfg.su) {
+        f.vy = cfg.hop;
+        f.vx = f.facing * cfg.drive;
+        spawnDust(f.x, STAGE.groundY);
+        spawnDust(f.x - f.facing * 22, STAGE.groundY);
+        SoundFX.playFinisher('spin');
+      }
+      if (fr >= cfg.su && !f.hasHitThisAttack && f.y < STAGE.groundY) {
+        checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+        if (f.hasHitThisAttack) { f.vx = -f.facing * 2.6; f.vy = Math.min(f.vy, -3.5); }
+      }
+      if (fr > cfg.su + 2 && f.y >= STAGE.groundY) {
+        f.vx *= 0.5;
+        f.finLand = (f.finLand || 0) + 1;
+        if (f.finLand >= cfg.rec) endFinisher(f);
+      } else if (fr > 140) endFinisher(f);
+      return;
+    }
+    if (kind === 'rise' || kind === 'tornado') {
+      // Rising Scrape Up / Tornado Claw: leap at the end of the coil, flurry of rising claws during the ascent
       if (f.stateFrame < cfg.su) {
         f.vx = f.finDash || 0;
       } else if (f.stateFrame === cfg.su) {
@@ -1956,7 +1979,11 @@
       if (f.beeChain >= 3) {
         f.beeChain = 0;
         if (ct === 'drill') startDrillTalon(f, opponent);
-        else if (ct === 'human') startFinisher(f, opponent, /kick/.test(type) ? f.data.humanChain.kick : f.data.humanChain.punch);
+        else if (ct === 'human' || ct === 'branch') {
+          // branching chain: the 3rd input decides the finisher (kick vs punch)
+          const br = ct === 'human' ? f.data.humanChain : f.data.beastChain;
+          startFinisher(f, opponent, /kick/.test(type) ? br.kick : br.punch);
+        }
         else startFinisher(f, opponent);
         return;
       }
@@ -2065,7 +2092,7 @@
         multi: cfg.hits > 1,
         launch: final ? cfg : null,
         slam: kind === 'slam',
-        rise: kind === 'rise',
+        rise: kind === 'rise' || kind === 'tornado',
         tatsu: kind === 'tatsu',
         tatsuStep: fighter.finSeg || 0,
         kind,
@@ -2292,7 +2319,8 @@
 
       const total = spec.startup + spec.active + spec.recovery;
       if (f.stateFrame >= total && chainType(f)) {
-        f.beeChainTimer = f.isBeast ? DRILL.window : (f.data.humanChain.window || 60);
+        const brW = f.isBeast ? f.data.beastChain : f.data.humanChain;
+        f.beeChainTimer = (brW && brW.window) || DRILL.window;
         const grounded = f.y >= STAGE.groundY;
         if (f.beeQueued) {
           beginAttack(f, f.beeQueued, grounded, opponent);
@@ -2667,7 +2695,7 @@
         clawSlashes.push({ x: impactX, y: impactY, dir: attacker.facing, life: 12, maxLife: 12, rise: true });
         // the claw flurry drags the opponent up with the climb
         if (!spec.finisher) { defender.vy = -5.5; defender.vx = attacker.facing * 2.2; }
-      } else if (attacker.isBeast && attacker.data.id === 'munna' && /punch|kick/.test(attacker.state)) {
+      } else if (attacker.isBeast && ((attacker.data.id === 'munna' && /punch|kick/.test(attacker.state)) || (attacker.data.id === 'vickey' && /punch/.test(attacker.state)))) {
         clawSlashes.push({ x: impactX, y: impactY, dir: attacker.facing, life: 9, maxLife: 9 });
       }
       if (spec.tatsu && !spec.launch) {
@@ -2708,7 +2736,8 @@
         SoundFX.playFinisher('impact');
       }
       // Vickey's chain: the two opening hits get a crisp 4-frame hit-stop
-      if (!spec.launch && !spec.tatsu && chainType(attacker) === 'human') hitstopFrames = 4;
+      const ctA = chainType(attacker);
+      if (!spec.launch && !spec.tatsu && (ctA === 'human' || ctA === 'branch')) hitstopFrames = spec.heavy ? 6 : 4;
       if (spec.launch) {
         shakeFrames = Math.max(shakeFrames, spec.slam ? 22 : 16);
         shakeIntensity = Math.max(shakeIntensity, spec.slam ? 13 : 10);
