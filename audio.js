@@ -88,7 +88,65 @@ const SoundFX = (() => {
     if (ctx.state === 'suspended') {
       ctx.resume().catch(() => {});
     }
+    Object.keys(SAMPLE_SRC).forEach(decodeSample);
     return ctx;
+  }
+
+  // ---- Recorded one-shots (fight call, punch/kick impacts, block) via Web Audio buffers:
+  // zero-latency, overlap freely, and the clips' leading silence is skipped automatically ----
+  const SAMPLE_SRC = {
+    fight: 'assets/sfx/fight_voice.mp3',
+    punch: 'assets/sfx/punch_impact.mp3',
+    kick: 'assets/sfx/kick_impact.mp3',
+    block: 'assets/sfx/block.mp3'
+  };
+  const sampleBytes = {};
+  const samples = {};
+  Object.entries(SAMPLE_SRC).forEach(([key, src]) => {
+    fetch(`${src}?v=1`)
+      .then((r) => (r.ok ? r.arrayBuffer() : null))
+      .then((bytes) => {
+        if (!bytes) return;
+        sampleBytes[key] = bytes;
+        decodeSample(key);
+      })
+      .catch(() => {});
+  });
+
+  function sampleOnset(buf) {
+    const d = buf.getChannelData(0);
+    let peak = 0;
+    for (let i = 0; i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]));
+    const gate = peak * 0.05;
+    for (let i = 0; i < d.length; i++) {
+      if (Math.abs(d[i]) > gate) return Math.max(0, i / buf.sampleRate - 0.008);
+    }
+    return 0;
+  }
+
+  function decodeSample(key) {
+    if (!ctx || samples[key] || !sampleBytes[key]) return;
+    const bytes = sampleBytes[key];
+    sampleBytes[key] = null; // decodeAudioData detaches the buffer
+    ctx.decodeAudioData(bytes, (buf) => {
+      samples[key] = { buf, offset: sampleOnset(buf) };
+    }, () => {});
+  }
+
+  // Returns false when the clip isn't ready yet so callers can fall back to the synth sound
+  function playSample(key, volume = 1, rate = 1) {
+    const ac = ensureContext();
+    const s = samples[key];
+    if (!ac || !s) return false;
+    const src = ac.createBufferSource();
+    src.buffer = s.buf;
+    src.playbackRate.value = rate;
+    const g = ac.createGain();
+    g.gain.value = volume;
+    src.connect(g);
+    g.connect(ac.destination);
+    src.start(0, s.offset);
+    return true;
   }
 
   function playNoiseBurst(duration, filterFreq, gainVal, type = 'lowpass', delay = 0) {
@@ -464,6 +522,13 @@ const SoundFX = (() => {
         playHumanVoice('hit');
       }
     },
+    // Landed strike: recorded punch / kick impact with a little pitch variety so combos don't sound
+    // copy-pasted; heavy hits play lower and louder
+    playImpact(kind = 'punch', heavy = false) {
+      if (muted) return;
+      const rate = (heavy ? 0.9 : 1) * (0.95 + Math.random() * 0.1);
+      if (!playSample(kind === 'kick' ? 'kick' : 'punch', heavy ? 1.0 : 0.85, rate)) this.playHit(heavy);
+    },
     playHit(heavy = false) {
       if (heavy) {
         playNoiseBurst(0.16, 750, 0.34, 'lowpass');
@@ -474,6 +539,8 @@ const SoundFX = (() => {
       }
     },
     playBlock() {
+      if (muted) return;
+      if (playSample('block', 0.9, 0.96 + Math.random() * 0.08)) return;
       playTone(720, 420, 0.08, 'square', 0.14);
       playTone(1080, 640, 0.09, 'triangle', 0.12, 0.02);
     },
@@ -534,6 +601,7 @@ const SoundFX = (() => {
       snd.play().catch(() => {});
     },
     playRoundStart() {
+      if (!muted && playSample('fight', 1.35)) return;
       if (!muted) {
         if (!fightVoice) {
           fightVoice = new Audio('assets/fight.wav');
