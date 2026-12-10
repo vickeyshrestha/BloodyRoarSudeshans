@@ -18,8 +18,8 @@
   // 2D world camera: pans to the fighters' midpoint and zooms out as they separate.
   // Anchored on the ground line so feet stay planted; the 3D camera mirrors it exactly.
   // Tekken-style 3D arena: sidesteps / sidewalks rotate the fight axis inside the 3D world
+  // Full 360°: holding the 3D button keeps circling the whole way round the stage
   let arenaYaw = 0;
-  const ARENA_YAW_MAX = 0.85;
   const MAX_SEP = 880;
   const CATCHUP_NEAR = 380;   // px apart: normal walk speed inside this
   const CATCHUP_FULL = 640;   // px apart: full catch-up boost from here out
@@ -2301,7 +2301,7 @@
 
     // ↑ = jump, ↓ = crouch. The dedicated 3D button (D / touch "3D") sidesteps through the arena:
     // a tap is a quick evasive step (linear attacks whiff), holding keeps circling. Direction is
-    // automatic: it alternates each tap and swings back before the arena turn runs out.
+    // automatic: it alternates each tap; holding keeps circling a full 360° around the stage.
     let side = 0;
     let jumpNow = false;
     if (cpuSide !== null) {
@@ -2312,8 +2312,7 @@
     } else {
       f.prevSideBtn = sideHeld;
       if (sidePress && grounded) {
-        let dir = f.lastSideDir ? -f.lastSideDir : -1;
-        if (Math.abs(arenaYaw) > ARENA_YAW_MAX * 0.55) dir = arenaYaw * f.facing > 0 ? -1 : 1;
+        const dir = f.lastSideDir ? -f.lastSideDir : -1;
         f.sideMode = dir;
         f.lastSideDir = dir;
         f.sideEvade = 16;
@@ -2321,18 +2320,13 @@
         spawnDust(f.x, STAGE.groundY);
       }
       if (f.sideMode && !sideHeld) f.sideMode = 0;
-      // Circling into the end of the arena turn: swing back the other way
-      if (f.sideMode && Math.abs(arenaYaw) >= ARENA_YAW_MAX - 0.01 && Math.sign(arenaYaw) === Math.sign(f.sideMode * f.facing)) {
-        f.sideMode = -f.sideMode;
-        f.lastSideDir = f.sideMode;
-      }
       side = f.sideMode || 0;
       jumpNow = up && !side;
     }
     let sidewalking = false;
     if (side && grounded) {
       const rate = f.sideBurst > 0 ? 0.034 : 0.016;
-      arenaYaw = Math.max(-ARENA_YAW_MAX, Math.min(ARENA_YAW_MAX, arenaYaw + side * f.facing * rate));
+      arenaYaw += side * f.facing * rate;
       sidewalking = true;
     }
     f.sidewalking = sidewalking ? side : 0;
@@ -2846,6 +2840,16 @@
     if (hitWall && f.launchFrames > 0 && Math.abs(f.vx) > 6) {
       // Slammed into the invisible arena wall
       spawnDust(f.x, Math.min(f.y, STAGE.groundY));
+      // Heavy knockback / beast throw: the fence panels at that wall fracture (Bloody Roar style).
+      // Intact panels elsewhere stay solid; everything is rebuilt at the next round.
+      if (Math.abs(f.vx) > 8.5) {
+        const S3w = stage3d();
+        if (S3w && S3w.breakFence && S3w.breakFence(f.x > STAGE.rightBound - 50 ? 1 : -1)) {
+          SoundFX.playFenceBreak();
+          hitstopFrames = Math.max(hitstopFrames, 4);
+          spawnHitSparks(f.x, f.y - 90, '#e8e2d0', 14);
+        }
+      }
       shakeFrames = Math.max(shakeFrames, 10);
       shakeIntensity = Math.max(shakeIntensity, 6);
       if (f.wallBounce) {

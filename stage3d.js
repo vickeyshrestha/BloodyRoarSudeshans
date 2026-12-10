@@ -83,8 +83,8 @@ const STAGES = [
     sky: ['#0c0626', '#7a3a8c', '#1a0c22'], fog: ['#3a1c48', 160, 1100],
     hemi: ['#d8c8ff', '#4a3a40', 1.75], sun: ['#ffe2c0', 1.35, [-0.4, 0.8, 0.5]],
     floor: { proc: 'concrete', ground: '#3a3a3e' }, edge: 'neon',
+    pano: { file: 'las_vegas', rot: 0.15, shift: -0.04, sunU: 0.72, ground: false }, 
     props: [
-      { file: 'la.glb', fit: ['x', 460], pos: [0, -6, -300], rotY: 0.3, ground: 0.1, cull: true },
       { file: 'vegas.glb', fit: ['y', 13], pos: [12.5, 0, -26], rotY: -Math.PI / 2 - 0.5, ground: 0.0 }
     ],
     lights: [['#ff2fd2', 3.2, [-6, 3.5, -4], 26], ['#20e3ff', 3.0, [6, 3.5, -5], 26], ['#ffd9a0', 2.6, [0, 6, 3], 30]],
@@ -104,11 +104,7 @@ const STAGES = [
     // meshes, no skyline band. rot turns it so downtown + the sunset face the default camera and the
     // Brooklyn Bridge / Statue of Liberty swing in as the arena rotates; shift drops the horizon
     // slightly below eye level so the helipad reads as elevated.
-    pano: { file: 'skydeck_pano.webp', rot: 0.15, shift: 0.03 }, horizon: false,
-    // Retro planar silhouette shadows for the fighters instead of the real-time shadow map
-    // (the sunset is BEHIND the fighters, so a true sun projection would fall straight at the camera,
-    // under the HUD; the deck floodlight key from camera-right throws them back across the helipad)
-    silhouetteShadows: true, noShadowMap: true, shadowLight: [0.55, 0.8, 0.62],
+    pano: { file: 'manhattan_skydeck', rot: 0.15, shift: 0.03, sunU: 0.43 }, 
     props: [],
     npcs: [
       { type: 'chopper', mode: 'orbit', center: [-4, 7.5, -52], radius: [22, 8], speed: 0.16 },   // small loop that stays in frame
@@ -123,7 +119,8 @@ const STAGES = [
     sky: ['#020611', '#16324f', '#04070d'], fog: ['#0e1d2d', 60, 520],
     hemi: ['#6fa8ff', '#0b0f18', 0.95], sun: ['#9fc6ff', 0.6, [0.3, 0.8, 0.4]],
     floor: { proc: 'asphalt', elevated: true }, edge: 'barrier',
-    props: [{ file: 'la.glb', fit: ['x', 320], pos: [-20, -40, -200], rotY: -0.35, ground: 0.1, cull: true }],
+    pano: { file: 'los_angeles_night', rot: -0.06, shift: 0.03 }, 
+    props: [],
     lights: [['#ffb347', 2.0, [-7, 4.5, -4], 18], ['#7fd0ff', 1.6, [7, 4.5, -4], 18]],
     npcs: [
       { type: 't34', mode: 'roam', x: [-14, 14], z: [-22.5, -19.5], speed: 2.4, turn: 0.35, pause: [2, 5], look: 0 }
@@ -132,11 +129,11 @@ const STAGES = [
   },
   {
     id: 'bonegate', fence: 'iron_a', name: 'BONEGATE CRYPT', tag: 'Forsaken Catacombs', night: true,
-    sky: ['#020403', '#13211a', '#030504'], fog: ['#0d1a13', 18, 110],
-    hemi: ['#9dc5b2', '#141a16', 1.0], sun: ['#a8ffd6', 0.55, [0.2, 0.9, 0.3]],
+    sky: ['#1a0a06', '#5a1e0c', '#120604'], fog: ['#3a160c', 40, 260],
+    hemi: ['#ffc2a0', '#2a1410', 1.05], sun: ['#ff9a5a', 0.85, [0.2, 0.75, -0.6]],
     floor: { glb: 'floor_rock.glb', ground: '#2a2622' }, edge: 'pillar',
+    pano: { file: 'bonegate_crypt', rot: 0.25, shift: 0.08 }, 
     props: [
-      { file: 'skulldoor.glb', fit: ['y', 16], pos: [0, -0.3, -27], ground: 0.0 },
       { file: 'decor_rock.glb', fit: ['x', 3.4], pos: [-11, 0, -8], rotY: 0.6, ground: 0.0 },
       { file: 'decor_root.glb', fit: ['x', 6], pos: [10.5, 0, -9], rotY: -0.4, ground: 0.0 }
     ],
@@ -156,7 +153,8 @@ const STAGES = [
     hemi: ['#fff1d6', '#4b5a3a', 1.15], sun: ['#ffcf8a', 1.7, [0.6, 0.45, -0.6]], sunDisc: true,
     floor: { proc: 'grass' }, edge: 'hedge',
     water: { y: -0.35, color: '#3f6f8f', from: -10 },
-    props: [{ file: 'schwerin.glb', fit: ['x', 230], pos: [30, -9, -260], rotY: 0.5, ground: 0.08, cull: true }],
+    pano: { file: 'schwerin', rot: 0.24, shift: 0.0, sunU: 0.28 }, 
+    props: [],
     npcs: [
       { type: 'furnaceBull', mode: 'roam', x: [-14, 14], z: [-24, -19], speed: 1.5, turn: 0.5, pause: [2.5, 6], look: 0.2 }
     ],
@@ -168,7 +166,8 @@ const STAGES = [
     hemi: ['#ffffff', '#2c5a6e', 1.1], sun: ['#fff4d8', 1.8, [-0.5, 0.75, -0.3]], sunDisc: true,
     floor: { proc: 'planks' }, edge: 'posts',
     water: { y: -0.55, color: '#1f7fa3', from: 60 },
-    props: [{ file: 'island.glb', fit: ['x', 300], pos: [-40, -4, -230], rotY: 0.8, ground: 0.05, cull: true }],
+    pano: { file: 'pacific_reef', rot: 0.05, shift: 0.0, sunU: 0.18 }, 
+    props: [],
     npcs: [],
     weather: ['sunny', 'rain'], accent: '#3fd4ff'
   },
@@ -177,10 +176,9 @@ const STAGES = [
     sky: ['#4a5d7a', '#c9d6e6', '#6d7b8c'], fog: ['#c3cedb', 60, 420],
     hemi: ['#e8f0ff', '#3f3a36', 1.1], sun: ['#ffffff', 1.4, [0.5, 0.6, 0.3]],
     floor: { glb: 'floor_rock.glb', ground: '#5d5953' }, edge: 'pillar',
+    pano: { file: 'frostfang_peaks', rot: 0.07, shift: 0.0, sunU: 0.64 }, 
     props: [
-      { file: 'mountain.glb', fit: ['x', 240], pos: [-10, -6, -160], rotY: 0.4, ground: 0.25, cull: true, retex: { 'TT_checker_4096x4096_UV_GRID': 'grass' } },
-      { file: 'trees.glb', scatter: [[-66.8, -71.2, 9.0, 0.74], [-61.7, -45.5, 8.8, 1.56], [-15.3, -36.8, 8.5, 2.82], [6.9, -35.8, 12.9, 5.43], [-31.0, -75.1, 10.2, 5.55], [64.1, -97.3, 9.1, 1.46], [-37.3, -69.3, 11.5, 1.65], [-69.4, -74.8, 10.2, 3.56], [63.4, -52.0, 11.1, 3.88], [24.7, -105.5, 13.4, 4.9]] },
-      { file: 'medieval.glb', fit: ['y', 40], pos: [38, 0, -105], rotY: -0.5, ground: 0.0, groundAt: 0 }
+      { file: 'trees.glb', scatter: [[-66.8, -71.2, 9.0, 0.74], [-61.7, -45.5, 8.8, 1.56], [-15.3, -36.8, 8.5, 2.82], [6.9, -35.8, 12.9, 5.43], [-31.0, -75.1, 10.2, 5.55], [64.1, -97.3, 9.1, 1.46], [-37.3, -69.3, 11.5, 1.65], [-69.4, -74.8, 10.2, 3.56], [63.4, -52.0, 11.1, 3.88], [24.7, -105.5, 13.4, 4.9]] }
     ],
     lights: [['#ff9a4a', 1.6, [-WALL_X, 3.4, -1], 12, 'flicker'], ['#ff9a4a', 1.6, [WALL_X, 3.4, -1], 12, 'flicker']],
     npcs: [
@@ -193,7 +191,8 @@ const STAGES = [
     sky: ['#4f86c9', '#f7e1c0', '#7d9a7a'], fog: ['#e6d9be', 110, 800],
     hemi: ['#fff6e2', '#46563a', 1.15], sun: ['#ffe2b0', 1.6, [-0.5, 0.6, -0.4]], sunDisc: true,
     floor: { proc: 'flagstone', ground: '#6e6656' }, edge: 'lanterns',
-    props: [{ file: 'kyoto.glb', fit: ['x', 270], pos: [0, -12, -185], rotY: 0.75, ground: 0.1, cull: true }], // sunk: the blobby scanned trees hide below the horizon, castle roofs stay
+    pano: { file: 'kyoto', rot: 0.1, shift: 0.0, sunU: 0.72 }, 
+    props: [],
     npcs: [
       { type: 'dog', mode: 'roam', x: [-8, 8], z: [-6.5, -4.2], speed: 2.4, burst: 1.4, turn: 2.2, pause: [1.5, 4.5], look: 0.6 },
       { type: 'dog', mode: 'roam', x: [-9, 9], z: [-7, -4.5], speed: 1.6, burst: 0.6, turn: 1.8, pause: [2.5, 6], look: 0.4 }
@@ -205,8 +204,8 @@ const STAGES = [
     sky: ['#4c87c4', '#e9f0d8', '#7d8f6a'], fog: ['#d9e3c8', 70, 480],
     hemi: ['#fffbe8', '#4d5a33', 1.1], sun: ['#fff0c8', 1.7, [0.4, 0.7, 0.2]], sunDisc: true,
     floor: { glb: 'floor_trail.glb', ground: '#5b5a3c' }, edge: 'rocks',
+    pano: { file: 'lost_valley', rot: 0.22, shift: 0.0, sunU: 0.58 }, 
     props: [
-      { file: 'mountain.glb', fit: ['x', 170], pos: [10, -3, -115], rotY: 2.1, ground: 0.25, cull: true, retex: { 'TT_checker_4096x4096_UV_GRID': 'grass' } },
       { file: 'trees.glb', scatter: [[-24.7, -79.4, 14.2, 0.45], [5.0, -64.4, 9.5, 3.19], [-64.8, -59.6, 9.6, 0.57], [-52.7, -74.4, 14.0, 5.95], [10.8, -62.2, 16.8, 0.29], [50.2, -69.7, 10.2, 0.74], [-44.7, -49.3, 14.1, 2.34], [6.7, -85.6, 9.5, 1.29], [25.3, -60.1, 11.5, 3.68], [-6.6, -69.0, 15.4, 4.39], [-35.8, -49.8, 13.2, 5.5], [32.1, -69.8, 16.8, 0.74], [-11.5, -37.0, 10.2, 3.07], [-64.5, -43.2, 15.1, 3.6], [52.6, -68.0, 14.6, 3.73], [11.2, -58.1, 15.7, 5.93], [-3.6, -43.5, 9.5, 4.41], [45.1, -70.1, 12.1, 4.2]] }
     ],
     npcs: [
@@ -221,7 +220,8 @@ const STAGES = [
     sky: ['#3a4250', '#a9a39a', '#4b4c4c'], fog: ['#9a978f', 110, 860],
     hemi: ['#e6e8ef', '#3d362f', 1.1], sun: ['#fff1dc', 1.2, [0.3, 0.6, -0.5]],
     floor: { glb: 'floor_mud.glb', cliff: '#4a3d30' }, edge: 'sandbags',
-    props: [{ file: 'westminster.glb', fit: ['x', 340], pos: [0, -48, -250], rotY: -0.25, ground: 0.15, cull: true }],
+    pano: { file: 'london', rot: 0.17, shift: -0.045, sunU: 0.4 }, 
+    props: [],
     npcs: [
       { type: 'tank', mode: 'patrol', z: -11, x: [-13, 13], speed: 2.6 },
       { type: 'excavator', mode: 'idle', pos: [-13, 0, -15], heading: 0.5 },
@@ -236,6 +236,7 @@ const STAGES = [
     sky: ['#070b1c', '#33406a', '#0c1020'], fog: ['#1f2742', 35, 230],
     hemi: ['#b4c3ff', '#2a2c20', 1.15], sun: ['#d6e0ff', 1.0, [-0.3, 0.7, -0.6]], moonDisc: true,
     floor: { glb: 'floor_trail.glb', ground: '#2f3324' }, edge: 'rocks',
+    pano: { file: 'gothic_hamlet', rot: 0.25, shift: 0.0, sunU: 0.6 }, 
     props: [{ file: 'elderbloom.glb', fit: ['x', 110], pos: [8, -0.15, -88], rotY: 0.2, groundAt: 1.0,
       // landscape tiles nearest the arena slope up through the fight floor (a bare raised slab)
       dropMeshes: ['LandscapeComponent_43_1', 'LandscapeComponent_44_1', 'LandscapeComponent_45_1'] }],
@@ -253,11 +254,8 @@ const STAGES = [
     sky: ['#5b6f86', '#d5d9d2', '#6f7564'], fog: ['#c4c8bd', 60, 380],
     hemi: ['#f4f6ff', '#4a4430', 1.15], sun: ['#fff1d8', 1.3, [0.5, 0.7, 0.3]],
     floor: { proc: 'grass', ground: '#536b30' }, edge: 'rocks',
-    props: [{ file: 'village.glb', fit: ['x', 120], pos: [10, -0.06, -150], rotY: 3.44, ground: 0.05, cull: true,
-      // open side of the cliff ring faces the arena; the low-LOD cliffs get a clean projected stone
-      // texture (their own UVs smear into zig-zag strata) and the shard-like dead trees are dropped
-      retex: { MI_Massive_Nordic_Coastal_Cliff_vdssailfa_4K: 'rock' },
-      dropMats: ['brown_mud_leaves_01', 'MI_Pruned_Tree_vcwhcexqx_2K', 'MI_Pruned_Tree_vcrwcdqfa_2K', 'MI_Pruned_Tree_vdeled3va_2K', 'MI_Pruned_Tree_vdfhcjmfa_2K', 'MI_Japanese_Bridge_Railing_ubnhbetfa_2K', 'MI_Fallen_Pine_Tree_rfgxx_2K', 'MI_Nordic_Forest_Ledge_Root_Large_xj1odjt_2K', 'MI_Nordic_Forest_Ledge_Rock_Medium_xeumfdu_2K', 'MI_Burnt_Firewood_udthdasiw_2K', 'MI_Burnt_Firewood_udtmberiw_2K', 'MI_Old_Well_Crank_ugcicbhga_2K', 'SM_Carpet0102', 'MI_Nordic_Forest_Cliff_Large_xibjbg3_2K', 'MI_Nordic_Forest_Cliff_Large_xibsff1_2K'] }],
+    pano: { file: 'cliffside_village', rot: 0.12, shift: -0.03, sunU: 0.57, ground: false }, 
+    props: [],
     npcs: [
       // Just the road roller working the village green: drums roll, the front frame steers
       { type: 'roadRoller', mode: 'roam', x: [-15, 15], z: [-27, -20], speed: 1.7, turn: 0.32, pause: [1.5, 4], look: 0 }
@@ -360,7 +358,8 @@ function init() {
   }
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
-  renderer.shadowMap.enabled = true;
+  // No real-time shadow maps anywhere: the fighters use projected silhouettes (SilhouetteShadowSystem)
+  renderer.shadowMap.enabled = false;
   try {
     const gl = renderer.getContext();
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
@@ -672,7 +671,7 @@ function getGlowTex() {
 // ---------------------------------------------------------------------------
 // Loading helpers
 // ---------------------------------------------------------------------------
-const ASSET_V = '20261213b'; // bump when a .glb changes (long-lived CDN cache)
+const ASSET_V = '20261215a'; // bump when a .glb changes (long-lived CDN cache)
 function loadGLB(url, onProgress) {
   return new Promise((resolve, reject) => {
     url += (url.includes('?') ? '&' : '?') + 'v=' + ASSET_V;
@@ -1186,7 +1185,7 @@ function makeHorizon() {
 }
 function configureHorizon(st) {
   if (!horizonMesh) return;
-  const cfg = st.horizon === false ? null : (st.horizon || HORIZON[st.id] || { mode: 0, h: 380 });
+  const cfg = st.horizon === false || st.pano ? null : (st.horizon || HORIZON[st.id] || { mode: 0, h: 380 });
   horizonMesh.visible = !!cfg;
   if (!cfg) return;
   const u = horizonMesh.material.uniforms;
@@ -1314,31 +1313,10 @@ function updateDust(dt) {
 // ---------------------------------------------------------------------------
 // Atmosphere
 // ---------------------------------------------------------------------------
-// 360° panoramas are cached for the session (one texture per stage, ~3K x 1.5K)
-const panoCache = new Map();
-function loadPano(file) {
-  if (panoCache.has(file)) return panoCache.get(file);
-  const p = new Promise((resolve, reject) => {
-    new THREE.TextureLoader().load(S + file + '?v=' + ASSET_V, (t) => {
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.mapping = THREE.EquirectangularReflectionMapping;
-      t.wrapS = THREE.RepeatWrapping;
-      t.wrapT = THREE.ClampToEdgeWrapping;
-      t.minFilter = THREE.LinearFilter;
-      t.magFilter = THREE.LinearFilter;
-      t.generateMipmaps = false;
-      t.userData.shared = true;
-      p.tex = t;
-      resolve(t);
-    }, undefined, reject);
-  });
-  panoCache.set(file, p);
-  return p;
-}
-
 function applyAtmosphere(st) {
   const u = skyMesh.material.uniforms;
-  const panoTex = st.pano && panoCache.get(st.pano.file) && panoCache.get(st.pano.file).tex;
+  const panoEntry = StageBackdropManager.entry(st);
+  const panoTex = panoEntry && panoEntry.tex;
   u.pano.value = panoTex || null;
   u.usePano.value = panoTex ? 1 : 0;
   u.panoRot.value = st.pano ? st.pano.rot || 0 : 0;
@@ -1347,12 +1325,15 @@ function applyAtmosphere(st) {
   u.top.value.set(st.sky[0]);
   u.horizon.value.set(st.sky[1]);
   u.bottom.value.set(st.sky[2]);
-  const sd = new THREE.Vector3(...st.sun[2]).normalize();
+  const sd = StageBackdropManager.sunFor(st);
   u.sunDir.value.copy(sd);
   u.sunColor.value.set(st.sun[0]);
-  u.sunSize.value = st.sunDisc ? 1 : st.moonDisc ? 0.55 : 0;
-  u.stars.value = st.night ? 1 : 0;
+  // the photo carries its own sun / moon / stars
+  u.sunSize.value = panoTex ? 0 : st.sunDisc ? 1 : st.moonDisc ? 0.55 : 0;
+  u.stars.value = !panoTex && st.night ? 1 : 0;
   scene.fog = new THREE.Fog(st.fog[0], st.fog[1], st.fog[2]);
+  // far ground melts into the photo's own horizon colour
+  if (panoEntry && panoEntry.horizon) scene.fog.color.lerp(panoEntry.horizon, 0.7);
   hemi.color.set(st.hemi[0]);
   hemi.groundColor.set(st.hemi[1]);
   hemi.intensity = st.hemi[2];
@@ -1532,7 +1513,8 @@ function buildPlatform(st, ctx) {
     shelf.receiveShadow = true;
     g.add(shelf);
   }
-  if (f.ground) {
+  // aerial 360° photos carry their own ground beyond the arena: no flat 3D ground plane there
+  if (f.ground && !(st.pano && st.pano.ground === false)) {
     const gt = canvasTex(512, PROC.ground(f.ground), 80);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), std({ map: gt, roughness: 1 }));
     ground.rotation.x = -Math.PI / 2;
@@ -1904,7 +1886,7 @@ async function buildStage(idx, token) {
   const report = () => emit('progress', { idx, value: 0.9 * prog.reduce((a, b) => a + b, 0) / files.length });
   const loaded = {};
   const crowdP = getCrowdTemplates();
-  const panoP = st.pano ? loadPano(st.pano.file) : null;
+  const panoP = st.pano ? StageBackdropManager.load(st.pano.file) : null;
   await Promise.all(files.map((f, i) => loadGLB(S + f, (v) => { prog[i] = v; report(); }).then((gl) => { prog[i] = 1; report(); loaded[f] = gl; prepareModel(gl.scene, f === st.floor.glb ? { alphaTest: st.floor.alphaTest, receive: true } : f.startsWith('decor_') ? { cast: true, receive: true } : {}); })));
   if (token !== loadToken) { Object.values(loaded).forEach((gl) => disposeTree(gl.scene)); return null; }
 
@@ -1982,6 +1964,8 @@ async function buildStage(idx, token) {
       console.warn('[Stage3D] NPC failed', n.type, e);
     }
   }
+  // every floor surface receives the fighters' projected silhouettes
+  ctx.floorMats.forEach(silPatchMaterial);
   emit('progress', { idx, value: 1 });
   return group;
 }
@@ -3326,14 +3310,8 @@ function load(idx) {
       scene.add(group);
       applyAtmosphere(STAGES[idx]);
       applyNightGlow(group, STAGES[idx]);
-      silhouetteMode = !!STAGES[idx].silhouetteShadows;
       silShadows.forEach((sh) => { sh.fresh = false; });
-      // Stages with planar silhouette shadows skip the real-time shadow map entirely (big GPU saving)
-      const wantSM = quality > 0 && !STAGES[idx].noShadowMap;
-      if (renderer.shadowMap.enabled !== wantSM) {
-        renderer.shadowMap.enabled = wantSM;
-        scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { if (m) m.needsUpdate = true; }); });
-      }
+      StageBackdropManager.keepOnly(STAGES[idx]);
       emit('progress', { idx, value: 1, done: true });
       return true;
     } catch (e) {
@@ -3414,12 +3392,13 @@ function updateCamera(dt) {
     distGoal = CAM_DIST + (1 - e) * 9;
     hGoal = CAM_HEIGHT + (1 - e) * 5;
   } else {
-    // Menu / stage-select showcase orbit
-    yawGoal = Math.sin(elapsed * 0.12) * 0.75;
+    // Menu / stage-select showcase: a slow full 360° orbit around the arena
+    yawGoal = camYaw + 0.18;   // eased at 0.9/s -> ~0.16 rad/s
     distGoal = CAM_DIST + 9 + Math.sin(elapsed * 0.09) * 3;
     hGoal = CAM_HEIGHT + 4.5;
   }
   const k = mode === 'intro' ? 1 : Math.min(1, dt * (mode === 'fight' ? 2.2 : 0.9));
+  yawGoal += Math.round((camYaw - yawGoal) / (Math.PI * 2)) * Math.PI * 2;
   camYaw += (yawGoal - camYaw) * k;
   if (exact) { camDist = distGoal; camH = hGoal; pivotX = pivotGoal; }
   else { camDist += (distGoal - camDist) * k; camH += (hGoal - camH) * k; pivotX += (pivotGoal - pivotX) * k; }
@@ -3465,21 +3444,73 @@ function updateCamera(dt) {
 }
 
 // ---------------------------------------------------------------------------
-// Retro planar silhouette shadows (Xbox / GameCube era): each fighter's CURRENT 2D pose (handed over
-// by the engine as a small alpha canvas, see setFighterSilhouette) is projected onto the deck
-// along the sun direction. One quad per fighter, flat black, hard edge (alpha threshold, no blur).
-//  - grounded: the quad's bottom row is the feet line; an airborne fighter's shadow slides away
-//    along the light by the jump height, exactly like a real projection
-//  - no overlap doubling: inside one fighter the quad is a single layer; between the two fighters
-//    the upper quad (drawn first) writes depth, so the lower one fails the depth test where they
-//    overlap and the darkness stays one constant value
+// SilhouetteShadowSystem: GameCube / Xbox-era projected silhouette shadows, game-wide.
+// The engine hands over each fighter's CURRENT 2D pose every frame (setFighterSilhouette). Instead of
+// a soft shadow map or a round blob, every floor material projects that silhouette onto itself:
+// for a floor point P (arena space) a ray toward the light meets the fighter's sprite plane (the fight
+// line, z = 0); if it lands inside the sprite's opaque pixels, P is in shadow.
+//  - works on any receiver shape (scanned rocky floors, slopes, decks) with no geometry of its own
+//  - flat, unblurred: alpha is thresholded, the shade is one constant (#000 at SIL_OPACITY)
+//  - grounded: the feet row maps exactly onto the contact point; an airborne fighter's shadow slides
+//    away along the light by the jump height
+//  - no double-darkening: both fighters' masks are combined with max() before shading (the job a
+//    stencil buffer would do, for free and without a stencil attachment)
+// The light is the stage's sun; its depth component is mirrored to the camera side when needed so the
+// shadow always falls BEHIND the fighters onto visible floor (a backlit sunset would otherwise throw it
+// straight at the camera, under the HUD).
 // ---------------------------------------------------------------------------
 const SIL_W = 288, SIL_H = 240;            // silhouette texture (matches the engine's capture)
 const SIL_BOX = { left: -240, right: 240, top: 360, bottom: -40 }; // 2D px around the feet
+const SIL_OPACITY = 0.38;
 const silShadows = [];
-let silhouetteMode = false;
+const silhouetteMode = true;
+const SIL_UNIFORMS = {
+  uSilTex0: { value: null },
+  uSilTex1: { value: null },
+  uSilOn: { value: new THREE.Vector2(0, 0) },
+  uSilInv: { value: new THREE.Matrix4() },          // world -> arena frame
+  uSilL: { value: new THREE.Vector3(0.3, 0.8, 0.5) }, // toward the light, arena frame
+  uSilF: { value: new THREE.Vector4() },             // P1 x, P1 air height, P2 x, P2 air height (m)
+  uSilBox: { value: new THREE.Vector4(SIL_BOX.left / PX_PER_M, SIL_BOX.right / PX_PER_M, SIL_BOX.bottom / PX_PER_M, SIL_BOX.top / PX_PER_M) },
+  uSilOpacity: { value: SIL_OPACITY }
+};
+const SIL_GLSL = /* glsl */ `
+  uniform sampler2D uSilTex0; uniform sampler2D uSilTex1; uniform vec2 uSilOn; uniform mat4 uSilInv;
+  uniform vec3 uSilL; uniform vec4 uSilF; uniform vec4 uSilBox; uniform float uSilOpacity;
+  varying vec3 vSilW;
+  float silMask(sampler2D t, vec2 f, vec3 p) {
+    float k = -p.z / uSilL.z;                       // march toward the light onto the fight-line plane
+    if (k < 0.0) return 0.0;
+    vec2 h = p.xy + k * uSilL.xy;
+    vec2 uv = vec2((h.x - f.x - uSilBox.x) / (uSilBox.y - uSilBox.x), (h.y - f.y - uSilBox.z) / (uSilBox.w - uSilBox.z));
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0;
+    return step(0.5, texture2D(t, uv).a);          // hard silhouette edge
+  }
+  float silShade() {
+    vec3 p = (uSilInv * vec4(vSilW, 1.0)).xyz;
+    float m = 0.0;
+    if (uSilOn.x > 0.5) m = silMask(uSilTex0, uSilF.xy, p);
+    if (uSilOn.y > 0.5) m = max(m, silMask(uSilTex1, uSilF.zw, p));
+    return m * uSilOpacity;
+  }`;
+function silPatchMaterial(mat) {
+  if (!mat || mat.userData.silPatched) return;
+  if (!(mat.isMeshStandardMaterial || mat.isMeshPhongMaterial || mat.isMeshLambertMaterial || mat.isMeshBasicMaterial)) return;
+  mat.userData.silPatched = true;
+  const prev = mat.onBeforeCompile;
+  const prevKey = mat.customProgramCacheKey;
+  mat.onBeforeCompile = function (sh, r) {
+    if (prev) prev.call(this, sh, r);
+    Object.assign(sh.uniforms, SIL_UNIFORMS);
+    sh.vertexShader = 'varying vec3 vSilW;\n' + sh.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\n  vSilW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = SIL_GLSL + '\n' + sh.fragmentShader.replace('#include <tonemapping_fragment>',
+      'gl_FragColor.rgb *= 1.0 - silShade();\n  #include <tonemapping_fragment>');
+  };
+  mat.customProgramCacheKey = function () { return (prevKey ? prevKey.call(this) : '') + '|sil'; };
+  mat.needsUpdate = true;
+}
 function makeSilhouetteShadows() {
-  const geo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
   for (let i = 0; i < 2; i++) {
     const cv = document.createElement('canvas');
     cv.width = SIL_W; cv.height = SIL_H;
@@ -3488,67 +3519,109 @@ function makeSilhouetteShadows() {
     tex.minFilter = THREE.LinearFilter;
     tex.magFilter = THREE.LinearFilter;
     tex.userData.shared = true;
-    const mat = new THREE.ShaderMaterial({
-      uniforms: { map: { value: tex }, opacity: { value: 0.4 } },
-      transparent: true,
-      depthWrite: true,
-      depthTest: true,
-      side: THREE.DoubleSide,
-      vertexShader: /* glsl */ `
-        varying vec2 vUv;
-        void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: /* glsl */ `
-        uniform sampler2D map; uniform float opacity;
-        varying vec2 vUv;
-        void main() {
-          if (texture2D(map, vUv).a < 0.5) discard;   // crisp silhouette edge, no blur
-          gl_FragColor = vec4(0.0, 0.0, 0.0, opacity);
-        }`
-    });
-    const m = new THREE.Mesh(geo, mat);
-    m.matrixAutoUpdate = false;
-    m.frustumCulled = false;
-    m.renderOrder = 2 + i;       // upper quad first (see depth note above)
-    m.visible = false;
-    m.userData.lift = i === 0 ? 0.016 : 0.01;
-    arenaFrame.add(m);
-    silShadows.push({ mesh: m, canvas: cv, ctx: cv.getContext('2d'), tex, fresh: false });
+    tex.userData.persistent = true;
+    silShadows.push({ canvas: cv, ctx: cv.getContext('2d'), tex, fresh: false });
   }
+  SIL_UNIFORMS.uSilTex0.value = silShadows[0].tex;
+  SIL_UNIFORMS.uSilTex1.value = silShadows[1].tex;
 }
-const _silS = new THREE.Vector3();
 const _silQ = new THREE.Quaternion();
-const _silC0 = new THREE.Vector3();
-const _silC1 = new THREE.Vector3();
-const _silC2 = new THREE.Vector3(0, 1, 0);
 function updateSilhouetteShadows(mode) {
-  // Shadow direction on the deck per metre of height, in the arena frame (which yaws with the camera)
+  const U = SIL_UNIFORMS;
+  arenaFrame.updateMatrixWorld();
+  U.uSilInv.value.copy(arenaFrame.matrixWorld).invert();
+  // light direction in the arena frame (which yaws with the sidesteps)
   _silQ.copy(arenaFrame.quaternion).invert();
-  const stCfg = STAGES[currentIdx];
-  if (stCfg && stCfg.shadowLight) _silS.set(...stCfg.shadowLight).normalize();
-  else _silS.copy(sunDir);
-  _silS.applyQuaternion(_silQ);
-  const up = Math.max(0.12, _silS.y);
-  _silS.set(-_silS.x / up, 0, -_silS.z / up);
-  const len = _silS.length();
-  if (len > 1e-4) _silS.multiplyScalar(Math.min(1.15, Math.max(0.55, len)) / len); // stretch "slightly"
-  else _silS.set(0, 0, 0.6);
-  const W = (SIL_BOX.right - SIL_BOX.left) / PX_PER_M;
-  const H = (SIL_BOX.top - SIL_BOX.bottom) / PX_PER_M;
-  for (let i = 0; i < silShadows.length; i++) {
-    const sh = silShadows[i];
+  const L = U.uSilL.value.copy(sunDir).applyQuaternion(_silQ);
+  const hx = L.x;
+  let hz = Math.max(0.3, Math.abs(L.z));            // mirrored to the camera side: falls behind
+  const h = Math.hypot(hx, hz);
+  const ratio = Math.min(1.15, Math.max(0.55, h / Math.max(0.05, L.y))); // stretch "slightly"
+  L.set(hx, h / ratio, hz);
+  const fightish = mode === 'fight' || mode === 'ko';
+  for (let i = 0; i < 2; i++) {
     const f = fighterState[i];
-    const on = silhouetteMode && f.on && sh.fresh && (mode === 'fight' || mode === 'ko');
-    sh.mesh.visible = on;
-    if (!on) continue;
-    _silC0.set(W, 0, 0);
-    _silC1.copy(_silS).multiplyScalar(H);
-    sh.mesh.matrix.makeBasis(_silC0, _silC1, _silC2);
-    // bottom edge of the quad = 0.4 m below the feet line, projected; airborne -> slides along the light
-    const k = f.y + SIL_BOX.bottom / PX_PER_M;
-    sh.mesh.matrix.setPosition(f.x + _silS.x * k, sh.mesh.userData.lift, _silS.z * k);
-    sh.mesh.matrixWorldNeedsUpdate = true;
+    const on = fightish && f.on && silShadows[i].fresh;
+    if (i === 0) { U.uSilOn.value.x = on ? 1 : 0; U.uSilF.value.x = f.x; U.uSilF.value.y = f.y; }
+    else { U.uSilOn.value.y = on ? 1 : 0; U.uSilF.value.z = f.x; U.uSilF.value.w = f.y; }
   }
 }
+
+// ---------------------------------------------------------------------------
+// StageBackdropManager: each stage's 360° equirectangular photo, sampled by the sky sphere shader
+// (one draw call; the sphere rides on the camera's position so it can never be reached, and every
+// yaw shows the right slice). Only the current stage's photo stays on the GPU.
+//   rot   : yaw offset (fraction of a turn) so the landmark faces the default camera
+//   shift : horizon offset (fraction of the image height); >0 drops the horizon below eye level
+//   sunU  : where the sun / glow sits in the photo -> the stage's sun azimuth follows it
+// The photo's horizon colour also tints the fog, so the 3D ground melts into the picture.
+// ---------------------------------------------------------------------------
+const PANO_URL = new URL('./assets/stages3d/pano/', import.meta.url).href;
+const StageBackdropManager = {
+  cache: new Map(),      // file -> Promise<texture> (texture also on promise.tex)
+  load(file) {
+    if (this.cache.has(file)) return this.cache.get(file);
+    const pr = new Promise((resolve, reject) => {
+      new THREE.TextureLoader().load(PANO_URL + file + '.webp?v=' + ASSET_V, (t) => {
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.mapping = THREE.EquirectangularReflectionMapping;
+        t.wrapS = THREE.RepeatWrapping;
+        t.wrapT = THREE.ClampToEdgeWrapping;
+        t.minFilter = THREE.LinearFilter;      // no mipmaps: no seam where the longitude wraps
+        t.magFilter = THREE.LinearFilter;
+        t.generateMipmaps = false;
+        t.userData.shared = true;
+        t.userData.persistent = true;
+        pr.horizon = this.horizonColor(t.image);
+        pr.tex = t;
+        resolve(t);
+      }, undefined, (e) => { this.cache.delete(file); reject(e); });
+    });
+    this.cache.set(file, pr);
+    return pr;
+  },
+  // average colour of the band just below the horizon (fog / ground blend)
+  horizonColor(img) {
+    try {
+      const cv = document.createElement('canvas');
+      cv.width = 64; cv.height = 32;
+      const g = cv.getContext('2d');
+      g.drawImage(img, 0, 0, 64, 32);
+      const d = g.getImageData(0, 15, 64, 3).data;
+      let r = 0, gg = 0, b = 0;
+      for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; }
+      const n = d.length / 4;
+      return new THREE.Color().setRGB(r / n / 255, gg / n / 255, b / n / 255, THREE.SRGBColorSpace);
+    } catch (e) { return null; }
+  },
+  entry(st) { return st && st.pano ? this.cache.get(st.pano.file) : null; },
+  // free every photo but the current stage's (each is ~16 MB of GPU memory)
+  keepOnly(st) {
+    const keep = st && st.pano ? st.pano.file : null;
+    for (const [file, pr] of this.cache) {
+      if (file === keep) continue;
+      if (pr.tex) { pr.tex.dispose(); this.cache.delete(file); }
+    }
+  },
+  // sun azimuth from the photo; elevation from the stage definition
+  sunFor(st) {
+    const base = new THREE.Vector3(...st.sun[2]).normalize();
+    if (!st.pano || st.pano.sunU == null) return base;
+    const az = (st.pano.sunU - 0.5 - (st.pano.rot || 0)) * Math.PI * 2;
+    const c = Math.sqrt(Math.max(0, 1 - base.y * base.y));
+    return new THREE.Vector3(Math.cos(az) * c, base.y, Math.sin(az) * c);
+  }
+};
+
+// FenceManager: the 360° breakable perimeter (ring of GLB panels, ground-snapped by raycast, tangent to
+// the ring). Thin facade over the functions below; the engine reaches it through Stage3D.breakFence /
+// resetFence.
+const FenceManager = {
+  build: (tpl, group) => buildFence(tpl, group),
+  update: (dt) => updateFence(dt),
+  breakAt: (xm) => breakFenceAt(xm),
+  reset: () => resetFence()
+};
 
 // Adaptive resolution: keep mobile at a smooth frame rate
 let lockPR = false;
@@ -3775,7 +3848,7 @@ window.Stage3D = {
   resetFence() { resetFence(); },
   setView(camXpx, zoom) { viewX = (camXpx - STAGE_W / 2) / PX_PER_M; viewZoom = Math.max(0.3, zoom || 1); },
   // Arena rotation (radians) driven by fighter sidesteps; the 3D world turns around the fight
-  setArenaYaw(y) { arenaYaw = Math.max(-1.1, Math.min(1.1, y || 0)); },
+  setArenaYaw(y) { arenaYaw = y || 0; },   // unbounded: sidesteps circle the full 360°
   get arenaYaw() { return arenaYawShown; },
   setFocus(p1x, p2x) { focusX = ((p1x + p2x) / 2 - STAGE_W / 2) / PX_PER_M; },
   shake(amount) { shakeAmt = Math.min(0.35, shakeAmt + amount); },
@@ -3786,7 +3859,8 @@ window.Stage3D = {
   react(kind, xPx) { crowdReact(kind, xPx == null ? null : (xPx - STAGE_W / 2) / PX_PER_M); },
   // Stages with planar silhouette shadows want the fighters' live pose each frame
   wantsSilhouettes() { return silhouetteMode; },
-  debugSilhouettes(op) { if (op != null) silShadows.forEach((sh) => { sh.mesh.material.uniforms.opacity.value = op; }); return silShadows.map((sh, i) => ({ vis: sh.mesh.visible, fresh: sh.fresh, on: fighterState[i].on, mode, pos: sh.mesh.matrix.elements.map((v) => +v.toFixed(2)), alpha: (() => { const d = sh.ctx.getImageData(0, 0, SIL_W, SIL_H).data; let n = 0; for (let k = 3; k < d.length; k += 4) if (d[k] > 127) n++; return n; })() })); },
+  debugFence() { return fence ? fence.pieces.filter((q) => q.broken).length : -1; },
+  debugSilhouettes(op) { if (op != null) SIL_UNIFORMS.uSilOpacity.value = op; const U = SIL_UNIFORMS; return { on: U.uSilOn.value.toArray(), f: U.uSilF.value.toArray().map((v) => +v.toFixed(2)), L: U.uSilL.value.toArray().map((v) => +v.toFixed(2)), fresh: silShadows.map((q) => q.fresh), floors: floorMats.map((m) => !!m.userData.silPatched) }; },
   silhouetteSize: { w: SIL_W, h: SIL_H, box: SIL_BOX },
   // i: 0 = P1, 1 = P2. draw(ctx2d, w, h) paints the fighter's current pose (alpha = body) into a
   // w x h canvas that spans SIL_BOX (2D px around the feet; feet at x = 0, y = 0)
