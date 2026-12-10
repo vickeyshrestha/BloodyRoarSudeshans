@@ -621,7 +621,7 @@ const SoundFX = (() => {
       if (!muted) {
         const key = beastId || 'munna';
         // per-beast transformation call (null = synthesized only)
-        const TRANSFORM_VOICE = { krishna: 'assets/sfx/rooster_crow.mp3', sumit: 'assets/sfx/mouse_transform.mp3', vickey: 'assets/sfx/cat_transform.mp3', sunmaya: null };
+        const TRANSFORM_VOICE = { krishna: 'assets/sfx/rooster_crow.mp3', sumit: 'assets/sfx/mouse_transform.mp3', vickey: 'assets/sfx/cat_transform.mp3', sunmaya: 'assets/sfx/bee_transform.mp3' };
         const src = key in TRANSFORM_VOICE ? TRANSFORM_VOICE[key] : `assets/beast_${key}.wav`;
         if (src && !beastTransformVoices[key]) {
           const v = new Audio(src);
