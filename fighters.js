@@ -249,9 +249,15 @@ const FIGHTERS = [
   {
     id: 'suwas',
     name: 'Suwas Thapa',
+    // 14-pose Muay Thai human sheet + 8 Tiger Kick poses. Human 3-hit chain (60-frame window, confirmed
+    // contact only): the 3rd strike, punch or kick, fires the Tiger Kick - 3 hopping flying knees, each
+    // freezing both fighters 0.2 s and driving the opponent back a couple of feet
+    humanSheet: true,
+    humanChain: { window: 60, kick: 'tiger', punch: 'tiger' },
+    humanExtra: ['_tiger1', '_tiger2', '_tiger3', '_tiger4', '_tiger5', '_tiger6', '_tiger7', '_tiger8'],
     beastName: 'Monkey',
     portraitSrc: 'assets/Suwas.jpg',
-    desc: 'Relentless Muay-Thai brawler who unleashes agile Monkey ferocity & rapid sweeps.',
+    desc: 'Relentless Muay Thai brawler: 3-hit chains end in a Tiger Kick flying-knee rush; unleashes agile Monkey ferocity.',
     stats: { speed: 9, power: 7, range: 7, health: 102, jumpForce: -14.5, scale: 1.0 },
     palette: {
       skin: '#b8825e',
@@ -332,7 +338,7 @@ function getFighterById(id) {
 // Preload multi-action PNG sprites from assets/sprites/
 // Actions: '' (idle), '_punch', '_kick' for both 'human' and 'beast' forms
 const SPRITE_CACHE = {};
-const SPRITE_VERSION = '13';
+const SPRITE_VERSION = '14';
 
 function preloadAllSprites() {
   const loadSpriteKey = (key) => {
@@ -479,7 +485,14 @@ const BEAST_FINISHERS = {
   //         sends them flying across the stage; on a KO it smashes them through the barrier
   tatsu: { su: 5, act: 32, rec: 14, hits: 4, tick: 8, hop: -5.6, drive: 4.6, range: 150, height: 230, top: 250, reachDash: 80,
            dmgTick: [3, 0.3], dmgFinal: [9, 0.8], launchVx: 18, launchVy: -6, launch: 60, stop: 8,
-           juggleVy: [-8, -6, -5], name: 'HURRICANE KICK!', color: '#bfefff' },
+           juggleVy: [-8, -6, -5], freeze: 24, name: 'HURRICANE KICK!', color: '#bfefff' },
+  //  tiger: Suwas's Tiger Kick (human chain, any 3rd strike) - a run-up, then 3 hopping flying knees.
+  //         Low chip damage per knee; each connecting / guarded knee freezes both fighters 0.2 s
+  //         (freeze 16 sim frames) and knocks the opponent back ~70 px; the 3rd knee launches them
+  tiger: { su: 8, act: 66, rec: 18, hits: 3, tick: 22, hop: -4.8, drive: 4.4, kneeOn: 4, kneeOff: 15,
+           range: 118, height: 190, top: 240, reachDash: 70, kneeVx: 10,
+           dmgTick: [3, 0.3], dmgFinal: [5, 0.5], launchVx: 7, launchVy: -5, launch: 24, stop: 0,
+           freeze: 16, name: 'TIGER KICK!', color: '#ffcf6b' },
   //  shoryu: Vickey's Rising Dragon uppercut (human chain, 3rd input a punch) - invincible crouch,
   //          one rising hit through the peak that launches the opponent high, vulnerable on the fall
   shoryu: { su: 6, act: 16, rec: 16, hits: 1, tick: 99, leap: -14, drive: 3.2, range: 130, height: 260, top: 260, reachDash: 40,
@@ -1254,6 +1267,27 @@ function drawSheetFighter(ctx, f, globalTime) {
           const p = Math.min(1, (fr - cfg.su - cfg.act) / cfg.rec);
           img = p < 0.55 ? pose('_tatsu4') || idle : idle;
           offsetX = 10 * (1 - p);
+        }
+      } else if (kindF === 'tiger') {
+        // Tiger Kick: guard -> run-up -> knee 1 (_tiger3) -> knee 2 (_tiger4) -> knee 3 impact (_tiger5)
+        // -> follow-through in the air (_tiger6) -> landing (_tiger7) -> guard (_tiger8)
+        if (fr < cfg.su) {
+          const p = fr / cfg.su;
+          img = p < 0.45 ? pose('_tiger1') || idle : pose('_tiger2') || idle;
+          rot = 4 * deg * p; offsetY = -3 * p;
+        } else if (fr < cfg.su + cfg.act) {
+          const rel = fr - cfg.su;
+          const seg = Math.min(2, Math.floor(rel / cfg.tick));
+          const k = rel % cfg.tick;
+          const kneeOut = k >= cfg.kneeOn - 2;
+          img = kneeOut ? pose('_tiger' + (seg + 3)) || pose('_kick') || idle : pose('_tiger2') || idle;
+          // drive the hips through each knee, lean into it
+          rot = (kneeOut ? 6 - Math.min(1, (k - cfg.kneeOn) / 10) * 4 : 2) * deg;
+          sx = kneeOut ? 1.03 : 1;
+          ghosts = kneeOut;
+        } else {
+          img = airborne ? pose('_tiger6') || idle : (fr - cfg.su - cfg.act) < cfg.rec * 0.6 ? pose('_tiger7') || idle : pose('_tiger8') || idle;
+          if (!airborne && (fr - cfg.su - cfg.act) < cfg.rec * 0.6) sy = 0.97;
         }
       } else if (kindF === 'shoryu') {
         // Rising Dragon: crouch (invincible) -> rising -> peak -> fall
