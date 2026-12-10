@@ -5,6 +5,12 @@ const FIGHTERS = [
     id: 'munna',
     name: 'Munna Thapa',
     humanSheet: true,
+    // Bengal Tiger: 14-pose sheet; chain claw slash -> cross slash -> Rising Scrape Up launcher
+    beastSheet: true,
+    beastFinisher: 'rise',
+    beastExtra: ['_jump_punch', '_jump_kick', '_strike1', '_strike2', '_special'],
+    beastScale: 1.12,
+    tail: true,
     beastName: 'Bengal Tiger',
     portraitSrc: 'assets/Munna.jpg',
     desc: 'Agile mountain striker with razor Bengal Tiger claws & devastating kick knockback.',
@@ -310,7 +316,7 @@ function getFighterById(id) {
 // Preload multi-action PNG sprites from assets/sprites/
 // Actions: '' (idle), '_punch', '_kick' for both 'human' and 'beast' forms
 const SPRITE_CACHE = {};
-const SPRITE_VERSION = '9';
+const SPRITE_VERSION = '10';
 
 function preloadAllSprites() {
   const loadSpriteKey = (key) => {
@@ -441,7 +447,12 @@ const BEAST_FINISHERS = {
           name: 'CRESCENT KICK!', color: '#c58bff' },
   slam: { su: 13, act: 9, rec: 26, hits: 1, tick: 99, hop: -6.4, drive: 8.5, range: 168, height: 130, top: 120,
           dmgTick: [0, 0], dmgFinal: [13, 1.1], launchVx: 34, launchVy: -7, launch: 140, stop: 8,
-          name: 'BODY SLAM!', color: '#ff9a3c' }
+          name: 'BODY SLAM!', color: '#ff9a3c' },
+  //  rise: Munna's Bengal Tiger Rising Scrape Up - spiralling leap, ascending claw flurry, launches
+  //        the opponent high (juggle state) for air follow-ups, hard knockdown on the crash
+  rise: { su: 6, act: 14, rec: 10, hits: 3, tick: 4, leap: -12.5, drive: 3.4, range: 112, height: 236, top: 214,
+          dmgTick: [3, 0.3], dmgFinal: [8, 0.8], launchVx: 3, launchVy: -14, launch: 60, stop: 8,
+          name: 'RISING SCRAPE UP!', color: '#ff8a1e' }
 };
 
 preloadAllSprites();
@@ -1178,7 +1189,28 @@ function drawSheetFighter(ctx, f, globalTime) {
       const cfg = BEAST_FINISHERS[f.data.beastFinisher] || BEAST_FINISHERS.kick;
       const fr = f.stateFrame || 0;
       const special = pose('_special') || pose('_kick') || idle;
-      if (f.data.beastFinisher === 'slam') {
+      if (f.data.beastFinisher === 'rise') {
+        if (fr < cfg.su) {
+          // coil low, weight on the back leg
+          const p = fr / cfg.su;
+          img = pose('_block_low') || idle;
+          lowSprite = true;
+          offsetX = -6 * p; sy = 1 - 0.05 * p; rot = -4 * deg * p;
+        } else if (fr < cfg.su + cfg.act) {
+          // spiralling ascent: the rising claw pose, stretched along the leap, twisting
+          const p = (fr - cfg.su) / cfg.act;
+          img = special;
+          sy = 1.06; sx = 0.95;
+          rot = (Math.sin(p * Math.PI * 3) * 6 - 4) * deg;
+          ghosts = true;
+        } else if (airborne) {
+          img = pose('_jump') || idle;
+          rot = Math.max(-5, Math.min(8, (f.vy || 0) * 0.5)) * deg;
+        } else {
+          img = pose('_block_low') || idle;
+          lowSprite = true;
+        }
+      } else if (f.data.beastFinisher === 'slam') {
         if (!f.slamLanded) {
           // hop: arms up (strike_2) on the rise, belly-first dive pose on the way down
           const rising = (f.vy || 0) < 0 && fr < cfg.su;
