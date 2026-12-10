@@ -104,7 +104,7 @@ const STAGES = [
     // meshes, no skyline band. rot turns it so downtown + the sunset face the default camera and the
     // Brooklyn Bridge / Statue of Liberty swing in as the arena rotates; shift drops the horizon
     // slightly below eye level so the helipad reads as elevated.
-    pano: { file: 'manhattan_skydeck', rot: 0.15, shift: 0.03, sunU: 0.43 }, 
+    pano: { file: 'manhattan_skydeck', rot: 0.15, shift: -0.03, sunU: 0.43 }, 
     props: [],
     npcs: [
       { type: 'chopper', mode: 'orbit', center: [-4, 7.5, -52], radius: [22, 8], speed: 0.16 },   // small loop that stays in frame
@@ -119,7 +119,7 @@ const STAGES = [
     sky: ['#020611', '#16324f', '#04070d'], fog: ['#0e1d2d', 60, 520],
     hemi: ['#6fa8ff', '#0b0f18', 0.95], sun: ['#9fc6ff', 0.6, [0.3, 0.8, 0.4]],
     floor: { proc: 'asphalt', elevated: true }, edge: 'barrier',
-    pano: { file: 'los_angeles_night', rot: -0.06, shift: 0.03 }, 
+    pano: { file: 'los_angeles_night', rot: -0.06, shift: -0.03 }, 
     props: [],
     lights: [['#ffb347', 2.0, [-7, 4.5, -4], 18], ['#7fd0ff', 1.6, [7, 4.5, -4], 18]],
     npcs: [
@@ -132,7 +132,7 @@ const STAGES = [
     sky: ['#1a0a06', '#5a1e0c', '#120604'], fog: ['#3a160c', 40, 260],
     hemi: ['#ffc2a0', '#2a1410', 1.05], sun: ['#ff9a5a', 0.85, [0.2, 0.75, -0.6]],
     floor: { glb: 'floor_rock.glb', ground: '#2a2622' }, edge: 'pillar',
-    pano: { file: 'bonegate_crypt', rot: 0.25, shift: 0.08 }, 
+    pano: { file: 'bonegate_crypt', rot: 0.25, shift: 0.065, zoom: 2.6 }, 
     props: [
       { file: 'decor_rock.glb', fit: ['x', 3.4], pos: [-11, 0, -8], rotY: 0.6, ground: 0.0 },
       { file: 'decor_root.glb', fit: ['x', 6], pos: [10.5, 0, -9], rotY: -0.4, ground: 0.0 }
@@ -153,7 +153,7 @@ const STAGES = [
     hemi: ['#fff1d6', '#4b5a3a', 1.15], sun: ['#ffcf8a', 1.7, [0.6, 0.45, -0.6]], sunDisc: true,
     floor: { proc: 'grass' }, edge: 'hedge',
     water: { y: -0.35, color: '#3f6f8f', from: -10 },
-    pano: { file: 'schwerin', rot: 0.24, shift: 0.0, sunU: 0.28 }, 
+    pano: { file: 'schwerin', rot: 0.24, shift: 0.0, zoom: 1.4, sunU: 0.28 }, 
     props: [],
     npcs: [
       { type: 'furnaceBull', mode: 'roam', x: [-14, 14], z: [-24, -19], speed: 1.5, turn: 0.5, pause: [2.5, 6], look: 0.2 }
@@ -190,8 +190,8 @@ const STAGES = [
     id: 'vermilion', fence: 'iron', name: 'VERMILION SHRINE', tag: 'Kyoto • Sacred Grounds',
     sky: ['#4f86c9', '#f7e1c0', '#7d9a7a'], fog: ['#e6d9be', 110, 800],
     hemi: ['#fff6e2', '#46563a', 1.15], sun: ['#ffe2b0', 1.6, [-0.5, 0.6, -0.4]], sunDisc: true,
-    floor: { proc: 'flagstone', ground: '#6e6656' }, edge: 'lanterns',
-    pano: { file: 'kyoto', rot: 0.1, shift: 0.0, sunU: 0.72 }, 
+    floor: { glb: 'floor_mud.glb', cliff: '#4a3d30' }, edge: 'lanterns',
+    pano: { file: 'kyoto', rot: 0.1, shift: -0.04, sunU: 0.72 }, 
     props: [],
     npcs: [
       { type: 'dog', mode: 'roam', x: [-8, 8], z: [-6.5, -4.2], speed: 2.4, burst: 1.4, turn: 2.2, pause: [1.5, 4.5], look: 0.6 },
@@ -204,7 +204,7 @@ const STAGES = [
     sky: ['#4c87c4', '#e9f0d8', '#7d8f6a'], fog: ['#d9e3c8', 70, 480],
     hemi: ['#fffbe8', '#4d5a33', 1.1], sun: ['#fff0c8', 1.7, [0.4, 0.7, 0.2]], sunDisc: true,
     floor: { glb: 'floor_trail.glb', ground: '#5b5a3c' }, edge: 'rocks',
-    pano: { file: 'lost_valley', rot: 0.22, shift: 0.0, sunU: 0.58 }, 
+    pano: { file: 'lost_valley', rot: 0.22, shift: -0.03, zoom: 1.4, sunU: 0.58 }, 
     props: [
       { file: 'trees.glb', scatter: [[-24.7, -79.4, 14.2, 0.45], [5.0, -64.4, 9.5, 3.19], [-64.8, -59.6, 9.6, 0.57], [-52.7, -74.4, 14.0, 5.95], [10.8, -62.2, 16.8, 0.29], [50.2, -69.7, 10.2, 0.74], [-44.7, -49.3, 14.1, 2.34], [6.7, -85.6, 9.5, 1.29], [25.3, -60.1, 11.5, 3.68], [-6.6, -69.0, 15.4, 4.39], [-35.8, -49.8, 13.2, 5.5], [32.1, -69.8, 16.8, 0.74], [-11.5, -37.0, 10.2, 3.07], [-64.5, -43.2, 15.1, 3.6], [52.6, -68.0, 14.6, 3.73], [11.2, -58.1, 15.7, 5.93], [-3.6, -43.5, 9.5, 4.41], [45.1, -70.1, 12.1, 4.2]] }
     ],
@@ -236,7 +236,7 @@ const STAGES = [
     sky: ['#070b1c', '#33406a', '#0c1020'], fog: ['#1f2742', 35, 230],
     hemi: ['#b4c3ff', '#2a2c20', 1.15], sun: ['#d6e0ff', 1.0, [-0.3, 0.7, -0.6]], moonDisc: true,
     floor: { glb: 'floor_trail.glb', ground: '#2f3324' }, edge: 'rocks',
-    pano: { file: 'gothic_hamlet', rot: 0.25, shift: 0.0, sunU: 0.6 }, 
+    pano: { file: 'gothic_hamlet', rot: 0.25, shift: 0.0, zoom: 1.4, sunU: 0.6 }, 
     props: [{ file: 'elderbloom.glb', fit: ['x', 110], pos: [8, -0.15, -88], rotY: 0.2, groundAt: 1.0,
       // landscape tiles nearest the arena slope up through the fight floor (a bare raised slab)
       dropMeshes: ['LandscapeComponent_43_1', 'LandscapeComponent_44_1', 'LandscapeComponent_45_1'] }],
@@ -247,7 +247,7 @@ const STAGES = [
       { type: 'rhino', mode: 'patrol', front: true, z: -22, x: [-8, 14], speed: 1.9 }
     ],
     crowd: false,
-    weather: ['sunny', 'snow'], accent: '#9fb2ff'
+    weather: ['sunny'], accent: '#9fb2ff'
   },
   {
     id: 'stonehaven', fence: 'trench_wood', name: 'STONEHAVEN HAMLET', tag: 'Cliffside Village • Overcast',
@@ -325,6 +325,7 @@ function arenaToWorld(x, z) {
 const fighterProxies = [];
 const fighterState = [];
 const floorMats = [];
+const _camFwd = new THREE.Vector3();
 const baseLight = { hemi: 1, sun: 1, horizon: new THREE.Color(), top: new THREE.Color(), panoTint: new THREE.Color(1, 1, 1) };
 const mixers = [];
 const npcs = [];
@@ -452,6 +453,8 @@ function makeSky() {
       usePano: { value: 0 },
       panoRot: { value: 0 },
       panoShift: { value: 0 },
+      panoZoom: { value: 1 },
+      camAz: { value: 0 },
       panoTint: { value: new THREE.Color(1, 1, 1) }
     },
     vertexShader: /* glsl */ `
@@ -465,15 +468,18 @@ function makeSky() {
     fragmentShader: /* glsl */ `
       uniform vec3 top; uniform vec3 horizon; uniform vec3 bottom; uniform vec3 sunDir; uniform vec3 sunColor;
       uniform float sunSize; uniform float stars; uniform float time;
-      uniform sampler2D pano; uniform float usePano; uniform float panoRot; uniform float panoShift; uniform vec3 panoTint;
+      uniform sampler2D pano; uniform float usePano; uniform float panoRot; uniform float panoShift; uniform float panoZoom; uniform float camAz; uniform vec3 panoTint;
       varying vec3 vDir;
       float h(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 45.164))) * 43758.5453); }
       void main() {
         vec3 d = normalize(vDir);
         if (usePano > 0.5) {
           // Equirectangular 360° photo. No mipmaps + linear filtering: no seam where u wraps
-          vec2 uv = vec2(fract(atan(d.z, d.x) * 0.15915494 + 0.5 + panoRot),
-                         clamp(asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5 + panoShift, 0.001, 0.999));
+          // panoZoom > 1 zooms the photo out around the view centre (azimuth) and the horizon (elevation);
+          // the wrap discontinuity lands directly behind the camera, never on screen
+          float rel = mod(atan(d.z, d.x) - camAz + 3.14159265, 6.28318531) - 3.14159265;
+          vec2 uv = vec2(fract((camAz + rel * panoZoom) * 0.15915494 + 0.5 + panoRot),
+                         clamp(asin(clamp(d.y, -1.0, 1.0)) * panoZoom * 0.31830989 + 0.5 + panoShift, 0.001, 0.999));
           gl_FragColor = vec4(texture2D(pano, uv).rgb * panoTint, 1.0);
           #include <colorspace_fragment>
           return;
@@ -1321,6 +1327,7 @@ function applyAtmosphere(st) {
   u.usePano.value = panoTex ? 1 : 0;
   u.panoRot.value = st.pano ? st.pano.rot || 0 : 0;
   u.panoShift.value = st.pano ? st.pano.shift || 0 : 0;
+  u.panoZoom.value = st.pano ? st.pano.zoom || 1 : 1;
   u.panoTint.value.setRGB(1, 1, 1);
   u.top.value.set(st.sky[0]);
   u.horizon.value.set(st.sky[1]);
@@ -3821,6 +3828,8 @@ function tick(now) {
   updateCamera(dt);
   updateLighting(dt);
   skyMesh.position.copy(camera.position);
+  camera.getWorldDirection(_camFwd);
+  skyMesh.material.uniforms.camAz.value = Math.atan2(_camFwd.z, _camFwd.x);
   if (horizonMesh) { horizonMesh.position.x = camera.position.x; horizonMesh.position.z = camera.position.z; }
   if (bloom && bloom.enabled) bloom.render(bloomStrength * (1 + flashAmt * 0.6), bloomThreshold, flashRGB);
   else renderer.render(scene, camera);
@@ -3859,6 +3868,11 @@ window.Stage3D = {
   react(kind, xPx) { crowdReact(kind, xPx == null ? null : (xPx - STAGE_W / 2) / PX_PER_M); },
   // Stages with planar silhouette shadows want the fighters' live pose each frame
   wantsSilhouettes() { return silhouetteMode; },
+  debugPano(o) {
+    const u = skyMesh.material.uniforms;
+    if (o) { if (o.zoom != null) u.panoZoom.value = o.zoom; if (o.shift != null) u.panoShift.value = o.shift; if (o.rot != null) u.panoRot.value = o.rot; }
+    return [u.usePano.value, u.panoZoom.value, u.panoShift.value, u.panoRot.value, +u.camAz.value.toFixed(2)].join(',');
+  },
   debugFence() { return fence ? fence.pieces.filter((q) => q.broken).length : -1; },
   debugSilhouettes(op) { if (op != null) SIL_UNIFORMS.uSilOpacity.value = op; const U = SIL_UNIFORMS; return { on: U.uSilOn.value.toArray(), f: U.uSilF.value.toArray().map((v) => +v.toFixed(2)), L: U.uSilL.value.toArray().map((v) => +v.toFixed(2)), fresh: silShadows.map((q) => q.fresh), floors: floorMats.map((m) => !!m.userData.silPatched) }; },
   silhouetteSize: { w: SIL_W, h: SIL_H, box: SIL_BOX },

@@ -191,7 +191,7 @@
     const S3 = window.Stage3D;
     const meta = S3 && S3.STAGES[nextIdx];
     if (weatherSystem) {
-      const preset = forcedWeather || (meta ? meta.weather[Math.floor(Math.random() * meta.weather.length)] : null);
+      const preset = meta && meta.weather.length === 1 ? meta.weather[0] : forcedWeather || (meta ? meta.weather[Math.floor(Math.random() * meta.weather.length)] : null);
       if (preset) weatherSystem.setPreset(preset);
       else weatherSystem.resetForStage();
     }
@@ -1805,8 +1805,6 @@
       f.vx = f.finDash || 0;
     } else if (active) {
       f.vx = f.facing * cfg.drive;
-      // Trunk Throw: the elephant's trumpet (his transformation call) rings out as the trunk lashes out
-      if (cfg.voice && f.stateFrame === cfg.su) SoundFX.playTransformVoice(f.data.id);
       if (f.hasHitThisAttack && f.finHits < cfg.hits && f.stateFrame - f.finTick >= cfg.tick) f.hasHitThisAttack = false;
       if (!f.hasHitThisAttack && f.finHits < cfg.hits) {
         checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
