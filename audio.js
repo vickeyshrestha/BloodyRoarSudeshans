@@ -18,6 +18,8 @@ const SoundFX = (() => {
   let vsBloodyBathVoice = null;
   const beastTransformVoices = {};
   const beastPainVoices = {};
+  let rainLoop = null;   // soft rainy-day music, looped while a fight runs in the rain
+  let rainOn = false;
 
   function initBGM() {
     if (!bgm) {
@@ -414,8 +416,26 @@ const SoundFX = (() => {
         }).catch(() => {});
       }
     },
+    // Idempotent: the engine calls this every sim step with "fight is on and it's raining"
+    setRainAmbience(on) {
+      on = !!on;
+      if (on === rainOn && (!on || muted || (rainLoop && !rainLoop.paused))) return;
+      rainOn = on;
+      if (!on) {
+        if (rainLoop) rainLoop.pause();
+        return;
+      }
+      if (!rainLoop) {
+        rainLoop = new Audio('assets/sfx/rain_loop.mp3');
+        rainLoop.loop = true;
+        rainLoop.volume = 0.5;
+      }
+      rainLoop.muted = muted;
+      if (!muted && rainLoop.paused) rainLoop.play().catch(() => {});
+    },
     resumeCurrentBGM() {
       if (muted) return;
+      if (rainOn && rainLoop && rainLoop.paused) rainLoop.play().catch(() => {});
       if (currentBgmMode === 'boss') {
         const bossMusic = initBossBGM();
         bossMusic.muted = false;
@@ -512,6 +532,10 @@ const SoundFX = (() => {
       Object.values(beastPainVoices).forEach((v) => {
         if (v) v.muted = muted;
       });
+      if (rainLoop) {
+        rainLoop.muted = muted;
+        if (!muted && rainOn && rainLoop.paused) rainLoop.play().catch(() => {});
+      }
       return muted;
     },
     playMenuSelect() {
@@ -597,7 +621,7 @@ const SoundFX = (() => {
       if (!muted) {
         const key = beastId || 'munna';
         // per-beast transformation call (null = synthesized only)
-        const TRANSFORM_VOICE = { krishna: 'assets/sfx/rooster_crow.mp3', sunmaya: null };
+        const TRANSFORM_VOICE = { krishna: 'assets/sfx/rooster_crow.mp3', sumit: 'assets/sfx/mouse_transform.mp3', vickey: 'assets/sfx/cat_transform.mp3', sunmaya: null };
         const src = key in TRANSFORM_VOICE ? TRANSFORM_VOICE[key] : `assets/beast_${key}.wav`;
         if (src && !beastTransformVoices[key]) {
           const v = new Audio(src);
