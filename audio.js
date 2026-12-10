@@ -99,6 +99,7 @@ const SoundFX = (() => {
     round2: 'assets/sfx/round2_voice.mp3',
     round3: 'assets/sfx/final_round_voice.mp3',
     ko: 'assets/sfx/ko_voice.mp3',
+    death: 'assets/sfx/ko_death.mp3',
     punch: 'assets/sfx/punch_impact.mp3',
     kick: 'assets/sfx/kick_impact.mp3',
     block: 'assets/sfx/block.mp3'
@@ -603,6 +604,7 @@ const SoundFX = (() => {
     },
     // KO call only on a real knockout; a time-over just gets the low impact thud
     playKO(voice = true) {
+      if (!muted && voice) playSample('death', 1.1); // the knocked-out fighter's death cry
       if (!muted && (!voice || playSample('ko', 1.25))) {
         playNoiseBurst(0.42, 550, 0.3, 'lowpass');
         return;
