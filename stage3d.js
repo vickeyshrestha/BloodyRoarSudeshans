@@ -53,7 +53,7 @@ const NPC = {
   trex: { file: 'trex.glb', fwd: '-z', size: 26, proc: 'trex', planarShadow: true },
   roadRoller: { file: 'road_roller_truck.glb', fwd: 'z', size: 5.6, roller: true },
   t34: { file: 't34_tank.glb', fwd: 'z', size: 6.2, wheels: true },
-  ghoul: { file: 'crypt_ghoul.glb', fwd: 'z', size: 2.5, gait: { legs: 2, hip: 0.46, amp: 0.42, freq: 5.2 } },
+  ghoul: { file: 'crypt_ghoul.glb', fwd: 'z', size: 2.5, bright: 0.8, gait: { legs: 2, hip: 0.46, amp: 0.42, freq: 5.2 } },
   plagueDoctor: { file: 'plague_doctor.glb', fwd: 'z', size: 2.2, bright: 1.6, gait: { legs: 2, hip: 0.44, amp: 0.3, freq: 4.4 } },
   furnaceBull: { file: 'furnace_bull.glb', fwd: 'z', size: 4.6, ember: true, bright: 1.5, gait: { legs: 4, hip: 0.45, amp: 0.3, freq: 3.4 } },
   // rigged + clips (converted from FBX): roams with Idle / Sniff / Walk / Run blended by its speed
@@ -647,7 +647,7 @@ function getGlowTex() {
 // ---------------------------------------------------------------------------
 // Loading helpers
 // ---------------------------------------------------------------------------
-const ASSET_V = '20261213a'; // bump when a .glb changes (long-lived CDN cache)
+const ASSET_V = '20261213b'; // bump when a .glb changes (long-lived CDN cache)
 function loadGLB(url, onProgress) {
   return new Promise((resolve, reject) => {
     url += (url.includes('?') ? '&' : '?') + 'v=' + ASSET_V;
