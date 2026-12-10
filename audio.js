@@ -609,6 +609,14 @@ const SoundFX = (() => {
       playTone(420, 160, 0.22, 'square', 0.08, 0.02);
       for (let i = 0; i < 5; i++) playNoiseBurst(0.05, 1800 + Math.random() * 2400, 0.1, 'bandpass', 0.18 + i * 0.09 + Math.random() * 0.05);
     },
+    // A ring-out body plunging into water: low whump + a hiss of spray + droplets
+    playSplash(heavy = true) {
+      if (muted) return;
+      playNoiseBurst(heavy ? 0.6 : 0.45, 520, heavy ? 0.42 : 0.3, 'lowpass');
+      playNoiseBurst(0.5, 2600, 0.2, 'highpass', 0.03);
+      playTone(150, 55, 0.3, 'sine', 0.22);
+      for (let i = 0; i < 6; i++) playNoiseBurst(0.04, 2200 + Math.random() * 2600, 0.07, 'bandpass', 0.25 + i * 0.08 + Math.random() * 0.06);
+    },
     // A body hitting the floor (knockdowns, launches, KOs)
     playFall(heavy = true) {
       if (muted) return;

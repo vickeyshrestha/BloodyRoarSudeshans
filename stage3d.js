@@ -152,7 +152,7 @@ const STAGES = [
     sky: ['#3d6fb0', '#ffd39a', '#5e7d9c'], fog: ['#e8c9a2', 140, 1000],
     hemi: ['#fff1d6', '#4b5a3a', 1.15], sun: ['#ffcf8a', 1.7, [0.6, 0.45, -0.6]], sunDisc: true,
     floor: { proc: 'grass' }, edge: 'hedge',
-    water: { y: -0.35, color: '#3f6f8f', from: -10 },
+    water: { y: -0.35, color: '#3f6f8f', from: -10, ring: true },   // the lake surrounds the lawn
     pano: { file: 'schwerin', rot: 0.24, shift: 0.0, zoom: 1.4, sunU: 0.28 }, 
     props: [],
     npcs: [
@@ -1409,7 +1409,7 @@ function applySurfaceWeather() {
 function buildWater(cfg, st, ctx) {
   const g = new THREE.Group();
   const far = makeWaterMesh(new THREE.PlaneGeometry(3000, 3000, 1, 1), cfg, st, ctx, 0);
-  far.position.set(0, cfg.y - 0.03, -1500 + (cfg.from ?? 0));
+  far.position.set(0, cfg.y - 0.03, -1500 + (cfg.ring ? 60 : cfg.from ?? 0));
   g.add(far);
   // Near-field: densely subdivided ("tessellated") grid with real vertex waves
   const seg = IS_MOBILE ? 72 : 140;
@@ -1417,6 +1417,7 @@ function buildWater(cfg, st, ctx) {
   const near = makeWaterMesh(new THREE.PlaneGeometry(nearW, nearD, seg, Math.round(seg * nearD / nearW)), cfg, st, ctx, 1);
   near.position.set(0, cfg.y, Math.min(-nearD / 2 - 4, -nearD / 2 + (cfg.from ?? 0) - 2));
   if ((cfg.from ?? 0) < 0) g.add(near);
+  far.userData.water = near.userData.water = true;   // surfaceAt(): ring-out bodies splash down here
   return g;
 }
 function makeWaterMesh(geo, cfg, st, ctx, displace) {
@@ -1814,6 +1815,37 @@ function getPuffTex() {
 }
 
 // Smash the panels where a knocked-out fighter hits the wall. xm: metres along the fight line.
+// What lies under a point of the (rotated) fight line, for ring-out bodies beyond the fence:
+// { y: surface height in metres (0 = fight floor), water: true when it is water } or null (open drop).
+// Raycast straight down against the floor / platform / terrain props / water only (never fence, crowd,
+// NPCs or the edge clutter). Target list cached per stage.
+let surfTargets = null, surfStage = -1;
+const _surfRc = new THREE.Raycaster(), _surfP = new THREE.Vector3(), _surfDown = new THREE.Vector3(0, -1, 0);
+function surfaceAt(xPx) {
+  if (!stageRoot || !arenaFrame) return { y: 0, water: false };
+  if (surfStage !== currentIdx || !surfTargets) {
+    surfStage = currentIdx;
+    surfTargets = [];
+    stageRoot.updateMatrixWorld(true);
+    stageRoot.traverse((o) => {
+      if (!o.isMesh || o.isInstancedMesh || !o.visible) return;
+      let ok = !!o.userData.water;
+      for (let q = o; q && !ok; q = q.parent) {
+        const c = q.userData.cat;
+        if (c) { ok = c === 'floor' || c === 'platform' || c.startsWith('prop:'); break; }
+      }
+      if (ok) surfTargets.push(o);
+    });
+  }
+  arenaFrame.localToWorld(_surfP.set((xPx - STAGE_W / 2) / PX_PER_M, 0, 0));
+  _surfP.y = 2.5;
+  _surfRc.set(_surfP, _surfDown);
+  _surfRc.far = 400;
+  const h = _surfRc.intersectObjects(surfTargets, false)[0];
+  if (!h) return null;
+  return { y: h.point.y, water: !!h.object.userData.water };
+}
+
 function breakFenceAt(xm) {
   if (!fence || !stageRoot) return false;
   const p = arenaFrame.localToWorld(new THREE.Vector3(Math.sign(xm || 1) * FENCE_R, 0, 0));
@@ -3854,6 +3886,7 @@ window.Stage3D = {
   setMode(m) { if (m !== mode) { mode = m; modeT = 0; } },
   // KO into the arena wall: smash the fence panels there (xm: metres along the fight line, sign = side)
   breakFence(xm) { return breakFenceAt(xm); },
+  surfaceAt(xPx) { return surfaceAt(xPx); },
   resetFence() { resetFence(); },
   setView(camXpx, zoom) { viewX = (camXpx - STAGE_W / 2) / PX_PER_M; viewZoom = Math.max(0.3, zoom || 1); },
   // Arena rotation (radians) driven by fighter sidesteps; the 3D world turns around the fight

@@ -1566,6 +1566,10 @@
       f.launchFrames = 0;
       f.ringOut = 0;           // KO'd through the fence: flies past the arena wall
       f.fenceHit = false;
+      f.outFall = false;       // ring-out body went over the floor's edge (falling / sinking)
+      f.outWater = null;       // water surface y (px) when it went over the edge into water
+      f.splashed = false;
+      f.clipY = null;          // draw only above this y (the floor edge / water line) while falling
       f.beeChain = 0;          // Drill Talon chain (Bee form): attacks thrown inside the window
       f.beeChainTimer = 0;
       f.beeQueued = null;
@@ -2788,6 +2792,52 @@
     }
   }
 
+  // Ring-out bodies beyond the broken fence: the 3D stage says what is under the body's centre on the
+  // fight line. Solid ground: land / skid on it. Open drop or water: once the centre (more than half the
+  // body) is past the edge it tips over and falls, clipped at the edge so it drops out of sight
+  // behind it; water takes a splash and the body sinks.
+  const PX_PER_M_2D = 100;   // matches Stage3D's PX_PER_M
+  function ringOutFloor(f) {
+    if (f.outFall) return Infinity;
+    const S3 = stage3d();
+    const s = S3 && S3.surfaceAt ? S3.surfaceAt(f.x) : { y: 0, water: false };
+    if (s && !s.water && s.y > -1.2) return STAGE.groundY - s.y * PX_PER_M_2D;
+    f.outFall = true;
+    f.clipY = STAGE.groundY + 4;
+    if (s && s.water) {
+      f.outWater = STAGE.groundY - s.y * PX_PER_M_2D;
+      f.clipY = f.outWater;
+    }
+    // sliding off the edge: keep enough outward drift that it tips over rather than dropping straight
+    if (f.y >= STAGE.groundY - 2) f.vx = f.ringOut * Math.max(Math.abs(f.vx), 2.2);
+    return Infinity;
+  }
+
+  function splashAt(x, y, speed) {
+    const n = 26 + Math.min(20, Math.round(speed * 2));
+    for (let i = 0; i < n; i++) {
+      const up = 3 + Math.random() * (5 + speed * 0.5);
+      particles.push({
+        x: x + (Math.random() - 0.5) * 70,
+        y: y - 2,
+        vx: (Math.random() - 0.5) * 5,
+        vy: -up,
+        grav: 0.32,
+        life: 26 + Math.random() * 16,
+        maxLife: 42,
+        color: i % 3 ? '#d9f1ff' : '#8cc9ea',
+        size: 2.5 + Math.random() * 4
+      });
+    }
+    for (let i = 0; i < 8; i++) {
+      // low spray ring
+      particles.push({ x: x + (Math.random() - 0.5) * 120, y: y - 1, vx: (Math.random() - 0.5) * 3, vy: -Math.random() * 1.2, life: 30, maxLife: 30, color: '#eef8ff', size: 4 + Math.random() * 4 });
+    }
+    SoundFX.playSplash && SoundFX.playSplash(speed > 6);
+    shakeFrames = Math.max(shakeFrames, 8);
+    shakeIntensity = Math.max(shakeIntensity, 5);
+  }
+
   function applyPhysics(f) {
     const prevX = f.x;
     f.x += f.vx;
@@ -2795,14 +2845,26 @@
     if (f.launchFrames > 0) f.launchFrames--;
 
     const floating = f.noGravity && (f.state === 'drill_up' || f.state === 'drill_dive');
-    if (f.y < STAGE.groundY) {
+    const floorY = f.ringOut && f.fenceHit ? ringOutFloor(f) : STAGE.groundY;
+    if (f.y < floorY) {
       if (!floating) f.vy += STAGE.gravity;
+      if (f.outWater != null && f.y > f.outWater) {
+        // under water: heavy drag, a slow sink out of sight
+        if (!f.splashed) {
+          f.splashed = true;
+          splashAt(f.x, f.outWater, Math.abs(f.vy));
+          f.vx *= 0.35;
+        }
+        f.vy = Math.min(f.vy, 1.3);
+        f.vx *= 0.9;
+      }
+      if (f.outFall && f.y > STAGE.groundY + 900) { f.y = STAGE.groundY + 900; f.vy = 0; f.vx = 0; }
     } else {
       if (f.vy > 2.5) spawnDust(f.x, STAGE.groundY);
       // body slams into the floor: knockdowns, launches and KOs
       if (f.vy > 1.5 && (f.state === 'ko' || f.state === 'knockdown')) SoundFX.playFall(f.state === 'ko' || f.vy > 6);
       if (f.juggle && f.vy > 0) f.juggle = 0;
-      f.y = STAGE.groundY;
+      f.y = floorY;
       f.vy = 0;
     }
 
@@ -3525,7 +3587,7 @@
   function clampCamX(x, zoom) {
     const half = STAGE.width / 2 / zoom;
     // a fighter smashed through the fence: let the camera chase them past the wall
-    const ro = p1 && p2 && (p1.ringOut || p2.ringOut) ? 900 : 0;
+    const ro = p1 && p2 && (p1.ringOut || p2.ringOut) ? 1800 : 0;
     const lo = STAGE.leftBound - VIEW.wallMargin - ro + half;
     const hi = STAGE.rightBound + VIEW.wallMargin + ro - half;
     if (lo > hi) return (STAGE.leftBound + STAGE.rightBound) / 2;
@@ -3548,6 +3610,13 @@
       for (const f of [p1, p2]) tallest = Math.max(tallest, STAGE.groundY - f.y + 268 * getFighterScale(f));
       if (tallest > 0) tz = Math.max(0.3, Math.min(tz, headroom / tallest));
       tx = (p1.x + p2.x) / 2;
+      // Ring-out: once the body is through the fence the camera follows it out to the edge / the water
+      const out = p1.ringOut && p1.fenceHit ? p1 : p2.ringOut && p2.fenceHit ? p2 : null;
+      if (out) {
+        tx = out.x - out.ringOut * 160;
+        tz = Math.min(tz, 0.66);
+        tz = Math.max(tz, 0.5);
+      }
     }
     const k = isFightView() ? 0.085 : 0.3;
     // Zoom out fast (a launched fighter must stay in frame), ease back in slowly
@@ -3581,6 +3650,18 @@
     const n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h, 16);
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
   }
+  // A ring-out body falling past the floor edge / into water is cut at that line (drops out of sight)
+  function drawClippedFighter(c, f, time) {
+    if (f.clipY == null) { drawLitFighter(c, f, time); return; }
+    if (f.y - 400 > f.clipY) return;
+    c.save();
+    c.beginPath();
+    c.rect(-1e5, -1e5, 2e5, 1e5 + f.clipY);
+    c.clip();
+    drawLitFighter(c, f, time);
+    c.restore();
+  }
+
   function drawLitFighter(c, f, time) {
     const S3 = stage3d();
     const L = S3 && S3.getLighting ? S3.getLighting() : null;
@@ -3859,8 +3940,8 @@
     ) {
       ctx.save();
       applyWorldTransform(ctx);
-      drawLitFighter(ctx, p1, globalTime);
-      drawLitFighter(ctx, p2, globalTime);
+      drawClippedFighter(ctx, p1, globalTime);
+      drawClippedFighter(ctx, p2, globalTime);
       drawDebugBoxes();
       renderEffects();
       ctx.restore();
