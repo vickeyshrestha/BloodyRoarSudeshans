@@ -103,8 +103,13 @@ const SoundFX = (() => {
     death2: 'assets/sfx/ko_death2.mp3',
     punch: 'assets/sfx/punch_impact.mp3',
     kick: 'assets/sfx/kick_impact.mp3',
-    block: 'assets/sfx/block.mp3'
+    block: 'assets/sfx/block.mp3',
+    sunmaya_death: 'assets/sfx/sunmaya_death.mp3',
+    fall: 'assets/sfx/fall_impact.mp3'
   };
+  // Fighters whose synthesized kiai / grunts are pitched up to a female register
+  const FEMALE_VOICES = new Set(['sunmaya']);
+  const voicePitch = (id) => (FEMALE_VOICES.has(id) ? 1.75 : 1);
   const sampleBytes = {};
   const samples = {};
   Object.entries(SAMPLE_SRC).forEach(([key, src]) => {
@@ -203,7 +208,7 @@ const SoundFX = (() => {
   }
 
   // Formant-filtered human martial-arts vocalization (kiai / grunt)
-  function playHumanVoice(kind = 'attack') {
+  function playHumanVoice(kind = 'attack', pitch = 1) {
     const c = ensureContext();
     if (!c) return;
     const now = c.currentTime;
@@ -220,43 +225,43 @@ const SoundFX = (() => {
     f2.Q.value = 5.5;
 
     const gain = c.createGain();
+    const fk = 1 + (pitch - 1) * 0.25; // formants shift only part-way
 
     let dur = 0.11;
     if (kind === 'attack') {
       // Sharp "Hah!"
-      osc.frequency.setValueAtTime(165, now);
-      osc.frequency.exponentialRampToValueAtTime(125, now + 0.11);
-      f1.frequency.setValueAtTime(750, now);
-      f2.frequency.setValueAtTime(1250, now);
+      osc.frequency.setValueAtTime(165 * pitch, now);
+      osc.frequency.exponentialRampToValueAtTime(125 * pitch, now + 0.11);
+      f1.frequency.setValueAtTime(750 * fk, now);
+      f2.frequency.setValueAtTime(1250 * fk, now);
       gain.gain.setValueAtTime(0.16, now);
     } else if (kind === 'heavy') {
       // Strong "Hyaa!"
       dur = 0.18;
-      osc.frequency.setValueAtTime(210, now);
-      osc.frequency.exponentialRampToValueAtTime(135, now + 0.18);
-      f1.frequency.setValueAtTime(820, now);
-      f2.frequency.setValueAtTime(1550, now);
+      osc.frequency.setValueAtTime(210 * pitch, now);
+      osc.frequency.exponentialRampToValueAtTime(135 * pitch, now + 0.18);
+      f1.frequency.setValueAtTime(820 * fk, now);
+      f2.frequency.setValueAtTime(1550 * fk, now);
       gain.gain.setValueAtTime(0.2, now);
     } else if (kind === 'hit') {
       // Winded "Ugh!"
       dur = 0.14;
-      osc.frequency.setValueAtTime(145, now);
-      osc.frequency.exponentialRampToValueAtTime(82, now + 0.14);
-      f1.frequency.setValueAtTime(520, now);
-      f2.frequency.setValueAtTime(980, now);
+      osc.frequency.setValueAtTime(145 * pitch, now);
+      osc.frequency.exponentialRampToValueAtTime(82 * pitch, now + 0.14);
+      f1.frequency.setValueAtTime(520 * fk, now);
+      f2.frequency.setValueAtTime(980 * fk, now);
       gain.gain.setValueAtTime(0.18, now);
     } else {
       // Jump "Hup!"
       dur = 0.09;
-      osc.frequency.setValueAtTime(150, now);
-      osc.frequency.exponentialRampToValueAtTime(215, now + 0.09);
-      f1.frequency.setValueAtTime(600, now);
-      f2.frequency.setValueAtTime(1150, now);
+      osc.frequency.setValueAtTime(150 * pitch, now);
+      osc.frequency.exponentialRampToValueAtTime(215 * pitch, now + 0.09);
+      f1.frequency.setValueAtTime(600 * fk, now);
+      f2.frequency.setValueAtTime(1150 * fk, now);
       gain.gain.setValueAtTime(0.12, now);
     }
 
     gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-
     osc.connect(f1);
     osc.connect(f2);
     f1.connect(gain);
@@ -343,6 +348,37 @@ const SoundFX = (() => {
       playTone(540, 290, dur, 'sawtooth', 0.18 * scale, 0);
       playTone(620, 360, dur * 0.8, 'triangle', 0.12 * scale, 0.04);
       playNoiseBurst(0.24 * scale, 3200, 0.16 * scale, 'highpass', 0.05);
+    } else if (beastId === 'sunmaya') {
+      // Bee: angry wing buzz (detuned saws through a wobbling bandpass) + a sharp sting
+      const dur = 0.42 * scale;
+      const o1 = c.createOscillator();
+      const o2 = c.createOscillator();
+      const bp = c.createBiquadFilter();
+      const lfo = c.createOscillator();
+      const lfoGain = c.createGain();
+      const g = c.createGain();
+      o1.type = 'sawtooth';
+      o2.type = 'sawtooth';
+      o1.frequency.setValueAtTime(228, now);
+      o2.frequency.setValueAtTime(236, now);
+      o1.frequency.linearRampToValueAtTime(262, now + dur);
+      o2.frequency.linearRampToValueAtTime(270, now + dur);
+      bp.type = 'bandpass';
+      bp.frequency.value = 1400;
+      bp.Q.value = 2.2;
+      lfo.frequency.value = 23;
+      lfoGain.gain.value = 420;
+      lfo.connect(lfoGain);
+      lfoGain.connect(bp.frequency);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(0.24 * scale, now + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      o1.connect(bp);
+      o2.connect(bp);
+      bp.connect(g);
+      g.connect(c.destination);
+      [o1, o2, lfo].forEach((o) => { o.start(now); o.stop(now + dur); });
+      if (!shortCall) playTone(2400, 3400, 0.06, 'square', 0.08, dur * 0.8);
     } else if (beastId === 'adheesh') {
       // Elephant: Booming brassy trumpet + sub-bass stomp
       const dur = 0.58 * scale;
@@ -488,7 +524,7 @@ const SoundFX = (() => {
     playJump(isBeast = false, beastId = '') {
       playTone(190, 420, 0.14, 'sine', 0.12);
       if (isBeast) playBeastSound(beastId, true);
-      else playHumanVoice('jump');
+      else playHumanVoice('jump', voicePitch(beastId));
     },
     playPunch() {
       playNoiseBurst(0.07, 1600, 0.16, 'bandpass');
@@ -502,13 +538,13 @@ const SoundFX = (() => {
       if (isBeast) {
         playBeastSound(beastId, true);
       } else {
-        playHumanVoice(heavy ? 'heavy' : 'attack');
+        playHumanVoice(heavy ? 'heavy' : 'attack', voicePitch(beastId));
       }
     },
     // Beasts take hits silently (their recorded pain calls sounded comical); humans still grunt
     playHitVoice(beastId, isBeast) {
       if (isBeast) return;
-      playHumanVoice('hit');
+      playHumanVoice('hit', voicePitch(beastId));
     },
     // Landed strike: recorded punch / kick impact with a little pitch variety so combos don't sound
     // copy-pasted; heavy hits play lower and louder
@@ -516,6 +552,31 @@ const SoundFX = (() => {
       if (muted) return;
       const rate = (heavy ? 0.9 : 1) * (0.95 + Math.random() * 0.1);
       if (!playSample(kind === 'kick' ? 'kick' : 'punch', heavy ? 1.0 : 0.85, rate)) this.playHit(heavy);
+    },
+    // A body hitting the floor (knockdowns, launches, KOs)
+    playFall(heavy = true) {
+      if (muted) return;
+      if (!playSample('fall', heavy ? 1.1 : 0.85, 0.96 + Math.random() * 0.08)) {
+        playNoiseBurst(0.3, 420, 0.32, 'lowpass');
+        playTone(110, 40, 0.24, 'sine', 0.26);
+      }
+    },
+    // Drill Talon (Bee): launch whoosh + buzz, the drilling dive whine, and the finisher crunch
+    playDrillTalon(kind = 'launch') {
+      if (muted) return;
+      if (kind === 'launch') {
+        playNoiseBurst(0.28, 900, 0.26, 'bandpass');
+        playTone(180, 720, 0.3, 'sawtooth', 0.12);
+        playBeastSound('sunmaya', true);
+      } else if (kind === 'dive') {
+        playTone(1500, 380, 0.36, 'sawtooth', 0.11);
+        playTone(1520, 400, 0.36, 'square', 0.06);
+        playNoiseBurst(0.34, 2400, 0.18, 'highpass');
+      } else {
+        playNoiseBurst(0.3, 600, 0.38, 'lowpass');
+        playTone(140, 40, 0.28, 'sawtooth', 0.28);
+        playTone(2600, 900, 0.12, 'square', 0.08);
+      }
     },
     playHit(heavy = false) {
       if (heavy) {
@@ -535,15 +596,20 @@ const SoundFX = (() => {
     playTransform(beastId = 'munna') {
       if (!muted) {
         const key = beastId || 'munna';
-        if (!beastTransformVoices[key]) {
-          const v = new Audio(`assets/beast_${key}.wav`);
+        // per-beast transformation call (null = synthesized only)
+        const TRANSFORM_VOICE = { krishna: 'assets/sfx/rooster_crow.mp3', sunmaya: null };
+        const src = key in TRANSFORM_VOICE ? TRANSFORM_VOICE[key] : `assets/beast_${key}.wav`;
+        if (src && !beastTransformVoices[key]) {
+          const v = new Audio(src);
           v.volume = 1.0;
           beastTransformVoices[key] = v;
         }
         const voice = beastTransformVoices[key];
-        voice.muted = muted;
-        voice.currentTime = 0;
-        voice.play().catch(() => {});
+        if (voice) {
+          voice.muted = muted;
+          voice.currentTime = 0;
+          voice.play().catch(() => {});
+        }
       }
       playNoiseBurst(0.35, 950, 0.24, 'bandpass');
       playTone(110, 320, 0.22, 'sawtooth', 0.16);
@@ -604,9 +670,11 @@ const SoundFX = (() => {
       playTone(440, 660, 0.18, 'square', 0.12, 0.12);
     },
     // KO call only on a real knockout; a time-over just gets the low impact thud
-    playKO(voice = true) {
-      // the knocked-out fighter's death cry: one of two, picked at random each KO
-      if (!muted && voice) playSample(Math.random() < 0.5 ? 'death' : 'death2', 1.1);
+    playKO(voice = true, loserId = '') {
+      // the knocked-out fighter's death cry: her own for Sunmaya, otherwise one of two at random
+      if (!muted && voice && !(loserId === 'sunmaya' && playSample('sunmaya_death', 1.15))) {
+        playSample(Math.random() < 0.5 ? 'death' : 'death2', 1.1);
+      }
       if (!muted && (!voice || playSample('ko', 1.25))) {
         playNoiseBurst(0.42, 550, 0.3, 'lowpass');
         return;

@@ -40,7 +40,7 @@
     NEUTRAL: 'NEUTRAL_SPACING', APPROACH: 'APPROACH', PRESSURE: 'PRESSURE_COMBO', DEFEND: 'DEFEND_BLOCK',
     PUNISH: 'WHIFF_PUNISH', RETREAT: 'RETREAT_RESET', BEAST: 'BEAST_AGGRESSION'
   };
-  const isAttack = (s) => s === 'punch' || s === 'kick' || s === 'low_punch' || s === 'low_kick';
+  const isAttack = (s) => s === 'punch' || s === 'kick' || s === 'low_punch' || s === 'low_kick' || s === 'drill_dive';
   const frames = (ms) => Math.max(1, Math.round((ms * (window.GAME_SIM_HZ || SIM_HZ)) / 1000));
   const rand = (a, b) => a + Math.random() * (b - a);
   const randi = (a, b) => Math.floor(rand(a, b + 1));

@@ -1355,6 +1355,12 @@
       f.comboDisplayTimer = 0;
       f.hitstunFrames = 0;
       f.launchFrames = 0;
+      f.beeChain = 0;          // Drill Talon chain (Bee form): attacks thrown inside the window
+      f.beeChainTimer = 0;
+      f.beeQueued = null;
+      f.drillInvuln = 0;
+      f.drillHits = 0;
+      f.noGravity = false;
       f.hitFlash = 0;
       f.aiCooldown = 30;
       f.aiReactionTimer = 0;
@@ -1425,11 +1431,160 @@
   // 3-Phase Street Fighter Attack Frame Data
   // Punch: Startup 6 -> Active 6 -> Recovery 10
   // Kick:  Startup 10 -> Active 8 -> Recovery 14
+  // ---- Drill Talon (Sunmaya's Bee form, Jenny-style aerial finisher) ----
+  // Every 3rd grounded attack thrown inside the chain window launches her: a steep rocket climb
+  // (invulnerable), a short anticipation hang at the apex, then a spinning diagonal dive that
+  // grinds through the opponent for several hits before a heavy finisher and a back-flip bounce.
+  const DRILL = { up: 20, hang: 4, speed: 17, hits: 4, tick: 5, land: 22, window: 36 };
+  function isBee(f) {
+    return !!(f && f.isBeast && f.data.drillTalon);
+  }
+  function startDrillTalon(f, opponent) {
+    f.state = 'drill_up';
+    f.stateFrame = 0;
+    f.noGravity = true;
+    f.drillInvuln = DRILL.up + DRILL.hang + 4;
+    f.facing = opponent.x >= f.x ? 1 : -1;
+    f.vx = -f.facing * 2.2;
+    f.vy = -24;
+    f.hasHitThisAttack = true;
+    f.drillHits = 0;
+    f.drillGrind = false;
+    f.beeQueued = null;
+    f.comboQueued = false;
+    SoundFX.playDrillTalon('launch');
+    spawnDust(f.x, STAGE.groundY);
+    spawnDust(f.x - 16, STAGE.groundY);
+    spawnDust(f.x + 16, STAGE.groundY);
+    shockwaves.push({ x: f.x, y: STAGE.groundY - 12, r: 8, maxR: 72, color: '#ffd23f', alpha: 0.85 });
+    spawnFloatingText(f.x, f.y - 190, 'DRILL TALON!', '#ffd23f');
+  }
+  function endDrillTalon(f, bounce) {
+    f.state = 'drill_land';
+    f.stateFrame = 0;
+    f.noGravity = false;
+    f.drillGrind = false;
+    f.vy = bounce ? -7 : -4;
+    f.vx = -f.facing * (bounce ? 4 : 2.5);
+    f.drillInvuln = 10;
+    if (!bounce) {
+      spawnDust(f.x, STAGE.groundY);
+      spawnDust(f.x + f.facing * 20, STAGE.groundY);
+      shakeFrames = Math.max(shakeFrames, 6);
+      shakeIntensity = Math.max(shakeIntensity, 4);
+    }
+  }
+  // Starts a normal strike - or, for the Bee's 3rd chained attack, the Drill Talon
+  function beginAttack(f, type, grounded, opponent) {
+    if (isBee(f) && grounded) {
+      f.beeChain = f.beeChainTimer > 0 ? (f.beeChain || 0) + 1 : 1;
+      f.beeChainTimer = 0;
+      if (f.beeChain >= 3) {
+        f.beeChain = 0;
+        startDrillTalon(f, opponent);
+        return;
+      }
+    }
+    f.state = type;
+    f.stateFrame = 0;
+    f.hasHitThisAttack = false;
+    f.comboQueued = false;
+    f.beeQueued = null;
+    if (grounded) f.vx *= 0.2;
+    const isKick = type === 'kick' || type === 'low_kick';
+    if (isKick) SoundFX.playKick();
+    else SoundFX.playPunch();
+    SoundFX.playAttackVoice(f.data.id, f.isBeast, isKick);
+  }
+  function updateDrillTalon(f, opponent) {
+    f.stateFrame++;
+    if (f.state === 'drill_up') {
+      if (f.stateFrame <= DRILL.up) {
+        const p = f.stateFrame / DRILL.up;
+        f.vy = -24 * (1 - p) * (1 - p) - 0.4;
+        f.vx = -f.facing * 2.2 * (1 - p);
+      } else if (f.stateFrame <= DRILL.up + DRILL.hang) {
+        f.vx = 0;                                   // anticipation hang at the apex
+        f.vy = 0;
+        f.facing = opponent.x >= f.x ? 1 : -1;
+      } else {
+        // rocket down at the opponent's current position
+        f.facing = opponent.x >= f.x ? 1 : -1;
+        const dx = opponent.x - f.x - f.facing * 20;
+        const dy = STAGE.groundY - f.y;
+        const len = Math.hypot(dx, dy) || 1;
+        f.vx = (dx / len) * DRILL.speed;
+        f.vy = Math.max(6, (dy / len) * DRILL.speed);
+        f.state = 'drill_dive';
+        f.stateFrame = 0;
+        f.drillHits = 0;
+        f.drillTick = -99;
+        f.hasHitThisAttack = false;
+        SoundFX.playDrillTalon('dive');
+      }
+      return;
+    }
+    if (f.state === 'drill_dive') {
+      if (f.hasHitThisAttack && f.drillHits < DRILL.hits && f.stateFrame - f.drillTick >= DRILL.tick) {
+        f.hasHitThisAttack = false;                // multi-hit: re-arm every few frames
+      }
+      if (!f.hasHitThisAttack && f.drillHits < DRILL.hits) {
+        checkAttackHit(f, opponent, getAttackSpec(f, 'drill_dive'));
+        if (f.hasHitThisAttack) {
+          f.drillHits++;
+          f.drillTick = f.stateFrame;
+          if (!f.drillGrind) {
+            // bore into the target: slow right down so the rest of the hits grind through
+            f.drillGrind = true;
+            f.vx *= 0.16;
+            f.vy *= 0.16;
+          }
+          if (f.drillHits >= DRILL.hits || opponent.state === 'ko' || opponent.state === 'block') {
+            endDrillTalon(f, true);
+            return;
+          }
+        }
+      }
+      if (f.y >= STAGE.groundY - 0.5 && f.stateFrame > 1) {
+        endDrillTalon(f, false);
+        return;
+      }
+      if (f.stateFrame > 70) endDrillTalon(f, false);
+      return;
+    }
+    if (f.state === 'drill_land') {
+      if (f.y >= STAGE.groundY - 0.5 && f.stateFrame > 2) f.vx *= 0.72;
+      if (f.stateFrame >= DRILL.land && f.y >= STAGE.groundY - 0.5) {
+        f.state = 'idle';
+        f.stateFrame = 0;
+        f.vx = 0;
+      }
+    }
+  }
+
   function getAttackSpec(fighter, type) {
     const pwr = fighter.data.stats.power;
     const rng = fighter.data.stats.range;
     // Human form deals 30% damage; Beast form unleashes full 1.45x power
     const formMult = fighter.isBeast ? 1.45 : 0.3;
+
+    if (type === 'drill_dive') {
+      // Drill Talon: multi-hit spinning dive (each tick re-arms; the last tick is the finisher)
+      const finisher = (fighter.drillHits || 0) >= DRILL.hits - 1;
+      return {
+        startup: 0,
+        active: 999,
+        recovery: 0,
+        damage: Math.max(2, Math.round((finisher ? 7 + pwr * 0.7 : 3 + pwr * 0.3) * formMult)),
+        range: 96,
+        height: 110,
+        knockback: finisher ? 13 : 2.5,
+        hitstun: finisher ? 34 : 18,
+        heavy: finisher,
+        drill: true,
+        finisher
+      };
+    }
 
     if (type === 'punch') {
       return {
@@ -1553,7 +1708,16 @@
   function updateFighterInput(f, opponent) {
     if (f.sideEvade > 0) f.sideEvade--;
     if (f.sideBurst > 0) f.sideBurst--;
+    if (f.drillInvuln > 0) f.drillInvuln--;
     if (f.state === 'ko' || f.state === 'victory') return;
+    if (f.state === 'drill_up' || f.state === 'drill_dive' || f.state === 'drill_land') {
+      updateDrillTalon(f, opponent);
+      return;
+    }
+    if (f.beeChainTimer > 0 && !/punch|kick/.test(f.state)) {
+      f.beeChainTimer--;
+      if (f.beeChainTimer <= 0) f.beeChain = 0;
+    }
 
     if (f.state === 'knockdown') {
       f.knockdownFrames = (f.knockdownFrames || 0) - 1;
@@ -1561,6 +1725,7 @@
       return;
     }
     if (f.state === 'hitstun') {
+      f.beeChain = 0;
       f.hitstunFrames--;
       if (f.hitstunFrames <= 0) f.state = 'idle';
       return;
@@ -1599,12 +1764,33 @@
         checkAttackHit(f, opponent, spec);
       }
 
-      if (!f.isCPU && (f.state === 'punch' || f.state === 'low_punch') && keysJustPressed.has('KeyS')) {
+      if (isBee(f)) {
+        // Bee form: buffer the next strike (A/S, low with down) - it chains on recovery
+        let qa = false, qk = false, qd = false;
+        if (!f.isCPU) {
+          qa = keysJustPressed.has('KeyA');
+          qk = keysJustPressed.has('KeyS');
+          qd = keysHeld.has('ArrowDown');
+        } else if (f.stateFrame > spec.startup) {
+          const ai = computeCPUInput(f, opponent);
+          qa = ai.punch; qk = ai.kick; qd = ai.down;
+        }
+        if (qa || qk) f.beeQueued = qk ? (qd ? 'low_kick' : 'kick') : qd ? 'low_punch' : 'punch';
+      } else if (!f.isCPU && (f.state === 'punch' || f.state === 'low_punch') && keysJustPressed.has('KeyS')) {
         f.comboQueued = true;
       }
 
       const total = spec.startup + spec.active + spec.recovery;
-      if (f.stateFrame >= total) {
+      if (f.stateFrame >= total && isBee(f)) {
+        f.beeChainTimer = DRILL.window;
+        const grounded = f.y >= STAGE.groundY;
+        if (f.beeQueued) {
+          beginAttack(f, f.beeQueued, grounded, opponent);
+        } else {
+          f.state = 'idle';
+          f.stateFrame = 0;
+        }
+      } else if (f.stateFrame >= total) {
         if (f.comboQueued) {
           f.comboQueued = false;
           f.state = f.state === 'low_punch' ? 'low_kick' : 'kick';
@@ -1673,7 +1859,8 @@
       (opponent.state === 'punch' ||
         opponent.state === 'kick' ||
         opponent.state === 'low_punch' ||
-        opponent.state === 'low_kick');
+        opponent.state === 'low_kick' ||
+        opponent.state === 'drill_dive');
     if (holdingBack && grounded && opponentAttacking) {
       f.state = 'block';
       f.vx = 0;
@@ -1681,23 +1868,12 @@
     }
 
     if (punch) {
-      f.state = down && grounded ? 'low_punch' : 'punch';
-      f.stateFrame = 0;
-      f.hasHitThisAttack = false;
-      f.comboQueued = false;
-      if (grounded) f.vx *= 0.2;
-      SoundFX.playPunch();
-      SoundFX.playAttackVoice(f.data.id, f.isBeast, false);
+      beginAttack(f, down && grounded ? 'low_punch' : 'punch', grounded, opponent);
       return;
     }
 
     if (kick) {
-      f.state = down && grounded ? 'low_kick' : 'kick';
-      f.stateFrame = 0;
-      f.hasHitThisAttack = false;
-      if (grounded) f.vx *= 0.2;
-      SoundFX.playKick();
-      SoundFX.playAttackVoice(f.data.id, f.isBeast, true);
+      beginAttack(f, down && grounded ? 'low_kick' : 'kick', grounded, opponent);
       return;
     }
 
@@ -1827,6 +2003,11 @@
   }
 
   function getActiveHitbox(f) {
+    if (f.state === 'drill_dive') {
+      // drill: talons + spinning energy below / ahead of her
+      const w = 96, h = 110;
+      return { x: f.facing === 1 ? f.x - 10 : f.x + 10 - w, y: f.y - h + 14, w, h };
+    }
     if (
       f.state !== 'punch' &&
       f.state !== 'kick' &&
@@ -1860,6 +2041,7 @@
     if (defender.state === 'ko' || defender.state === 'transform' || defender.state === 'knockdown') return;
     // Sidestep: the attack travels down the old fight line and whiffs
     if (defender.sideEvade > 0) return;
+    if (defender.drillInvuln > 0) return;            // Drill Talon ascent i-frames
 
     const defenderCrouching =
       defender.state === 'crouch' ||
@@ -1903,6 +2085,7 @@
       hitstopFrames = 4;
     } else {
       defender.health = Math.max(0, defender.health - spec.damage);
+      defender.noGravity = false;
       defender.state = 'hitstun';
       defender.hitstunFrames = spec.hitstun;
       defender.hitFlash = 6;
@@ -1936,6 +2119,20 @@
 
       // 4-6 frames hitstop on hit
       hitstopFrames = spec.heavy ? 6 : 4;
+      if (spec.drill) {
+        if (spec.finisher) {
+          // Drill Talon finisher: heavy hit-stop, big shake, gold burst
+          hitstopFrames = 8;
+          shakeFrames = Math.max(shakeFrames, 16);
+          shakeIntensity = Math.max(shakeIntensity, 10);
+          defender.vy = -5;
+          SoundFX.playDrillTalon('impact');
+          shockwaves.push({ x: impactX, y: impactY, r: 10, maxR: 90, color: '#ffd23f', alpha: 0.95 });
+        } else {
+          hitstopFrames = 3;
+          spawnHitSparks(impactX, impactY, '#ffd23f', 8);
+        }
+      }
       if (spec.heavy) {
         shakeFrames = 8;
         shakeIntensity = 5;
@@ -1959,7 +2156,9 @@
     winner.roundsWon++;
 
     lastRoundWinner = winner;
-    SoundFX.playKO();
+    loser.noGravity = false;
+    winner.noGravity = false;
+    SoundFX.playKO(true, loser.data.id);
     spawnDust(loser.x, STAGE.groundY);
     spawnDust(loser.x - 18, STAGE.groundY);
     spawnDust(loser.x + 18, STAGE.groundY);
@@ -2084,10 +2283,13 @@
     f.y += f.vy;
     if (f.launchFrames > 0) f.launchFrames--;
 
+    const floating = f.noGravity && (f.state === 'drill_up' || f.state === 'drill_dive');
     if (f.y < STAGE.groundY) {
-      f.vy += STAGE.gravity;
+      if (!floating) f.vy += STAGE.gravity;
     } else {
       if (f.vy > 2.5) spawnDust(f.x, STAGE.groundY);
+      // body slams into the floor: knockdowns, launches and KOs
+      if (f.vy > 1.5 && (f.state === 'ko' || f.state === 'knockdown')) SoundFX.playFall(f.state === 'ko' || f.vy > 6);
       f.y = STAGE.groundY;
       f.vy = 0;
     }
