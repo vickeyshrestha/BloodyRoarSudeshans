@@ -232,6 +232,32 @@ const FIGHTERS = [
       beastHorn: '#d44234',
       eye: '#ffd166'
     }
+  },
+  {
+    id: 'sunmaya',
+    name: 'Sunmaya Tamang',
+    // 14-pose photo sheets for BOTH forms; Bee form chains every 3rd strike into the Drill Talon
+    humanSheet: true,
+    beastSheet: true,
+    drillTalon: true,
+    beastName: 'Bee',
+    portraitSrc: 'assets/Sunmaya.jpg',
+    desc: 'Acrobatic kick-boxer whose Bee form chains strikes into a spinning Drill Talon dive.',
+    stats: { speed: 9, power: 6, range: 7, health: 98, jumpForce: -14.8, scale: 0.96 },
+    palette: {
+      skin: '#c08a66',
+      skinShadow: '#7f5639',
+      hair: '#120f12',
+      top: '#a3162a',
+      topShadow: '#5c0b17',
+      pants: '#151417',
+      accent: '#ffc21a',
+      beastMain: '#b8861c',
+      beastDark: '#1c1710',
+      beastLight: '#e2b33a',
+      beastHorn: '#2a2116',
+      eye: '#ffd23f'
+    }
   }
 ];
 
@@ -270,7 +296,9 @@ function preloadAllSprites() {
   // 14-pose human sheets: the extra key poses beyond the classic set
   FIGHTERS.forEach((f) => {
     if (f.humanSheet) HUMAN_SHEET_EXTRA.forEach((a) => loadSpriteKey(`${f.id}_human${a}`));
+    if (f.beastSheet) BEAST_SHEET_EXTRA.forEach((a) => loadSpriteKey(`${f.id}_beast${a}`));
   });
+  ['sunmaya_human_low_punch', 'sunmaya_human_low_kick', 'sunmaya_human_ko'].forEach(loadSpriteKey);
 
   // Custom crouching & low-attack sprites for Vickey, Krishna & Adheesh (human & beast forms)
   [
@@ -352,6 +380,9 @@ function preloadAllSprites() {
 //   mid_punch _punch  mid_kick _kick  knockback _hit  ko_dead _ko
 // ---------------------------------------------------------------------------
 const HUMAN_SHEET_EXTRA = ['_walk_back', '_block', '_block_low', '_jump', '_jump_punch', '_jump_kick', '_hit'];
+// 14-pose BEAST sheets (Sunmaya's Bee): same suffixes as the human sheet, no jump-strike poses
+// (airborne strikes reuse the standing ones) plus the two Drill Talon key poses
+const BEAST_SHEET_EXTRA = ['_walk_back', '_block', '_block_low', '_jump', '_low_punch', '_low_kick', '_hit', '_ko', '_drill_up', '_drill_dive'];
 // Engine frame data (getAttackSpec): startup / active / recovery in sim frames
 const SHEET_ATTACK = {
   punch: [6, 6, 10],
@@ -554,7 +585,7 @@ function computePose(state, timer, isBeast) {
 
 function drawFighter(ctx, f, globalTime) {
   // Photo-sheet human form (the transform flash keeps the classic human<->beast swap below)
-  if (f.data.humanSheet && !f.isBeast && f.state !== 'transform' && drawSheetFighter(ctx, f, globalTime)) return;
+  if (f.state !== 'transform' && (f.isBeast ? f.data.beastSheet : f.data.humanSheet) && drawSheetFighter(ctx, f, globalTime)) return;
   const idleImg =
     getFighterSprite(f.data.id, f.isBeast, '') ||
     getFighterSprite(f.data.id, f.isBeast, '_walk') ||
@@ -821,15 +852,79 @@ function drawSpriteFighter(
       break;
   }
 
+  const bee = fx && fx.wings;
+  // Bee afterimages: gold-tinted copies along the recent path (drawn before the live sprite)
+  if (bee && bee.trail && bee.trail.length > 2) {
+    const ghost = getTintedSprite(img, drawW, drawH, '#ffd23f', 0.55);
+    for (let i = bee.trail.length - 1; i >= 2; i -= 2) {
+      const g = bee.trail[i];
+      ctx.save();
+      ctx.globalAlpha = 0.32 * (1 - i / bee.trail.length);
+      ctx.translate((g.x - f.x) * f.facing + offsetX, g.y - f.y + offsetY);
+      ctx.rotate(rot);
+      ctx.drawImage(ghost, -drawW / 2, -drawH, drawW, drawH);
+      ctx.restore();
+    }
+  }
+
   ctx.save();
   ctx.globalAlpha = spriteAlpha;
   ctx.translate(offsetX, offsetY);
+  const pivot = fx && fx.pivotY ? drawH * fx.pivotY : 0;
+  if (pivot) ctx.translate(0, -pivot);
   ctx.rotate(rot);
+  if (pivot) ctx.translate(0, pivot);
   ctx.scale(sx, sy);
   if (skewX) ctx.transform(1, 0, skewX, 1, 0, 0);
 
+  // Bee wing buzz: a translucent beating blur behind her back, flapping with rate-scaled speed
+  if (bee) {
+    const ph = globalTime * 1.9 * bee.rate;
+    const wx = -drawW * 0.17;
+    const wy = -drawH * 0.6;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let k = 0; k < 2; k++) {
+      const flap = Math.sin(ph + k * Math.PI) * 0.45;
+      ctx.save();
+      ctx.translate(wx, wy);
+      ctx.rotate(-0.6 + flap);
+      ctx.fillStyle = `rgba(235, 240, 210, ${(0.07 + 0.05 * Math.abs(Math.sin(ph * 0.5 + k))).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(-drawW * 0.16, 0, drawW * 0.2, drawH * 0.07, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
   // Draw base PNG sprite anchored at bottom-center (feet on floor: 0, 0)
   ctx.drawImage(img, -drawW / 2, -drawH, drawW, drawH);
+
+  // Drill Talon energy: rapidly spinning golden rings + sparks around the talons
+  if (bee && bee.drill) {
+    const tx = drawW * 0.3;
+    const ty = -drawH * 0.18;
+    const spin = globalTime * 1.4;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.translate(tx, ty);
+    ctx.rotate(0.65);
+    for (let k = 0; k < 4; k++) {
+      const r = drawH * (0.07 + k * 0.035) * (1 + Math.sin(spin * 2 + k) * 0.12);
+      ctx.strokeStyle = `rgba(255, ${190 + k * 15}, 60, ${(0.55 - k * 0.11).toFixed(2)})`;
+      ctx.lineWidth = 3 - k * 0.5;
+      ctx.beginPath();
+      ctx.ellipse(-k * drawH * 0.06, 0, r * 0.45, r, 0, spin + k, spin + k + Math.PI * 1.4);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(255, 236, 140, 0.9)';
+    for (let k = 0; k < 5; k++) {
+      const a = spin * 3 + k * 1.26;
+      ctx.fillRect(Math.cos(a) * drawH * 0.06 - 1.5, Math.sin(a) * drawH * 0.12 - 1.5, 3, 3);
+    }
+    ctx.restore();
+  }
 
   // Hitstun red/dark flash or Beast Transform white flash
   if (f.hitFlash > 0) {
@@ -856,7 +951,8 @@ function drawSpriteFighter(
 // hasn't loaded yet so the caller can fall back to the classic sprites.
 function drawSheetFighter(ctx, f, globalTime) {
   const id = f.data.id;
-  const pose = (suffix) => getFighterSprite(id, false, suffix);
+  const beast = !!f.isBeast;
+  const pose = (suffix) => getFighterSprite(id, beast, suffix);
   const idle = pose('');
   if (!idle) return false;
   const deg = Math.PI / 180;
@@ -867,6 +963,10 @@ function drawSheetFighter(ctx, f, globalTime) {
   let offsetX = 0, offsetY = 0, rot = 0, sx = 1, sy = 1, alpha = 1, tint = null, tintAlpha = 0;
   let skewX = 0;
   let lowSprite = false;
+  let pivotY = 0;          // rotate about a point this far up the body (0 = the feet)
+  let ghosts = false;      // golden afterimages along the recent path
+  let drill = false;       // spinning drill-energy at the talons
+  let wingRate = 1;        // Bee wing-buzz speed
   const coat = f.data.sheetCoat === true ? 1 : Number(f.data.sheetCoat) || 0;   // sway strength
 
   // landing squash (render-side: notices the air -> ground edge)
@@ -944,7 +1044,7 @@ function drawSheetFighter(ctx, f, globalTime) {
       const isKick = kind === 'kick' || kind === 'low_kick';
       const { ph, p } = phaseOf(kind);
       const strike = airborne
-        ? pose(isKick ? '_jump_kick' : '_jump_punch')
+        ? pose(isKick ? '_jump_kick' : '_jump_punch') || pose(isKick ? '_kick' : '_punch')
         : pose(isLow ? (isKick ? '_low_kick' : '_low_punch') : isKick ? '_kick' : '_punch');
       const rest = airborne ? pose('_jump') || idle : isLow ? pose('_block_low') || idle : idle;
       lowSprite = isLow && !airborne;
@@ -1001,9 +1101,71 @@ function drawSheetFighter(ctx, f, globalTime) {
       break;
     }
 
+    // ---- Drill Talon (Bee) ----
+    case 'drill_up': {
+      const fr = f.stateFrame || 0;
+      img = pose('_drill_up') || pose('_jump') || idle;
+      if (fr <= 20) {
+        // rocket climb: stretched along the launch, leaning back, wings at full blur
+        rot = -7 * deg;
+        sy = 1.07; sx = 0.94;
+        ghosts = true;
+        wingRate = 2.4;
+      } else {
+        // anticipation hang: coil up, a tiny shiver before the dive
+        const k = Math.min(1, (fr - 20) / 4);
+        sy = 1 - 0.06 * Math.sin(k * Math.PI);
+        sx = 1 + 0.05 * Math.sin(k * Math.PI);
+        rot = (Math.sin(globalTime * 1.9) * 1.5 + 4 * k) * deg;
+        wingRate = 1.6;
+      }
+      break;
+    }
+    case 'drill_dive': {
+      img = pose('_drill_dive') || pose('_kick') || idle;
+      // the key pose is already diagonal: tilt a touch further into steep dives, pulse with the spin
+      const steep = Math.atan2(Math.abs(f.vy || 0), Math.abs(f.vx || 0) + 0.01);
+      rot = (steep - 0.75) * 0.35;
+      const pulse = Math.sin(globalTime * 1.8);
+      sx = 1 + pulse * 0.025;
+      sy = 1 - pulse * 0.02;
+      offsetX = Math.sin(globalTime * 3.1) * 1.5;   // drill judder
+      ghosts = true;
+      drill = true;
+      wingRate = 2.6;
+      break;
+    }
+    case 'drill_land': {
+      if (airborne) {
+        // acrobatic back-flip off the target, turning about her waist
+        img = pose('_jump') || idle;
+        const p = Math.min(1, (f.stateFrame || 0) / 20);
+        rot = -Math.PI * 2 * (1 - Math.pow(1 - p, 2.2));
+        pivotY = 0.5;
+        sy = 0.96;
+      } else {
+        img = idle;
+        sy = 1 + Math.sin(t) * 0.025;
+      }
+      break;
+    }
+
     default:
       break;
   }
+
+  // Bee form: rhythmic wing buzz everywhere but the floor (KO); walking adds a springy stride
+  if (beast && f.data.beastSheet && f.state !== 'ko' && f.state !== 'knockdown') {
+    sx *= 1 + Math.sin(globalTime * 2.7 * wingRate) * 0.006;
+    if (f.state === 'walk') offsetY -= Math.abs(Math.sin(globalTime * 0.42)) * 2;
+  }
+
+  // golden afterimages: remember where she's been (render-side trail, world space)
+  if (ghosts) {
+    f.__trail = f.__trail || [];
+    f.__trail.unshift({ x: f.x, y: f.y });
+    if (f.__trail.length > 9) f.__trail.length = 9;
+  } else if (f.__trail) f.__trail = null;
 
   // 4-frame landing squash (~70ms) layered on whatever pose follows the landing
   if (!airborne && sinceLand < 0.07 && f.state !== 'ko' && f.state !== 'knockdown') {
@@ -1015,7 +1177,9 @@ function drawSheetFighter(ctx, f, globalTime) {
 
   // Every pose shares the sheet's pixel scale: size relative to the idle pose
   const rel = (img.naturalHeight || 1) / (idle.naturalHeight || 1);
-  drawSpriteFighter(ctx, f, img, globalTime, rel, lowSprite || rel < 0.8, { offsetX, offsetY, rot, sx, sy, skewX, alpha, tint, tintAlpha });
+  const fxOpts = { offsetX, offsetY, rot, sx, sy, skewX, alpha, tint, tintAlpha, pivotY };
+  if (beast && f.data.beastSheet) fxOpts.wings = { rate: wingRate, drill, trail: ghosts ? f.__trail : null };
+  drawSpriteFighter(ctx, f, img, globalTime, rel, lowSprite || rel < 0.8, fxOpts);
   return true;
 }
 

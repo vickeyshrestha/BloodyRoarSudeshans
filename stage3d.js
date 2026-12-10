@@ -45,12 +45,18 @@ const NPC = {
   raptor: { file: 'stage2_2_raptor.glb', fwd: 'z', size: 3.4, gait: { legs: 2, hip: 0.5, amp: 0.55, freq: 7.5 } },
   trike: { file: 'stage2_2_trike.glb', fwd: 'z', size: 8, gait: { legs: 4, hip: 0.42, amp: 0.32, freq: 3.2 } },
   stego: { file: 'stage2_2_stego.glb', fwd: 'z', size: 9, gait: { legs: 4, hip: 0.4, amp: 0.3, freq: 2.8 } },
-  rhino: { file: 'depressed_3d_rhino.glb', fwd: 'x', size: 4.2, anim: 'all' },
+  rhino: { file: 'depressed_3d_rhino.glb', fwd: 'x', size: 4.2, anim: 'all', bright: 1.9 },
   rooster: { file: 'chitwan_rooster_hen.glb', fwd: 'z', size: 0.75, bird: 0, waddle: 1, gait: { legs: 2, hip: 0.4, amp: 0.6, freq: 11 } },
   hen: { file: 'chitwan_rooster_hen.glb', fwd: 'z', size: 0.55, bird: 1, waddle: 1, gait: { legs: 2, hip: 0.38, amp: 0.6, freq: 12 } },
   monkey: { file: 'temple_monkey.glb', fwd: 'z', size: 1.1, anim: 'Idle', moveAnim: 'Run' },
-  trex: { file: 'trex.glb', fwd: '-z', size: 26, proc: 'trex' },
-  roadRoller: { file: 'road_roller_truck.glb', fwd: 'z', size: 5.6, roller: true }
+  trex: { file: 'trex.glb', fwd: '-z', size: 26, proc: 'trex', planarShadow: true },
+  roadRoller: { file: 'road_roller_truck.glb', fwd: 'z', size: 5.6, roller: true },
+  t34: { file: 't34_tank.glb', fwd: 'z', size: 6.2, wheels: true },
+  ghoul: { file: 'crypt_ghoul.glb', fwd: 'z', size: 2.5 },
+  plagueDoctor: { file: 'plague_doctor.glb', fwd: 'z', size: 2.2, bright: 0.75 },
+  furnaceBull: { file: 'furnace_bull.glb', fwd: 'z', size: 4.6, ember: true, bright: 1.5, gait: { legs: 4, hip: 0.45, amp: 0.3, freq: 3.4 } },
+  // rigged + clips (converted from FBX): roams with Idle / Sniff / Walk / Run blended by its speed
+  dog: { file: 'german_shepherd.glb', fwd: 'z', size: 1.15, anim: 'Idle', idleAlt: 'Sniff', moveAnim: 'Walk', walkV: 1.3, runAnim: 'Run', runV: 4.6 }
 };
 
 // 3D spectators (static scans brought to life procedurally). split: one person per mesh.
@@ -82,7 +88,6 @@ const STAGES = [
     ],
     lights: [['#ff2fd2', 3.2, [-6, 3.5, -4], 26], ['#20e3ff', 3.0, [6, 3.5, -5], 26], ['#ffd9a0', 2.6, [0, 6, 3], 30]],
     npcs: [
-      { type: 'ufo', mode: 'hover', pos: [-28, 34, -110] },
       { type: 'armoredTruck', mode: 'patrol', z: -11, x: [-13, 13], speed: 3.5 },
       { type: 'jet', mode: 'flyby', y: 42, z: -120, speed: 70, every: [7, 13] }
     ],
@@ -96,8 +101,9 @@ const STAGES = [
     props: [{ file: 'manhattan.glb', fit: ['x', 2600], pos: [200, -520, -2500], rotY: 0.6, ground: 0.1, cull: true, tilt: [0, 0.2] }],
     npcs: [
       { type: 'chopper', mode: 'orbit', center: [-30, 24, -70], radius: [38, 18], speed: 0.16 },
-      { type: 'jet', mode: 'flyby', y: 70, z: -260, speed: 90, every: [8, 15] },
-      { type: 'violetDragon', mode: 'orbit', center: [60, 60, -260], radius: [90, 40], speed: 0.07 }
+      // two military jets on low passes, well inside the frame
+      { type: 'jet', mode: 'flyby', y: 26, z: -120, speed: 80, every: [5, 10] },
+      { type: 'jet', mode: 'flyby', y: 34, z: -150, speed: 95, every: [7, 13] }
     ],
     weather: ['sunny', 'rain'], accent: '#ff9b5c'
   },
@@ -109,8 +115,7 @@ const STAGES = [
     props: [{ file: 'la.glb', fit: ['x', 320], pos: [-20, -40, -200], rotY: -0.35, ground: 0.1, cull: true }],
     lights: [['#ffb347', 2.0, [-7, 4.5, -4], 18], ['#7fd0ff', 1.6, [7, 4.5, -4], 18]],
     npcs: [
-      { type: 'utilityTruck', mode: 'patrol', z: -10.5, x: [-12, 12], speed: 4 },
-      { type: 'chopper', mode: 'orbit', center: [10, 26, -60], radius: [40, 14], speed: 0.2, beam: true }
+      { type: 't34', mode: 'roam', x: [-14, 14], z: [-22.5, -19.5], speed: 2.4, turn: 0.35, pause: [2, 5], look: 0 }
     ],
     weather: ['sunny', 'rain'], accent: '#38b6ff'
   },
@@ -124,10 +129,13 @@ const STAGES = [
       { file: 'decor_rock.glb', fit: ['x', 3.4], pos: [-11, 0, -8], rotY: 0.6, ground: 0.0 },
       { file: 'decor_root.glb', fit: ['x', 6], pos: [10.5, 0, -9], rotY: -0.4, ground: 0.0 }
     ],
-    lights: [['#ff7a2a', 2.6, [-WALL_X, 3.4, -1], 14, 'flicker'], ['#ff7a2a', 2.6, [WALL_X, 3.4, -1], 14, 'flicker']],
-    // No 3D NPCs here: the original hand-drawn 2D onlookers (animated sprites) stand in the crypt
-    npcs: [],
-    crowd: false, sprites2d: true,
+    lights: [['#ff7a2a', 2.6, [-WALL_X, 3.4, -1], 14, 'flicker'], ['#ff7a2a', 2.6, [WALL_X, 3.4, -1], 14, 'flicker'],
+      ['#ffb060', 1.8, [4.1, 2.2, -7.6], 7, 'flicker']], // the plague doctor's lantern
+    npcs: [
+      { type: 'ghoul', mode: 'lurk', pos: [-4.4, 0, -8.5], heading: 0.35, scan: 0.5, sway: 0.05, lunge: 1, wander: 0.6 },
+      { type: 'plagueDoctor', mode: 'lurk', pos: [4.6, 0, -8.2], heading: -0.45, scan: 0.3, sway: 0.02 }
+    ],
+    crowd: false,
     weather: ['sunny'], accent: '#7dffb6'
   },
   {
@@ -138,9 +146,7 @@ const STAGES = [
     water: { y: -0.35, color: '#3f6f8f', from: -10 },
     props: [{ file: 'schwerin.glb', fit: ['x', 230], pos: [30, -9, -260], rotY: 0.5, ground: 0.08, cull: true }],
     npcs: [
-      { type: 'crystalDragon', mode: 'orbit', center: [6, 20, -80], radius: [48, 16], speed: 0.16 },   // close enough to read as a dragon
-      { type: 'rooster', mode: 'patrol', z: -4.2, x: [-6.5, -3], speed: 0.6 },
-      { type: 'hen', mode: 'patrol', z: -5.0, x: [-7, -2.5], speed: 0.55, startDir: -1 }
+      { type: 'furnaceBull', mode: 'roam', x: [-14, 14], z: [-24, -19], speed: 1.5, turn: 0.5, pause: [2.5, 6], look: 0.2 }
     ],
     weather: ['sunny', 'sunny', 'rain'], accent: '#ffcf8a'
   },
@@ -151,11 +157,7 @@ const STAGES = [
     floor: { proc: 'planks' }, edge: 'posts',
     water: { y: -0.55, color: '#1f7fa3', from: 60 },
     props: [{ file: 'island.glb', fit: ['x', 300], pos: [-40, -4, -230], rotY: 0.8, ground: 0.05, cull: true }],
-    npcs: [
-      { type: 'ufo', mode: 'hover', pos: [55, 48, -170] },
-      { type: 'violetDragon', mode: 'orbit', center: [-40, 40, -200], radius: [80, 40], speed: 0.1 },
-      { type: 'jet', mode: 'flyby', y: 36, z: -150, speed: 85, every: [9, 16] }
-    ],
+    npcs: [],
     weather: ['sunny', 'rain'], accent: '#3fd4ff'
   },
   {
@@ -170,7 +172,6 @@ const STAGES = [
     ],
     lights: [['#ff9a4a', 1.6, [-WALL_X, 3.4, -1], 12, 'flicker'], ['#ff9a4a', 1.6, [WALL_X, 3.4, -1], 12, 'flicker']],
     npcs: [
-      { type: 'sanctumDragon', mode: 'orbit', center: [38, 50, -105], radius: [40, 22], speed: 0.16 },
       { type: 'tank', mode: 'patrol', z: -13, x: [-14, 14], speed: 2.5 }
     ],
     weather: ['snow', 'snow', 'sunny'], accent: '#cfe3ff'
@@ -182,9 +183,8 @@ const STAGES = [
     floor: { proc: 'flagstone', ground: '#6e6656' }, edge: 'lanterns',
     props: [{ file: 'kyoto.glb', fit: ['x', 270], pos: [0, -12, -185], rotY: 0.75, ground: 0.1, cull: true }], // sunk: the blobby scanned trees hide below the horizon, castle roofs stay
     npcs: [
-      { type: 'monkey', mode: 'patrol', z: -4.2, x: [-6.5, -2], speed: 1.6 },
-      { type: 'monkey', mode: 'idle', pos: [5.8, 0, -4.4], heading: -2.4 },
-      { type: 'violetDragon', mode: 'orbit', center: [0, 45, -160], radius: [90, 35], speed: 0.09 }
+      { type: 'dog', mode: 'roam', x: [-8, 8], z: [-6.5, -4.2], speed: 2.4, burst: 1.4, turn: 2.2, pause: [1.5, 4.5], look: 0.6 },
+      { type: 'dog', mode: 'roam', x: [-9, 9], z: [-7, -4.5], speed: 1.6, burst: 0.6, turn: 1.8, pause: [2.5, 6], look: 0.4 }
     ],
     weather: ['sunny', 'rain'], accent: '#ff5a3c'
   },
@@ -198,11 +198,8 @@ const STAGES = [
       { file: 'trees.glb', scatter: [[-24.7, -79.4, 14.2, 0.45], [5.0, -64.4, 9.5, 3.19], [-64.8, -59.6, 9.6, 0.57], [-52.7, -74.4, 14.0, 5.95], [10.8, -62.2, 16.8, 0.29], [50.2, -69.7, 10.2, 0.74], [-44.7, -49.3, 14.1, 2.34], [6.7, -85.6, 9.5, 1.29], [25.3, -60.1, 11.5, 3.68], [-6.6, -69.0, 15.4, 4.39], [-35.8, -49.8, 13.2, 5.5], [32.1, -69.8, 16.8, 0.74], [-11.5, -37.0, 10.2, 3.07], [-64.5, -43.2, 15.1, 3.6], [52.6, -68.0, 14.6, 3.73], [11.2, -58.1, 15.7, 5.93], [-3.6, -43.5, 9.5, 4.41], [45.1, -70.1, 12.1, 4.2]] }
     ],
     npcs: [
-      // Dinosaurs only: each roams its own pasture behind the arena (curving walks, stops, look-arounds)
-      { type: 'trex', mode: 'roam', x: [-28, 28], z: [-38, -29], speed: 3.2, turn: 0.45, pause: [2.5, 6], look: 0.25, roar: true },
-      { type: 'raptor', mode: 'roam', x: [-16, 16], z: [-24, -20], speed: 4.6, burst: 0.9, turn: 2.4, pause: [0.6, 2.2], look: 1.1 },
-      { type: 'trike', mode: 'roam', x: [-22, 22], z: [-30, -22], speed: 1.8, turn: 0.5, pause: [3, 7], look: 0.18 },
-      { type: 'stego', mode: 'roam', x: [-26, 26], z: [-36, -27], speed: 1.4, turn: 0.4, pause: [3, 8], look: 0.15 }
+      // The T-rex alone, roaming the flat valley floor (clear of the hillside bump and the trees)
+      { type: 'trex', mode: 'roam', x: [-4, 28], z: [-42, -36], speed: 3.2, turn: 0.4, pause: [2.5, 6], look: 0.25, roar: true }
     ],
     crowd: false,
     weather: ['sunny', 'rain'], accent: '#c7e35a'
@@ -232,10 +229,11 @@ const STAGES = [
       dropMeshes: ['LandscapeComponent_43_1', 'LandscapeComponent_44_1', 'LandscapeComponent_45_1'] }],
     lights: [['#ffb46b', 1.4, [-WALL_X, 2.8, -1], 12, 'flicker']],
     npcs: [
-      { type: 'rhino', mode: 'patrol', z: -12, x: [-12, 12], speed: 2.2 },
-      { type: 'antlerBeast', mode: 'patrol', z: -9.5, x: [4, 10], speed: 1.2 },
-      { type: 'shadowDragon', mode: 'orbit', center: [0, 30, -70], radius: [45, 20], speed: 0.14 }
+      { type: 'rhino', mode: 'patrol', front: true, z: -11, x: [-12, 12], speed: 2.2 },
+      { type: 'rhino', mode: 'patrol', front: true, z: -15, x: [-14, 10], speed: 1.6, startDir: -1 },
+      { type: 'rhino', mode: 'patrol', front: true, z: -19.5, x: [-8, 14], speed: 1.9 }
     ],
+    crowd: false,
     weather: ['sunny', 'snow'], accent: '#9fb2ff'
   },
   {
@@ -617,7 +615,7 @@ function getGlowTex() {
 // ---------------------------------------------------------------------------
 // Loading helpers
 // ---------------------------------------------------------------------------
-const ASSET_V = '20261212a'; // bump when a .glb changes (long-lived CDN cache)
+const ASSET_V = '20261213a'; // bump when a .glb changes (long-lived CDN cache)
 function loadGLB(url, onProgress) {
   return new Promise((resolve, reject) => {
     url += (url.includes('?') ? '&' : '?') + 'v=' + ASSET_V;
@@ -820,27 +818,94 @@ function getTreeShadowTex() {
   treeShadowTex.userData.shared = true;
   return treeShadowTex;
 }
-function treeShadowDecals(list, sunDir) {
-  const [sx, sy, sz] = sunDir || [0.4, 0.7, 0.2];
-  const hl = Math.hypot(sx, sz) || 1;
-  const dx = -sx / hl, dz = -sz / hl;                    // shadows fall away from the sun
-  const stretch = Math.min(1.6, hl / Math.max(0.2, sy));  // low sun = longer shadows
-  const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-  const mat = new THREE.MeshBasicMaterial({ map: getTreeShadowTex(), transparent: true, depthWrite: false, opacity: 0.9,
-    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  const im = new THREE.InstancedMesh(geo, mat, list.length);
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(dx, dz));
-  const p = new THREE.Vector3(), sc = new THREE.Vector3();
-  list.forEach(([x, z, h], i) => {
-    const w = h * 0.62, len = w * (1 + 0.45 * stretch), off = h * 0.22 * stretch;
-    p.set(x + dx * off, 0.04, z + dz * off);
-    sc.set(w, 1, len);
-    im.setMatrixAt(i, m4.compose(p, q, sc));
+// Each tree kind's real silhouette, flattened onto the ground along the sun direction, rendered ONCE
+// at load into a small texture; every tree then gets a ground decal of its own shape (no runtime cost).
+function treeSilhouette(kind, L) {
+  const g = new THREE.Group();
+  g.matrixAutoUpdate = false;
+  g.matrix.set(1, -L.x / L.y, 0, 0, 0, 0.001, 0, 0, 0, -L.z / L.y, 1, 0, 0, 0, 0, 1);
+  const c = kind.clone(true);
+  const tmp = [];
+  c.traverse((o) => {
+    if (!o.isMesh) return;
+    const m0 = [].concat(o.material)[0] || {};
+    const cut = !!(m0.map && (m0.transparent || m0.alphaTest > 0));
+    o.material = new THREE.MeshBasicMaterial({ color: 0x000000, map: cut ? m0.map : null, alphaTest: cut ? Math.max(0.3, m0.alphaTest || 0.5) : 0, side: THREE.DoubleSide });
+    tmp.push(o.material);
   });
-  im.castShadow = false; im.receiveShadow = false;
-  im.renderOrder = 1;
-  im.userData.cat = 'treeShadow';
-  return im;
+  g.add(c);
+  const sc = new THREE.Scene();
+  sc.add(g);
+  g.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(g);
+  const pad = (box.max.x - box.min.x) * 0.04;
+  box.min.x -= pad; box.max.x += pad; box.min.z -= pad; box.max.z += pad;
+  const w = box.max.x - box.min.x, d = box.max.z - box.min.z;
+  const rw = 256, rh = Math.max(32, Math.min(512, Math.round(256 * d / Math.max(w, 1e-3))));
+  const cam = new THREE.OrthographicCamera(box.min.x, box.max.x, -box.min.z, -box.max.z, 0.1, 100);
+  cam.up.set(0, 0, -1);
+  cam.position.set(0, 20, 0);
+  cam.lookAt(0, 0, 0);
+  const rt = new THREE.WebGLRenderTarget(rw, rh);
+  const prevT = renderer.getRenderTarget(), prevC = renderer.getClearColor(new THREE.Color()), prevA = renderer.getClearAlpha();
+  const prevSh = renderer.shadowMap.enabled;
+  renderer.shadowMap.enabled = false;
+  renderer.setRenderTarget(rt);
+  renderer.setClearColor(0x000000, 0);
+  renderer.clear();
+  renderer.render(sc, cam);
+  const px = new Uint8Array(rw * rh * 4);
+  renderer.readRenderTargetPixels(rt, 0, 0, rw, rh, px);
+  renderer.setRenderTarget(prevT);
+  renderer.setClearColor(prevC, prevA);
+  renderer.shadowMap.enabled = prevSh;
+  rt.dispose();
+  tmp.forEach((m) => m.dispose());
+  const cv = document.createElement('canvas');
+  cv.width = rw; cv.height = rh;
+  const g2 = cv.getContext('2d');
+  const img = g2.createImageData(rw, rh);
+  for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
+    const s = ((rh - 1 - y) * rw + x) * 4, o = (y * rw + x) * 4; // GL rows are bottom-up
+    img.data[o + 3] = px[s + 3];
+  }
+  g2.putImageData(img, 0, 0);
+  // soften the edge (penumbra)
+  const cv2 = document.createElement('canvas');
+  cv2.width = rw; cv2.height = rh;
+  const g3 = cv2.getContext('2d');
+  g3.filter = 'blur(2px)';
+  g3.drawImage(cv, 0, 0);
+  g3.drawImage(cv, 0, 0); // second pass densifies sparse foliage into a readable canopy shadow
+  const tex = new THREE.CanvasTexture(g3.filter === 'blur(2px)' ? cv2 : cv);
+  return { tex, cx: (box.min.x + box.max.x) / 2, cz: (box.min.z + box.max.z) / 2, w, d, h: kind.userData.h };
+}
+function treeShadowDecals(list, sunDir, kinds) {
+  const L = new THREE.Vector3(...(sunDir || [0.4, 0.7, 0.2])).normalize();
+  L.y = Math.max(L.y, 0.35); // very low suns would smear the decal across the valley
+  const g = new THREE.Group();
+  g.userData.cat = 'treeShadow';
+  const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
+  kinds.forEach((kind, ki) => {
+    const mine = list.filter((_, i) => i % kinds.length === ki);
+    if (!mine.length) return;
+    let sil;
+    try { sil = treeSilhouette(kind, L); } catch (e) { console.warn('[Stage3D] tree silhouette failed', e); return; }
+    const mat = new THREE.MeshBasicMaterial({ color: 0x000000, map: sil.tex, transparent: true, opacity: 0.7, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const im = new THREE.InstancedMesh(geo, mat, mine.length);
+    mine.forEach(([x, z, h], i) => {
+      const s = h / Math.max(0.01, sil.h);
+      p.set(x + sil.cx * s, 0.04, z + sil.cz * s);
+      sc.set(sil.w * s, 1, sil.d * s);
+      im.setMatrixAt(i, m4.compose(p, q, sc));
+    });
+    im.castShadow = false; im.receiveShadow = false;
+    im.renderOrder = 1;
+    g.add(im);
+  });
+  return g;
 }
 // Scatter clones of the tree kinds in a file: [x, z, heightMetres, rotY] each
 function scatterTrees(src, list, sunDir) {
@@ -866,7 +931,7 @@ function scatterTrees(src, list, sunDir) {
     t.rotation.y = ry;
     g.add(t);
   });
-  g.add(treeShadowDecals(list, sunDir));
+  g.add(treeShadowDecals(list, sunDir, kinds));
   return g;
 }
 // GPU-instanced scatter (grass/flowers/pebbles) can be millions of tris: keep an even subset per mesh
@@ -1482,7 +1547,7 @@ async function buildStage(idx, token) {
   const st = STAGES[idx];
   const group = new THREE.Group();
   group.name = 'stage-' + st.id;
-  const ctx = { npcs: [], mixers: [], flicker: [], animMats: [], crowd: [], floorMats: [] };
+  const ctx = { npcs: [], mixers: [], flicker: [], animMats: [], crowd: [], floorMats: [], sunDir: st.sun && st.sun[2] };
   group.userData.ctx = ctx;
   const files = [];
   if (st.floor.glb) files.push(st.floor.glb);
@@ -2029,12 +2094,59 @@ function updateCrowd(dt) {
 // ---------------------------------------------------------------------------
 // Show-off NPCs
 // ---------------------------------------------------------------------------
+// Ground shadow for creatures roaming outside the sun's shadow box (the T-rex): the model's own
+// (skinned) geometry flattened onto the ground along the sun direction in the vertex shader.
+// Exact silhouette that follows every pose; stencil keeps overlapping parts from double-darkening.
+function addPlanarShadow(model, sunDir) {
+  const L = new THREE.Vector3(...(sunDir || [0.4, 0.7, 0.2])).normalize();
+  L.y = Math.max(L.y, 0.25);
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false,
+    stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+  });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uSunL = { value: L };
+    sh.vertexShader = 'uniform vec3 uSunL;\n' + sh.vertexShader.replace('#include <project_vertex>', `
+      vec4 wpS = modelMatrix * vec4(transformed, 1.0);
+      wpS.xz -= uSunL.xz * (wpS.y / uSunL.y);
+      wpS.y = 0.05;
+      vec4 mvPosition = viewMatrix * wpS;
+      gl_Position = projectionMatrix * mvPosition;`);
+  };
+  mat.customProgramCacheKey = () => 'planar-shadow';
+  const list = [];
+  model.traverse((o) => { if (o.isMesh) list.push(o); });
+  for (const m of list) {
+    m.castShadow = false;
+    let s;
+    if (m.isSkinnedMesh) { s = new THREE.SkinnedMesh(m.geometry, mat); s.bind(m.skeleton, m.bindMatrix); s.bindMode = m.bindMode; }
+    else s = new THREE.Mesh(m.geometry, mat);
+    s.position.copy(m.position); s.quaternion.copy(m.quaternion); s.scale.copy(m.scale);
+    s.frustumCulled = false;
+    s.renderOrder = 2;
+    s.userData.shared = true;
+    m.parent.add(s);
+  }
+}
+
 async function getTemplate(type) {
   if (!npcTemplates.has(type)) {
     const def = NPC[type];
     npcTemplates.set(type, loadGLB(N + def.file).then((gl) => {
       // Animals / creatures: diffuse only (no specular sheen); machines keep their shine
       prepareModel(gl.scene, { phong: true, matte: !NPC_SHINY.has(type), cast: !NPC_NO_SHADOW.has(type) });
+      if (def.bright || def.ember) {
+        gl.scene.traverse((o) => {
+          if (!o.isMesh) return;
+          [].concat(o.material).forEach((m) => {
+            if (!m || m.userData.tuned) return;
+            m.userData.tuned = true;
+            if (def.bright && m.color) m.color.multiplyScalar(def.bright);
+            if (def.ember && m.emissive) { m.emissive.set('#ff3a0c'); m.emissiveIntensity = 0.015; }
+          });
+        });
+      }
       try {
         if (def.bird !== undefined) splitBird(gl.scene, def.bird);
         if (def.wheels) extractWheels(gl.scene, def.fwd);
@@ -2317,7 +2429,7 @@ function applyLegGait(root, def) {
 }
 
 // Fliers are far away: their shadows would never land in the arena
-const NPC_SHINY = new Set(['roadRoller', 'tank', 'excavator', 'utilityTruck', 'armoredTruck', 'chopper', 'jet', 'ufo']);
+const NPC_SHINY = new Set(['roadRoller', 'tank', 't34', 'excavator', 'utilityTruck', 'armoredTruck', 'chopper', 'jet', 'ufo']);
 const NPC_NO_SHADOW = new Set(['jet', 'ufo', 'chopper', 'crystalDragon', 'violetDragon', 'shadowDragon', 'sanctumDragon']);
 const FWD_ANGLE = { z: 0, x: Math.PI / 2, '-x': -Math.PI / 2, '-z': Math.PI };
 
@@ -2325,7 +2437,7 @@ async function spawnNPC(cfg, ctx) {
   const def = NPC[cfg.type];
   if (!def) return null;
   // Ground patrols run behind the spectator ring
-  if (cfg.mode === 'patrol' && cfg.z > -19.5 && cfg.z < -7 && def.size > 2) cfg = { ...cfg, z: -19.5 - (def.size > 6 ? 2 : 0) };
+  if (cfg.mode === 'patrol' && !cfg.front && cfg.z > -19.5 && cfg.z < -7 && def.size > 2) cfg = { ...cfg, z: -19.5 - (def.size > 6 ? 2 : 0) };
   const gltf = await getTemplate(cfg.type);
   const model = cloneSkinned(gltf.scene);
   model.traverse((o) => { o.userData.shared = true; });
@@ -2378,6 +2490,11 @@ async function spawnNPC(cfg, ctx) {
   inst.wheels = [];
   model.traverse((o) => { if (o.userData.wheel) inst.wheels.push({ o, axis: new THREE.Vector3(...o.userData.wheel.axis), r: o.userData.wheel.r * model.scale.x }); });
   if (def.roller) rigRoller(inst, model);
+  if (def.planarShadow) addPlanarShadow(model, ctx.sunDir);
+  if (def.ember) {
+    inst.emberMats = [];
+    model.traverse((o) => { if (o.isMesh) [].concat(o.material).forEach((m) => { if (m.emissive && !inst.emberMats.includes(m)) inst.emberMats.push(m); }); });
+  }
   if (gltf.animations && gltf.animations.length) {
     inst.mixer = new THREE.AnimationMixer(model);
     gltf.animations.forEach((clip) => { inst.actions[clip.name] = inst.mixer.clipAction(clip); });
@@ -2391,7 +2508,7 @@ async function spawnNPC(cfg, ctx) {
   } else if (cfg.mode === 'roam') {
     holder.position.set(cfg.x[0] + Math.random() * (cfg.x[1] - cfg.x[0]), 0, cfg.z[0] + Math.random() * (cfg.z[1] - cfg.z[0]));
     holder.rotation.y = Math.random() * Math.PI * 2;
-  } else if (cfg.mode === 'idle') {
+  } else if (cfg.mode === 'idle' || cfg.mode === 'lurk') {
     holder.position.set(...cfg.pos);
     holder.rotation.y = cfg.heading || 0;
   } else if (cfg.mode === 'hover') {
@@ -2657,6 +2774,15 @@ function updateRoam(n, dt) {
   o.position.x = Math.max(c.x[0] - 2, Math.min(c.x[1] + 2, o.position.x));
   o.position.z = Math.max(c.z[0] - 1, Math.min(c.z[1] + 1, o.position.z));
   n.moveK = R.v / walk;
+  if (n.mixer && n.def.moveAnim) {
+    const d = n.def;
+    if (R.state === 'pause' && R.altFor === undefined) R.altFor = Math.random() < 0.45;
+    if (R.state !== 'pause') R.altFor = undefined;
+    const running = d.runAnim && R.v > (d.walkV + d.runV) * 0.5;
+    const want = R.v < 0.15 ? (R.altFor && d.idleAlt ? d.idleAlt : d.anim) : running ? d.runAnim : d.moveAnim;
+    playAnim(n, want);
+    if (n.current) n.current.timeScale = want === d.runAnim ? Math.max(0.6, Math.min(1.4, R.v / d.runV)) : want === d.moveAnim ? Math.max(0.5, Math.min(1.6, R.v / d.walkV)) : 1;
+  }
   for (const w of n.wheels) w.o.rotateOnAxis(w.axis, (R.v * dt) / w.r);
   if (n.steer) {
     const goal = R.state === 'go' ? (R.steerGoal || 0) : n.steer.a * 0.98;
@@ -2681,6 +2807,8 @@ function updateNPCs(dt) {
     const c = n.cfg;
     const o = n.obj;
     n.t += dt;
+    // faint furnace breath
+    if (n.emberMats) { const k = 0.016 + 0.01 * Math.sin(n.t * 1.9) + 0.004 * Math.sin(n.t * 7.3); n.emberMats.forEach((m) => { m.emissiveIntensity = k; }); }
     if (n.rig) updateProcRig(n, dt, c.mode === 'roam' ? (n.moveK || 0) : c.mode === 'patrol' && !n.roaring);
     if (c.mode === 'roam') {
       updateRoam(n, dt);
@@ -2706,6 +2834,20 @@ function updateNPCs(dt) {
       dr = Math.atan2(Math.sin(dr), Math.cos(dr));
       o.rotation.y += dr * Math.min(1, dt * 4);
       if (!n.mixer && !n.rig) o.position.y = Math.abs(Math.sin(n.t * c.speed * 1.6)) * 0.04;
+    } else if (c.mode === 'lurk') {
+      // Static creature scans brought to life: slow breathing, swaying weight shifts, a scanning
+      // head turn toward the fight and (ghoul) sudden twitchy lunges
+      const L = n.lurk || (n.lurk = { seed: Math.random() * 6, jerk: 0, next: 2 + Math.random() * 3 });
+      o.rotation.y = (c.heading || 0) + Math.sin(n.t * 0.21 + L.seed) * (c.scan ?? 0.4);
+      n.inner.scale.y = 1 + Math.sin(n.t * 1.6 + L.seed) * 0.014;
+      n.inner.rotation.z = Math.sin(n.t * 0.55 + L.seed) * (c.sway ?? 0.035);
+      L.next -= dt;
+      if (c.lunge && L.next <= 0) { L.jerk = 1; L.next = 3.5 + Math.random() * 5; }
+      L.jerk = Math.max(0, L.jerk - dt * 1.6);
+      const lj = Math.sin(L.jerk * Math.PI);
+      n.inner.rotation.x = lj * 0.2 * (c.lunge || 0) + Math.sin(n.t * 0.8 + L.seed) * 0.02;
+      o.position.x = c.pos[0] + Math.sin(n.t * 0.13 + L.seed) * (c.wander || 0);
+      o.position.z = c.pos[2] + lj * 0.5 * (c.lunge || 0);
     } else if (c.mode === 'orbit') {
       const w = c.speed;
       const ang = n.t * w;
@@ -3248,6 +3390,18 @@ window.Stage3D = {
     return out.sort((x, y) => (y[2] * y[3] * y[4]) - (x[2] * x[3] * x[4]));
   },
   debugPerf() { const r = renderer.info.render; return { calls: r.calls, tris: r.triangles, pr: +pixelRatio.toFixed(2), quality, shadows: renderer.shadowMap.enabled, bloom: !!(bloom && bloom.enabled) }; },
+  get debugScene() { return scene; },
+  debugGround(x0, x1, z0, z1, step = 4) {
+    const rc = new THREE.Raycaster(), targets = [], npcObjs = new Set(npcs.map((n) => n.obj));
+    stageRoot.traverse((o) => { let x = o; while (x) { if (npcObjs.has(x)) return; x = x.parent; } if (o.isMesh && o.visible && !o.isInstancedMesh) targets.push(o); });
+    const rows = [];
+    for (let z = z0; z <= z1; z += step) {
+      const row = [];
+      for (let x = x0; x <= x1; x += step) { rc.set(new THREE.Vector3(x, 300, z), new THREE.Vector3(0, -1, 0)); const h = rc.intersectObjects(targets, false)[0]; row.push(h ? +h.point.y.toFixed(1) : null); }
+      rows.push(z + ': ' + row.join(' '));
+    }
+    return rows;
+  },
   debugFollow(type) { debugFollow = type || null; const n = npcs.find((q) => q.cfg.type === type); return n ? { dir: n.dir, x: +n.obj.position.x.toFixed(1) } : null; }
 };
 init();
