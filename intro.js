@@ -30,6 +30,8 @@
     if (start) start.click();   // same path as the old START button: menu, fullscreen on phones
     setTimeout(() => root.remove(), 450);
     window.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('pointerdown', music, true);
+    window.removeEventListener('keydown', music, true);
   }
 
   // While the intro is up it owns the keyboard (the engine must not see Enter/Space)
@@ -42,6 +44,13 @@
     }
   }
 
+  // Title music from the VICKEY ENTERTAINMENT card on (browsers hold it until the first tap / key;
+  // the desktop app autoplays)
+  const hasFx = typeof SoundFX !== 'undefined';
+  const music = () => { if (hasFx && phase !== 'done') { SoundFX.startBGM(); SoundFX.resumeCurrentBGM(); } };
+  if (hasFx) SoundFX.startBGM();
+  window.addEventListener('pointerdown', music, { capture: true, passive: true });
+  window.addEventListener('keydown', music, true);
   document.body.classList.add('intro-active');
   btn.disabled = true;
   window.addEventListener('keydown', onKey, true);

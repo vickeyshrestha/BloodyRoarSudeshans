@@ -4,11 +4,7 @@
 const SoundFX = (() => {
   let ctx = null;
   let muted = false;
-  let bgm = null;
-  let bgmStarted = false;
-  let battleBgm = null;
-  let bossBgm = null;
-  let currentBgmMode = 'menu'; // 'menu' | 'battle' | 'boss'
+  // Music: see MusicPlayer below
   const roundSounds = {};
   let fightVoice = null;
   let koVoice = null;
@@ -18,79 +14,126 @@ const SoundFX = (() => {
   let vsBloodyBathVoice = null;
   const beastTransformVoices = {};
   const beastPainVoices = {};
-  let rainLoop = null;   // soft rainy-day music, looped while a fight runs in the rain
-  let rainOn = false;
 
-  // Only the current mode's track may ever be audible: any other music element that starts playing
-  // (late-resolving iOS unlock "priming", a resume racing a mode switch...) is paused on the spot.
-  function trackForMode() {
-    return currentBgmMode === 'boss' ? bossBgm : currentBgmMode === 'battle' ? battleBgm : bgm;
-  }
-  function guardTrack(tr) {
-    tr.addEventListener('playing', () => {
-      if (tr.__priming) return;
-      if (tr !== trackForMode()) tr.pause();
-    });
-    return tr;
-  }
+  // ---- Music player -------------------------------------------------------------------------------
+  // One track per screen / stage (assets/music/<key>.mp3, leading/trailing silence trimmed). Every track
+  // loops forever; near the end the next pass starts on a second element and the two CROSSFADE, so the
+  // loop point is never a gap or a hard cut. A small pool of reusable <audio> elements is unlocked on the
+  // first tap / key (iOS only lets an element play programmatically once it has played from a gesture).
+  // Where .volume is read-only (iOS) fades can't run: those loop natively (loop = true) and switch cleanly.
+  const MUSIC_V = '20261216a';
+  const MUSIC_VOL = 0.42;
+  const LOOP_XFADE = 3.2;      // s of overlap where the end of a pass melts into the next
+  const SWITCH_OUT = 0.9;      // s fade-out of the old track on a screen / stage change
+  const SWITCH_IN = 0.7;
+  const musicUrl = (key) => `assets/music/${key}.mp3?v=${MUSIC_V}`;
+  const volumeWorks = (() => { try { const t = new Audio(); t.volume = 0.5; return Math.abs(t.volume - 0.5) < 0.01; } catch { return false; } })();
+  const pool = [];
+  const fades = new Map();     // element -> { from, to, t0, dur, stop }
+  let cur = null;              // { key, el }
+  let wantKey = 'title';       // what should be playing (also while muted / before the first gesture)
+  let stageKey = null;
+  let inBattle = false;
+  let ticker = 0;
 
-  function initBGM() {
-    if (!bgm) {
-      bgm = new Audio('assets/bgm.mp3');
-      bgm.loop = true;
-      bgm.volume = 0.36;
-      bgm.muted = muted;
-      guardTrack(bgm);
+  function poolEls() {
+    if (!pool.length) for (let i = 0; i < 4; i++) { const a = new Audio(); a.preload = 'auto'; pool.push(a); }
+    return pool;
+  }
+  function claimEl(url) {
+    const busy = new Set([cur && cur.el].filter(Boolean));
+    const free = poolEls().filter((a) => !busy.has(a) && !fades.has(a));
+    // prefer an idle element that already holds this track (no re-fetch), else any idle one, else the
+    // quietest one still fading out
+    let el = free.find((a) => a.__src === url) || free[0];
+    if (!el) {
+      el = [...fades.keys()].filter((a) => a !== (cur && cur.el)).sort((x, y) => x.volume - y.volume)[0] || pool[0];
+      fades.delete(el);
+      el.pause();
     }
-    return bgm;
+    el.__priming = false;
+    if (el.__src !== url) { el.__src = url; el.src = url; }
+    el.muted = muted;
+    return el;
   }
-
-  function initBattleBGM() {
-    if (!battleBgm) {
-      battleBgm = new Audio('assets/battle_bgm.mp3');
-      battleBgm.loop = true;
-      battleBgm.preload = 'auto';
-      battleBgm.volume = 0.40;
-      battleBgm.muted = muted;
-      guardTrack(battleBgm);
+  function setVol(el, v) { if (volumeWorks) el.volume = Math.max(0, Math.min(1, v)); }
+  function fadeTo(el, to, dur, stop) {
+    if (!volumeWorks) { if (stop) { el.pause(); fades.delete(el); } return; }
+    fades.set(el, { from: el.volume, to, t0: performance.now(), dur: dur * 1000, stop });
+    startTicker();
+  }
+  function playEl(el) {
+    if (muted) return;
+    const p = el.play();
+    if (p && p.catch) p.catch(() => {});   // blocked until the first gesture: resumeCurrentBGM retries
+  }
+  function startTicker() {
+    if (!ticker) ticker = setInterval(tick, 50);
+  }
+  function tick() {
+    const now = performance.now();
+    for (const [el, f] of fades) {
+      const k = Math.min(1, (now - f.t0) / f.dur);
+      setVol(el, f.from + (f.to - f.from) * k);
+      if (k >= 1) {
+        fades.delete(el);
+        if (f.stop) el.pause();
+      }
     }
-    return battleBgm;
-  }
-
-  function initBossBGM() {
-    if (!bossBgm) {
-      bossBgm = new Audio('assets/boss_bgm.mp3');
-      bossBgm.loop = true;
-      bossBgm.preload = 'auto';
-      bossBgm.volume = 0.42;
-      bossBgm.muted = muted;
-      guardTrack(bossBgm);
+    // seamless loop: start the next pass early and crossfade into it
+    if (volumeWorks && cur && !cur.el.paused) {
+      const el = cur.el, d = el.duration;
+      if (d > LOOP_XFADE * 3 && d - el.currentTime <= LOOP_XFADE) {
+        const nx = claimEl(el.__src);
+        if (nx !== el) {
+          nx.currentTime = 0;
+          setVol(nx, 0);
+          playEl(nx);
+          fadeTo(nx, MUSIC_VOL, LOOP_XFADE * 0.8);
+          fadeTo(el, 0, LOOP_XFADE, true);
+          cur = { key: cur.key, el: nx };
+        }
+      }
     }
-    return bossBgm;
+    if (!fades.size && !cur) { clearInterval(ticker); ticker = 0; }
   }
-
-  let bgmTracksPrimed = false;
-  function primeAllBgmTracks() {
-    if (bgmTracksPrimed) return;
-    bgmTracksPrimed = true;
-    const tracks = [initBattleBGM(), initBossBGM()];
-    tracks.forEach((tr) => {
-      if (tr === trackForMode()) return;          // already the live track: nothing to unlock
+  function setMusic(key) {
+    wantKey = key;
+    if (cur && cur.key === key) {
+      if (!muted && cur.el.paused) playEl(cur.el);
+      return;
+    }
+    if (cur) fadeTo(cur.el, 0, SWITCH_OUT, true);
+    const el = claimEl(musicUrl(key));
+    el.loop = !volumeWorks;
+    try { el.currentTime = 0; } catch {}
+    setVol(el, 0);
+    fades.delete(el);
+    cur = { key, el };
+    playEl(el);
+    fadeTo(el, MUSIC_VOL, SWITCH_IN);
+    if (!volumeWorks) el.volume = 1;
+    startTicker();
+  }
+  // First gesture: unlock the idle pool elements (play muted, pause straight away)
+  let poolUnlocked = false;
+  function unlockPool() {
+    if (poolUnlocked) return;
+    poolUnlocked = true;
+    poolEls().forEach((el) => {
+      if ((cur && cur.el === el) || fades.has(el)) return;
       try {
-        tr.load();
-        tr.__priming = true;
-        tr.muted = true;                           // iOS ignores .volume - muting is the only silence
+        if (!el.__src) { el.__src = musicUrl(wantKey); el.src = el.__src; }
+        el.__priming = true;
+        el.muted = true;
         const done = () => {
-          tr.__priming = false;
-          if (tr !== trackForMode()) {
-            tr.pause();
-            if (tr.readyState > 0 && tr.currentTime > 0) tr.currentTime = 0;
-          }
-          tr.muted = muted;
+          if (!el.__priming) return;           // claimed meanwhile: leave it alone
+          el.__priming = false;
+          el.pause();
+          el.muted = muted;
         };
-        const p = tr.play();
-        if (p && typeof p.then === 'function') p.then(done, done);
-        else done();
+        const p = el.play();
+        if (p && p.then) p.then(done, done); else done();
       } catch {}
     });
   }
@@ -417,127 +460,54 @@ const SoundFX = (() => {
     isMuted() {
       return muted;
     },
+    debugMusic(seek) {
+      if (cur && seek != null) cur.el.currentTime = seek >= 0 ? seek : cur.el.duration + seek;
+      return { want: wantKey, key: cur && cur.key, t: cur ? +cur.el.currentTime.toFixed(1) : null, dur: cur ? +(cur.el.duration || 0).toFixed(1) : null, vol: cur ? +cur.el.volume.toFixed(2) : null, paused: cur ? cur.el.paused : null, playing: pool.filter((a) => !a.paused && !a.muted).map((a) => (a.__src || '').split('/').pop().split('?')[0] + '@' + a.volume.toFixed(2)) };
+    },
+    // Title / intro / main menu / story
     startBGM() {
-      primeAllBgmTracks();
-      if (currentBgmMode === 'boss') {
-        const bossMusic = initBossBGM();
-        bossMusic.muted = muted;
-        if (!muted && bossMusic.paused) bossMusic.play().catch(() => {});
-        return;
-      }
-      if (currentBgmMode === 'battle') {
-        const battleMusic = initBattleBGM();
-        battleMusic.muted = muted;
-        if (!muted && battleMusic.paused) battleMusic.play().catch(() => {});
-        return;
-      }
-      const music = initBGM();
-      music.muted = muted;
-      if (!bgmStarted || music.paused) {
-        music.play().then(() => {
-          bgmStarted = true;
-        }).catch(() => {});
-      }
+      inBattle = false;
+      setMusic('title');
     },
-    // Idempotent: the engine calls this every sim step with "fight is on and it's raining"
-    setRainAmbience(on) {
-      on = !!on;
-      if (on === rainOn && (!on || muted || (rainLoop && !rainLoop.paused))) return;
-      rainOn = on;
-      if (!on) {
-        if (rainLoop) rainLoop.pause();
-        return;
-      }
-      if (!rainLoop) {
-        rainLoop = new Audio('assets/sfx/rain_loop.mp3');
-        rainLoop.loop = true;
-        rainLoop.volume = 0.5;
-      }
-      rainLoop.muted = muted;
-      if (!muted && rainLoop.paused) rainLoop.play().catch(() => {});
+    // Character select (arcade and versus)
+    startSelectBGM() {
+      inBattle = false;
+      setMusic('select');
     },
+    // The engine names the stage as it loads; its track plays once the match is on
+    setStageMusic(id) {
+      stageKey = id || null;
+      if (inBattle && stageKey) setMusic(stageKey);
+    },
+    // Rain no longer layers its own music over the stage tracks
+    setRainAmbience() {},
     resumeCurrentBGM() {
+      unlockPool();
       if (muted) return;
-      if (rainOn && rainLoop && rainLoop.paused) rainLoop.play().catch(() => {});
-      if (currentBgmMode === 'boss') {
-        const bossMusic = initBossBGM();
-        bossMusic.muted = false;
-        if (bossMusic.paused) bossMusic.play().catch(() => {});
-      } else if (currentBgmMode === 'battle') {
-        const battleMusic = initBattleBGM();
-        battleMusic.muted = false;
-        if (battleMusic.paused) battleMusic.play().catch(() => {});
-      }
+      if (!cur || cur.key !== wantKey) setMusic(wantKey);
+      else if (cur.el.paused) playEl(cur.el);
     },
     startBattleBGM() {
-      if (currentBgmMode === 'battle' && battleBgm && !battleBgm.paused) return;
-      currentBgmMode = 'battle';
-      if (bgm && !bgm.paused) bgm.pause();
-      if (bossBgm && !bossBgm.paused) {
-        bossBgm.pause();
-        if (bossBgm.readyState > 0 && bossBgm.currentTime > 0) bossBgm.currentTime = 0;
-      }
-      const battleMusic = initBattleBGM();
-      battleMusic.muted = muted;
-      if (battleMusic.paused) {
-        if (battleMusic.readyState > 0 && battleMusic.currentTime > 0) battleMusic.currentTime = 0;
-        battleMusic.play().catch(() => {});
-      }
+      inBattle = true;
+      setMusic(stageKey || 'select');
     },
     stopBattleBGM() {
-      if (currentBgmMode !== 'battle') return;
-      currentBgmMode = 'menu';
-      if (battleBgm) {
-        battleBgm.pause();
-        if (battleBgm.readyState > 0 && battleBgm.currentTime > 0) battleBgm.currentTime = 0;
-      }
+      if (!inBattle) return;
       this.startBGM();
     },
+    // The boss fight plays its stage's track like every other match
     startBossBGM() {
-      if (currentBgmMode === 'boss' && bossBgm && !bossBgm.paused) return;
-      currentBgmMode = 'boss';
-      if (bgm && !bgm.paused) bgm.pause();
-      if (battleBgm && !battleBgm.paused) {
-        battleBgm.pause();
-        if (battleBgm.readyState > 0 && battleBgm.currentTime > 0) battleBgm.currentTime = 0;
-      }
-      const bossMusic = initBossBGM();
-      bossMusic.muted = muted;
-      bossMusic.volume = 0.42;
-      if (bossMusic.paused) {
-        if (bossMusic.readyState > 0 && bossMusic.currentTime > 0) bossMusic.currentTime = 0;
-        bossMusic.play().catch(() => {});
-      }
+      this.startBattleBGM();
     },
     stopBossBGM() {
-      if (currentBgmMode !== 'boss') return;
-      currentBgmMode = 'menu';
-      if (bossBgm) {
-        bossBgm.pause();
-        bossBgm.currentTime = 0;
-      }
+      if (!inBattle) return;
       this.startBGM();
     },
     toggleMute() {
       muted = !muted;
-      if (bgm) {
-        bgm.muted = muted;
-        if (!muted && currentBgmMode === 'menu' && bgm.paused && bgmStarted) {
-          bgm.play().catch(() => {});
-        }
-      }
-      if (battleBgm) {
-        battleBgm.muted = muted;
-        if (!muted && currentBgmMode === 'battle' && battleBgm.paused) {
-          battleBgm.play().catch(() => {});
-        }
-      }
-      if (bossBgm) {
-        bossBgm.muted = muted;
-        if (!muted && currentBgmMode === 'boss' && bossBgm.paused) {
-          bossBgm.play().catch(() => {});
-        }
-      }
+      poolEls().forEach((el) => { if (!el.__priming) el.muted = muted; });
+      if (muted) { if (cur) cur.el.pause(); }
+      else setMusic(wantKey);
       Object.values(roundSounds).forEach((s) => {
         s.muted = muted;
       });
@@ -555,10 +525,6 @@ const SoundFX = (() => {
       Object.values(beastPainVoices).forEach((v) => {
         if (v) v.muted = muted;
       });
-      if (rainLoop) {
-        rainLoop.muted = muted;
-        if (!muted && rainOn && rainLoop.paused) rainLoop.play().catch(() => {});
-      }
       return muted;
     },
     playMenuSelect() {
