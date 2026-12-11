@@ -105,7 +105,7 @@ const STAGES = [
     // meshes, no skyline band. rot turns it so downtown + the sunset face the default camera and the
     // Brooklyn Bridge / Statue of Liberty swing in as the arena rotates; shift drops the horizon
     // slightly below eye level so the helipad reads as elevated.
-    pano: { file: 'manhattan_skydeck', rot: 0.15, shift: -0.03, sunU: 0.43 }, 
+    pano: { file: 'manhattan_skydeck', rot: 0.15, shift: -0.09, zoom: 1.4, sunU: 0.43 }, 
     props: [],
     npcs: [
       { type: 'chopper', mode: 'orbit', center: [-4, 7.5, -52], radius: [22, 8], speed: 0.16 },   // small loop that stays in frame
@@ -120,7 +120,7 @@ const STAGES = [
     sky: ['#020611', '#16324f', '#04070d'], fog: ['#0e1d2d', 60, 520],
     hemi: ['#6fa8ff', '#0b0f18', 0.95], sun: ['#9fc6ff', 0.6, [0.3, 0.8, 0.4]],
     floor: { proc: 'asphalt', elevated: true }, edge: 'barrier',
-    pano: { file: 'los_angeles_night', rot: -0.06, shift: -0.03 }, 
+    pano: { file: 'los_angeles_night', rot: -0.06, shift: -0.09, zoom: 1.4 }, 
     props: [],
     lights: [['#ffb347', 2.0, [-7, 4.5, -4], 18], ['#7fd0ff', 1.6, [7, 4.5, -4], 18]],
     npcs: [
@@ -133,7 +133,7 @@ const STAGES = [
     sky: ['#1a0a06', '#5a1e0c', '#120604'], fog: ['#3a160c', 40, 260],
     hemi: ['#ffc2a0', '#2a1410', 1.05], sun: ['#ff9a5a', 0.85, [0.2, 0.75, -0.6]],
     floor: { glb: 'floor_rock.glb', ground: '#2a2622' }, edge: 'pillar',
-    pano: { file: 'bonegate_crypt', rot: 0.25, shift: 0.065, zoom: 2.6 }, 
+    pano: { file: 'bonegate_crypt', rot: 0.25, shift: -0.035, zoom: 3.64 }, 
     props: [
       { file: 'decor_rock.glb', fit: ['x', 3.4], pos: [-11, 0, -8], rotY: 0.6, ground: 0.0 },
       { file: 'decor_root.glb', fit: ['x', 6], pos: [10.5, 0, -9], rotY: -0.4, ground: 0.0 }
@@ -177,7 +177,7 @@ const STAGES = [
     sky: ['#4a5d7a', '#c9d6e6', '#6d7b8c'], fog: ['#c3cedb', 60, 420],
     hemi: ['#e8f0ff', '#3f3a36', 1.1], sun: ['#ffffff', 1.4, [0.5, 0.6, 0.3]],
     floor: { glb: 'floor_rock.glb', ground: '#5d5953' }, edge: 'pillar',
-    pano: { file: 'frostfang_peaks', rot: 0.07, shift: 0.0, sunU: 0.64 }, 
+    pano: { file: 'frostfang_peaks', rot: 0.07, shift: -0.06, zoom: 1.4, sunU: 0.64 }, 
     props: [
       { file: 'trees.glb', scatter: [[-66.8, -71.2, 9.0, 0.74], [-61.7, -45.5, 8.8, 1.56], [-15.3, -36.8, 8.5, 2.82], [6.9, -35.8, 12.9, 5.43], [-31.0, -75.1, 10.2, 5.55], [64.1, -97.3, 9.1, 1.46], [-37.3, -69.3, 11.5, 1.65], [-69.4, -74.8, 10.2, 3.56], [63.4, -52.0, 11.1, 3.88], [24.7, -105.5, 13.4, 4.9]] }
     ],
@@ -258,7 +258,7 @@ const STAGES = [
     sky: ['#5b6f86', '#d5d9d2', '#6f7564'], fog: ['#c4c8bd', 60, 380],
     hemi: ['#f4f6ff', '#4a4430', 1.15], sun: ['#fff1d8', 1.3, [0.5, 0.7, 0.3]],
     floor: { proc: 'grass', ground: '#536b30' }, edge: 'rocks',
-    pano: { file: 'cliffside_village', rot: 0.12, shift: -0.03, sunU: 0.57, ground: false }, 
+    pano: { file: 'cliffside_village', rot: 0.12, shift: -0.09, zoom: 1.4, sunU: 0.57, ground: false }, 
     props: [],
     npcs: [
       // Just the road roller working the village green: drums roll, the front frame steers
