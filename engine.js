@@ -1885,6 +1885,30 @@
       else if (fr > 160) endFinisher(f);
       return;
     }
+    if (kind === 'slap') {
+      // Hundred Palm Barrage (Dinesh's Ganesha): planted stance, 8 slaps (one per `tick`, re-armed),
+      // creeping forward to stay on them; the 8th is the double-palm finisher
+      const fr = f.stateFrame;
+      if (fr < cfg.su) {
+        f.vx = f.finDash || 0;
+      } else if (fr < cfg.su + cfg.act) {
+        const rel = fr - cfg.su;
+        f.finSeg = Math.min(cfg.hits - 1, Math.floor(rel / cfg.tick));
+        f.vx = f.facing * cfg.drive;
+        if (rel % cfg.tick === 0) {
+          f.hasHitThisAttack = false;
+          SoundFX.playFinisher('whiff');
+        }
+        if (!f.hasHitThisAttack) {
+          checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+          if (f.hasHitThisAttack) f.finHits++;
+        }
+      } else {
+        f.vx *= 0.6;
+      }
+      if (fr >= cfg.su + cfg.act + cfg.rec) endFinisher(f);
+      return;
+    }
     if (kind === 'beak') {
       // Beak Rush (Krishna's Rooster), driven by phases so the pecks always start on arrival:
       //  crouch -> rise (flies BACK and UP to an apex about twice a fighter's height) -> aim (hangs,
@@ -2258,7 +2282,7 @@
       const kind = fighter.finKind || fighter.data.beastFinisher;
       const cfg = BEAST_FINISHERS[kind];
       // Hurricane Kick: the 4th rotation is the finisher kick whatever connected before it
-      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' || kind === 'btiger' ? (fighter.finSeg || 0) >= 2 : kind === 'screw' || kind === 'beak' ? (fighter.finSeg || 0) >= 4 : (fighter.finHits || 0) >= cfg.hits - 1;
+      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' || kind === 'btiger' ? (fighter.finSeg || 0) >= 2 : kind === 'screw' || kind === 'beak' ? (fighter.finSeg || 0) >= 4 : kind === 'slap' ? (fighter.finSeg || 0) >= 7 : (fighter.finHits || 0) >= cfg.hits - 1;
       const d = final ? cfg.dmgFinal : cfg.dmgTick;
       return {
         startup: cfg.su,
@@ -2280,6 +2304,7 @@
         tiger: kind === 'tiger' || kind === 'btiger',
         screw: kind === 'screw',
         beak: kind === 'beak',
+        slap: kind === 'slap',
         freeze: cfg.freeze || 0,   // fighter-only freeze per connecting hit (sim frames)
         kind,
         color: cfg.color
@@ -2843,6 +2868,10 @@
       // a guarded flying knee still shoves them back across the floor
       if (spec.tiger) defender.guardSlide = attacker.facing * (spec.launch ? 7 : 5.5);
       if (spec.beak) defender.guardSlide = attacker.facing * (spec.launch ? 7 : 2.5);
+      if (spec.slap) {
+        defender.guardSlide = attacker.facing * (spec.launch ? 8 : 1.6);
+        SoundFX.playFinisher(spec.launch ? 'thunder' : 'slap');
+      }
       if (spec.screw) {
         tornadoes.push({ x: impactX, y: STAGE.groundY, small: true, born: performance.now() });
         spawnHitSparks(impactX, impactY, '#d8f6ff', 8);
@@ -2914,6 +2943,14 @@
         defender.vx = attacker.facing * BEAST_FINISHERS[spec.kind].kneeVx;
         defender.vy = Math.min(defender.vy || 0, -2.2);
         shakeFrames = Math.max(shakeFrames, 10);
+        shakeIntensity = Math.max(shakeIntensity, 3);
+      } else if (spec.slap && !spec.launch) {
+        // palm slaps 1-7: rocked back half a step each, stunned through the barrage
+        defender.hitstunFrames = Math.max(defender.hitstunFrames, 26);
+        defender.vx = attacker.facing * 2;
+        SoundFX.playFinisher('slap');
+        spawnHitSparks(impactX, impactY, '#ffe08a', 9);
+        shakeFrames = Math.max(shakeFrames, 8);
         shakeIntensity = Math.max(shakeIntensity, 3);
       } else if (spec.beak && !spec.launch) {
         // Beak Rush pecks 1-4: stagger them back a step each, kept stunned for the next peck
@@ -2993,6 +3030,12 @@
     // Screw Upper connected (not guarded): raise the sky-high tornado pillar at their feet
     if (spec.screw && defender.state !== 'block' && !tornadoes.some((t) => t.owner === attacker && !t.released)) {
       tornadoes.push({ x: defender.x, y: STAGE.groundY, owner: attacker, target: defender, born: performance.now() });
+    }
+    if (spec.slap && spec.launch && attacker.hasHitThisAttack && defender.state !== 'block') {
+      SoundFX.playFinisher('thunder');
+      shockwaves.push({ x: defender.x, y: defender.y - 110, r: 12, maxR: 140, color: '#ffe08a', alpha: 0.95 });
+      shakeFrames = Math.max(shakeFrames, 18);
+      shakeIntensity = Math.max(shakeIntensity, 11);
     }
     if (spec.screw && spec.launch) {
       const tw = tornadoes.find((t) => t.owner === attacker && !t.released);
