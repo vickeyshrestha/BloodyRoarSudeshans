@@ -182,7 +182,14 @@ const FIGHTERS = [
     // Human form: 14-pose photo sheet; suit jacket & tie sway lightly (sheetCoat = sway strength)
     humanSheet: true,
     sheetCoat: 0.45,
-    desc: 'Fierce rooster-beast martial artist with razor-sharp spurs & relentless low sweeps.',
+    // Rooster: 14-pose beast sheet + 8 Beak Rush poses. Beast chain (confirmed contact): any 3rd strike
+    // fires the Beak Rush - a diagonal wing-spread launch, then 5 pecking strikes (0.2 s freeze each,
+    // hit or guard) and a finisher that knocks the opponent far across the stage
+    beastSheet: true,
+    beastFinisher: 'beak',
+    beastExtra: ['_jump_punch', '_jump_kick', '_hit', '_beak1', '_beak2', '_beak3', '_beak4', '_beak5', '_beak6', '_beak7', '_beak8'],
+    tail: true,
+    desc: 'Fierce rooster-beast martial artist: his Rooster chains end in a 5-hit diagonal wing-spread Beak Rush.',
     stats: { speed: 9, power: 7, range: 7, health: 100, jumpForce: -14.4, scale: 1.0 },
     palette: {
       skin: '#b58260',
@@ -345,7 +352,7 @@ function getFighterById(id) {
 // Preload multi-action PNG sprites from assets/sprites/
 // Actions: '' (idle), '_punch', '_kick' for both 'human' and 'beast' forms
 const SPRITE_CACHE = {};
-const SPRITE_VERSION = '15';
+const SPRITE_VERSION = '16';
 
 function preloadAllSprites() {
   const loadSpriteKey = (key) => {
@@ -516,6 +523,12 @@ const BEAST_FINISHERS = {
            reachDash: 55, juggleVy: [-9, -6, -5, -5],
            dmgTick: [2, 0.25], dmgFinal: [6, 0.6], launchVx: 17, launchVy: -9, launch: 50, stop: 0,
            freeze: 16, name: 'SCREW UPPER!', color: '#cfeeff' },
+  //  beak: Krishna's Rooster Beak Rush (beast chain, any 3rd strike) - wings spread, he launches
+  //        diagonally up, aims, then rushes the opponent: 5 pecking strikes (one per `tick`, 0.2 s
+  //        freeze each, hit or guard); the 5th knocks them far back; then brake, descend, recover
+  beak: { su: 7, aim: 12, act: 40, rec: 14, hits: 5, tick: 8, leap: -7, drive: 3, rush: 8.5, range: 150, height: 300, top: 280,
+          reachDash: 150, dmgTick: [2, 0.25], dmgFinal: [6, 0.6], launchVx: 18, launchVy: -5, launch: 40, stop: 0,
+          freeze: 16, name: 'BEAK RUSH!', color: '#ffb347' },
   //  shoryu: Vickey's Rising Dragon uppercut (human chain, 3rd input a punch) - invincible crouch,
   //          one rising hit through the peak that launches the opponent high, vulnerable on the fall
   shoryu: { su: 6, act: 16, rec: 16, hits: 1, tick: 99, leap: -14, drive: 3.2, range: 130, height: 260, top: 260, reachDash: 40,
@@ -1295,6 +1308,31 @@ function drawSheetFighter(ctx, f, globalTime) {
           const p = Math.min(1, (fr - cfg.su - cfg.act) / cfg.rec);
           img = p < 0.55 ? pose('_tatsu4') || idle : idle;
           offsetX = 10 * (1 - p);
+        }
+      } else if (kindF === 'beak') {
+        // Beak Rush: launch -> aim (wings wide) -> pecks 1-2 / 3-4 -> finisher 5 -> brake -> descend -> recover
+        const rushAt = cfg.su + cfg.aim, hitEnd = rushAt + cfg.act;
+        if (fr < cfg.su) {
+          const p = fr / cfg.su;
+          img = pose('_beak1') || idle;
+          sy = 1 - 0.07 * p; sx = 1 + 0.04 * p;
+        } else if (fr < rushAt) {
+          img = (f.vy || 0) < -2.5 ? pose('_beak1') || idle : pose('_beak2') || idle;
+          rot = -7 * deg; ghosts = true;
+        } else if (fr < hitEnd) {
+          const rel = fr - rushAt;
+          const seg = Math.min(4, Math.floor(rel / cfg.tick));
+          img = pose(seg < 2 ? '_beak3' : seg < 4 ? '_beak4' : '_beak5') || idle;
+          const k = (rel % cfg.tick) / cfg.tick;
+          offsetX = Math.sin(k * Math.PI) * 12;      // each peck snaps forward
+          rot = 4 * deg;
+          ghosts = true;
+        } else if (fr < hitEnd + 8) {
+          img = pose('_beak6') || idle;
+          rot = -5 * deg;
+        } else {
+          img = airborne ? pose('_beak7') || idle : pose('_beak8') || idle;
+          if (!airborne) sy = 0.97;
         }
       } else if (kindF === 'screw') {
         // Screw Upper: windup crouch -> launch -> vortex spin (hits) -> recover / land

@@ -164,7 +164,7 @@ const STAGES = [
     id: 'tidebreaker', fence: 'trench_wood', name: 'TIDEBREAKER ISLE', tag: 'Pacific Reef • Open Sea',
     sky: ['#2b6fc2', '#bfe6ff', '#3d7fae'], fog: ['#b9dcf0', 180, 1300],
     hemi: ['#ffffff', '#2c5a6e', 1.1], sun: ['#fff4d8', 1.8, [-0.5, 0.75, -0.3]], sunDisc: true,
-    floor: { proc: 'planks' }, edge: 'posts',
+    floor: { glb: 'floor_mud.glb', cliff: '#4a3d30' }, edge: 'posts',   // London's fight floor
     water: { y: -0.55, color: '#1f7fa3', from: 60 },
     pano: { file: 'pacific_reef', rot: 0.05, shift: 0.0, sunU: 0.18 }, 
     props: [],
