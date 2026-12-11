@@ -191,7 +191,7 @@ const STAGES = [
     sky: ['#4f86c9', '#f7e1c0', '#7d9a7a'], fog: ['#e6d9be', 110, 800],
     hemi: ['#fff6e2', '#46563a', 1.15], sun: ['#ffe2b0', 1.6, [-0.5, 0.6, -0.4]], sunDisc: true,
     floor: { glb: 'floor_mud.glb', cliff: '#4a3d30' }, edge: 'lanterns',
-    pano: { file: 'kyoto', rot: 0.1, shift: -0.04, sunU: 0.72 }, 
+    pano: { file: 'kyoto', rot: 0.1, shift: -0.04, zoom: 1.7, sunU: 0.72 }, 
     props: [],
     npcs: [
       { type: 'dog', mode: 'roam', x: [-8, 8], z: [-6.5, -4.2], speed: 2.4, burst: 1.4, turn: 2.2, pause: [1.5, 4.5], look: 0.6 },
