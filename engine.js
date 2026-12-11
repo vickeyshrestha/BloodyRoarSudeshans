@@ -1940,6 +1940,29 @@
       if (f.stateFrame > 200) endFinisher(f);
       return;
     }
+    if (kind === 'kungfu') {
+      // Kung Fu Combo (Beemal's monk): 5 strikes, one per `tick`, each landing `hitAt` frames in (after
+      // its wind-up pose), creeping forward to stay on the opponent; the 5th is the power strike
+      const fr = f.stateFrame;
+      if (fr < cfg.su) {
+        f.vx = f.finDash || 0;
+      } else if (fr < cfg.su + cfg.act) {
+        const rel = fr - cfg.su;
+        const k = rel % cfg.tick;
+        f.finSeg = Math.min(cfg.hits - 1, Math.floor(rel / cfg.tick));
+        f.vx = f.facing * cfg.drive;
+        if (k === 0) f.hasHitThisAttack = true;            // disarmed through the wind-up
+        if (k === cfg.hitAt) { f.hasHitThisAttack = false; SoundFX.playFinisher('whiff'); }
+        if (k >= cfg.hitAt && !f.hasHitThisAttack) {
+          checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+          if (f.hasHitThisAttack) f.finHits++;
+        }
+      } else {
+        f.vx *= 0.6;
+      }
+      if (fr >= cfg.su + cfg.act + cfg.rec) endFinisher(f);
+      return;
+    }
     if (kind === 'slap') {
       // Hundred Palm Barrage (Dinesh's Ganesha): planted stance, 8 slaps (one per `tick`, re-armed),
       // creeping forward to stay on them; the 8th is the double-palm finisher
@@ -2337,7 +2360,7 @@
       const kind = fighter.finKind || fighter.data.beastFinisher;
       const cfg = BEAST_FINISHERS[kind];
       // Hurricane Kick: the 4th rotation is the finisher kick whatever connected before it
-      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' || kind === 'btiger' ? (fighter.finSeg || 0) >= 2 : kind === 'screw' || kind === 'beak' ? (fighter.finSeg || 0) >= 4 : kind === 'slap' ? (fighter.finSeg || 0) >= 7 : kind === 'zane' ? (fighter.finSeg || 0) >= 4 : (fighter.finHits || 0) >= cfg.hits - 1;
+      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' || kind === 'btiger' ? (fighter.finSeg || 0) >= 2 : kind === 'screw' || kind === 'beak' ? (fighter.finSeg || 0) >= 4 : kind === 'slap' ? (fighter.finSeg || 0) >= 7 : kind === 'zane' || kind === 'kungfu' ? (fighter.finSeg || 0) >= 4 : (fighter.finHits || 0) >= cfg.hits - 1;
       const d = final ? cfg.dmgFinal : cfg.dmgTick;
       return {
         startup: cfg.su,
@@ -2361,6 +2384,7 @@
         beak: kind === 'beak',
         slap: kind === 'slap',
         zane: kind === 'zane',
+        kungfu: kind === 'kungfu',
         freeze: cfg.freeze || 0,   // fighter-only freeze per connecting hit (sim frames)
         kind,
         color: cfg.color
@@ -2926,6 +2950,7 @@
       // a guarded flying knee still shoves them back across the floor
       if (spec.tiger) defender.guardSlide = attacker.facing * (spec.launch ? 7 : 5.5);
       if (spec.zane) defender.guardSlide = attacker.facing * (spec.launch ? 8 : 2);
+      if (spec.kungfu) { defender.guardSlide = attacker.facing * (spec.launch ? 8 : 1.8); spawnHitSparks(impactX, impactY, '#ffe2b0', 6); }
       if (spec.beak) defender.guardSlide = attacker.facing * (spec.launch ? 7 : 2.5);
       if (spec.slap) {
         defender.guardSlide = attacker.facing * (spec.launch ? 8 : 1.6);
@@ -3002,6 +3027,13 @@
         defender.vx = attacker.facing * BEAST_FINISHERS[spec.kind].kneeVx;
         defender.vy = Math.min(defender.vy || 0, -2.2);
         shakeFrames = Math.max(shakeFrames, 10);
+        shakeIntensity = Math.max(shakeIntensity, 3);
+      } else if (spec.kungfu && !spec.launch) {
+        // Kung Fu strikes 1-4: rocked back a little each, stunned for the next one
+        defender.hitstunFrames = Math.max(defender.hitstunFrames, 30);
+        defender.vx = attacker.facing * 2.2;
+        spawnHitSparks(impactX, impactY, '#ffb347', 10);
+        shakeFrames = Math.max(shakeFrames, 8);
         shakeIntensity = Math.max(shakeIntensity, 3);
       } else if (spec.zane && !spec.launch) {
         // rush strikes 1-4: rocked back a little each, stunned for the next one
@@ -3097,6 +3129,12 @@
     // Screw Upper connected (not guarded): raise the sky-high tornado pillar at their feet
     if (spec.screw && defender.state !== 'block' && !tornadoes.some((t) => t.owner === attacker && !t.released)) {
       tornadoes.push({ x: defender.x, y: STAGE.groundY, owner: attacker, target: defender, born: performance.now() });
+    }
+    if (spec.kungfu && spec.launch && attacker.hasHitThisAttack && defender.state !== 'block') {
+      SoundFX.playFinisher('thunder');
+      shockwaves.push({ x: defender.x, y: defender.y - 120, r: 12, maxR: 150, color: '#ffb347', alpha: 0.95 });
+      shakeFrames = Math.max(shakeFrames, 16);
+      shakeIntensity = Math.max(shakeIntensity, 10);
     }
     if (spec.slap && spec.launch && attacker.hasHitThisAttack && defender.state !== 'block') {
       SoundFX.playFinisher('thunder');
