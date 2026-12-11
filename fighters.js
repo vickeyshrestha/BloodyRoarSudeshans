@@ -247,6 +247,13 @@ const FIGHTERS = [
     id: 'beemal',
     name: 'Beemal K.C.',
     beastName: 'Saadhu The Monk',
+    // Saffron monk beast: 14-pose beast sheet + 8 Kung Fu combo poses. Beast chain (confirmed contact):
+    // any 3rd strike, punch or kick, fires the 5-hit Kung Fu Combo - palm thrust, spinning backfist,
+    // low sweep, rising palm, power strike - each hit (or guarded hit) freezing both fighters 0.16 s;
+    // the 5th sends the opponent far across the stage
+    beastSheet: true,
+    beastFinisher: 'kungfu',
+    beastExtra: ['_jump_punch', '_jump_kick', '_hit', '_kf1', '_kf2', '_kf3', '_kf4', '_kf5', '_kft1', '_kft2', '_kfrec'],
     portraitSrc: 'assets/Beemal.jpg',
     desc: 'Disciplined maroon-clad striker who awakens into Saadhu The Monk with serene power.',
     stats: { speed: 8, power: 8, range: 7, health: 105, jumpForce: -14.0, scale: 1.0 },
@@ -364,7 +371,7 @@ function getFighterById(id) {
 // Preload multi-action PNG sprites from assets/sprites/
 // Actions: '' (idle), '_punch', '_kick' for both 'human' and 'beast' forms
 const SPRITE_CACHE = {};
-const SPRITE_VERSION = '19';
+const SPRITE_VERSION = '20';
 
 function preloadAllSprites() {
   const loadSpriteKey = (key) => {
@@ -547,6 +554,13 @@ const BEAST_FINISHERS = {
   slap: { su: 8, act: 56, rec: 16, hits: 8, tick: 7, drive: 1.1, range: 150, height: 200, top: 250, reachDash: 105,
           dmgTick: [1.5, 0.2], dmgFinal: [7, 0.7], launchVx: 20, launchVy: -6, launch: 45, stop: 0,
           freeze: 12, name: 'HUNDRED PALM BARRAGE!', color: '#ffe08a' },
+  //  kungfu: Beemal's monk 5-hit Kung Fu Combo (beast chain, any 3rd strike) - palm thrust, (wind-up)
+  //          spinning backfist, low sweep, (wind-up) rising palm, power-strike finisher. One strike per
+  //          `tick`, landing `hitAt` into it (after the wind-up pose); each connecting / guarded strike
+  //          freezes both fighters 0.16 s (freeze 13 sim frames); the 5th knocks them far back
+  kungfu: { su: 6, act: 70, rec: 16, hits: 5, tick: 14, hitAt: 5, drive: 1.3, range: 165, height: 230, top: 250, reachDash: 110,
+            dmgTick: [2.5, 0.25], dmgFinal: [8, 0.8], launchVx: 21, launchVy: -7, launch: 50, stop: 0,
+            freeze: 13, name: 'KUNG FU COMBO!', color: '#ffb347' },
   //  beak: Krishna's Rooster Beak Rush (beast chain, any 3rd strike) - wings spread, he flies BACK and
   //        UP to an apex (apex px above the floor, ~2x a fighter's height), hangs while aiming, then
   //        dives at the opponent like a missile: 5 pecking strikes (one per `tick`, 0.2 s freeze each,
@@ -1357,6 +1371,29 @@ function drawSheetFighter(ctx, f, globalTime) {
           rot = -4 * deg * (1 - zt / 12);
         } else {
           img = pose('_zane8') || idle;
+        }
+      } else if (kindF === 'kungfu') {
+        // Kung Fu Combo: guard -> palm thrust -> (trans 1) backfist -> sweep -> (trans 2) rising palm ->
+        // power strike -> recover. Wind-up poses hold until the strike lands `hitAt` into its tick;
+        // each strike lunges the body in and eases back so the chain flows instead of snapping
+        if (fr < cfg.su) {
+          const p = fr / cfg.su;
+          img = pose('_kfrec') || idle;
+          offsetX = -8 * p; sy = 1 - 0.02 * p;
+        } else if (fr < cfg.su + cfg.act) {
+          const rel = fr - cfg.su;
+          const seg = Math.min(4, Math.floor(rel / cfg.tick));
+          const k = rel % cfg.tick;
+          const wind = (seg === 1 || seg === 3) && k < cfg.hitAt;
+          img = pose(wind ? (seg === 1 ? '_kft1' : '_kft2') : '_kf' + (seg + 1)) || idle;
+          const strike = Math.max(0, k - cfg.hitAt) / (cfg.tick - cfg.hitAt);
+          offsetX = wind ? -6 * (k / cfg.hitAt) : Math.sin(Math.min(1, strike * 1.6) * Math.PI * 0.5) * (seg === 4 ? 18 : 10) * (1 - strike * 0.5);
+          rot = (seg === 1 ? -3 : seg === 2 ? 2 : seg === 3 ? -4 : seg === 4 ? 4 : 1.5) * deg * (wind ? k / cfg.hitAt : 1 - strike * 0.6);
+          ghosts = !wind;
+        } else {
+          const p = Math.min(1, (fr - cfg.su - cfg.act) / cfg.rec);
+          img = pose(p < 0.4 ? '_kf5' : '_kfrec') || idle;
+          offsetX = 10 * (1 - p);
         }
       } else if (kindF === 'slap') {
         // Palm Barrage: startup -> slap 1 -> slap 2 -> barrage 3-4 -> barrage 5-6 -> thrust 7 -> finisher 8 -> recovery
