@@ -154,7 +154,7 @@ const STAGES = [
     hemi: ['#fff1d6', '#4b5a3a', 1.15], sun: ['#ffcf8a', 1.7, [0.6, 0.45, -0.6]], sunDisc: true,
     floor: { proc: 'grass' }, edge: 'hedge',
     water: { y: -0.35, color: '#3f6f8f', from: -10, ring: true },   // the lake surrounds the lawn
-    pano: { file: 'schwerin', rot: 0.24, shift: 0.0, zoom: 1.4, sunU: 0.28 }, 
+    pano: { file: 'schwerin', rot: 0.24, shift: 0.0, zoom: 2.8, sunU: 0.28 }, 
     props: [],
     npcs: [
       { type: 'furnaceBull', mode: 'roam', x: [-14, 14], z: [-24, -19], speed: 1.5, turn: 0.5, pause: [2.5, 6], look: 0.2 }

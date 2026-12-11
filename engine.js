@@ -1835,7 +1835,9 @@
         const seg = Math.min(3, Math.floor(rel / cfg.tick));
         f.finSeg = seg;
         if (rel % cfg.tick === 0) {
-          // one rotation: whoosh + a ring of wind around the spinning leg; re-arm (one hit per rotation)
+          // one rotation: whoosh + a ring of wind around the spinning leg; re-arm (one hit per rotation).
+          // Each rotation springs him a little higher (climbs ~18 / 24 / 30 / 36 px)
+          f.vy = (cfg.climbVy || [-4.1, -4.9, -5.6, -6.4])[seg];
           SoundFX.playFinisher('spin');
           shockwaves.push({ x: f.x + f.facing * 30, y: f.y - 120, r: 14, maxR: 92, color: '#e8fbff', alpha: 0.7 });
           f.hasHitThisAttack = false;
@@ -3042,7 +3044,8 @@
         defender.knockdownFrames = 100;
         defender.launchFrames = Math.max(defender.launchFrames || 0, 30);
         defender.juggle = Math.max(defender.juggle || 0, 2);
-        defender.vy = spec.tatsuStep === 0 ? lift : Math.min(defender.vy, 0) + lift;
+        // carried up with him: always rising a touch faster than the climbing kicker
+        defender.vy = Math.min(spec.tatsuStep === 0 ? lift : Math.min(defender.vy, 0) + lift, attacker.vy - 2);
         defender.vx = attacker.facing * 4.2;
         // EX2 Plus weight: each kick freezes both fighters on contact (7 frames) with a 2-3 px shiver;
         // the next rotation only starts once the freeze ends
