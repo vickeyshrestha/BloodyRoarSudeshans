@@ -615,6 +615,19 @@ const SoundFX = (() => {
         playNoiseBurst(0.32, 1400, 0.26, 'bandpass');
         playNoiseBurst(0.22, 2600, 0.14, 'bandpass', 0.12);
         playTone(260, 620, 0.26, 'triangle', 0.08);
+      } else if (kind === 'slap') {
+        // open-palm slap: a sharp high crack over a meaty thud
+        playNoiseBurst(0.07, 3400, 0.34, 'highpass');
+        playNoiseBurst(0.09, 700, 0.3, 'lowpass');
+        playTone(240, 90, 0.07, 'square', 0.1);
+      } else if (kind === 'whiff') {
+        playNoiseBurst(0.08, 1800, 0.1, 'bandpass');
+      } else if (kind === 'thunder') {
+        // the double-palm finisher: a thunderous boom
+        playNoiseBurst(0.9, 220, 0.5, 'lowpass');
+        playNoiseBurst(0.35, 2600, 0.22, 'highpass');
+        playTone(90, 28, 0.8, 'sine', 0.45);
+        playTone(160, 40, 0.4, 'sawtooth', 0.22);
       } else if (kind === 'cyclone') {
         // Screw Upper: a howling wind vortex - layered band-passed gusts rising in pitch + a low roar
         for (let i = 0; i < 6; i++) playNoiseBurst(0.42, 500 + i * 260, 0.2, 'bandpass', i * 0.11);

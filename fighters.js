@@ -62,8 +62,14 @@ const FIGHTERS = [
     // beastScale keeps it exactly as big as before (old 1.06 x 1.06)
     humanSheet: true,
     beastScale: 1.1236,
+    // Sacred White Elephant: 14-pose beast sheet + 8 palm-barrage poses. Beast chain (confirmed contact):
+    // any 3rd strike fires the 8-hit Hundred Palm Barrage (0.15 s freeze per slap, hit or guard; the
+    // 8th double-palm thrust knocks them far across the stage)
+    beastSheet: true,
+    beastFinisher: 'slap',
+    beastExtra: ['_jump_punch', '_jump_kick', '_hit', '_slap1', '_slap2', '_slap3', '_slap4', '_slap5', '_slap6', '_slap7', '_slap8'],
     portraitSrc: 'assets/Dinesh.jpg',
-    desc: 'Sculpted elephant-headed warrior with tarnished gold armor & heavy palm strikes.',
+    desc: 'Sacred white-elephant warrior in golden armor: his Ganesha chains end in an 8-hit Hundred Palm Barrage.',
     stats: { speed: 6, power: 8, range: 7, health: 115, jumpForce: -13.0, scale: 1.0 },
     palette: {
       skin: '#ab7452',
@@ -352,7 +358,7 @@ function getFighterById(id) {
 // Preload multi-action PNG sprites from assets/sprites/
 // Actions: '' (idle), '_punch', '_kick' for both 'human' and 'beast' forms
 const SPRITE_CACHE = {};
-const SPRITE_VERSION = '16';
+const SPRITE_VERSION = '17';
 
 function preloadAllSprites() {
   const loadSpriteKey = (key) => {
@@ -523,6 +529,12 @@ const BEAST_FINISHERS = {
            reachDash: 55, juggleVy: [-9, -6, -5, -5],
            dmgTick: [2, 0.25], dmgFinal: [6, 0.6], launchVx: 17, launchVy: -9, launch: 50, stop: 0,
            freeze: 16, name: 'SCREW UPPER!', color: '#cfeeff' },
+  //  slap: Dinesh's Ganesha Hundred Palm Barrage (beast chain, any 3rd strike) - leans in and unleashes
+  //        8 open-palm slaps (one per `tick`), each freezing both fighters 0.15 s (freeze 12 sim
+  //        frames, hit or guard); the 8th, a double-palm thrust, knocks the opponent far back
+  slap: { su: 8, act: 56, rec: 16, hits: 8, tick: 7, drive: 1.1, range: 150, height: 200, top: 250, reachDash: 105,
+          dmgTick: [1.5, 0.2], dmgFinal: [7, 0.7], launchVx: 20, launchVy: -6, launch: 45, stop: 0,
+          freeze: 12, name: 'HUNDRED PALM BARRAGE!', color: '#ffe08a' },
   //  beak: Krishna's Rooster Beak Rush (beast chain, any 3rd strike) - wings spread, he flies BACK and
   //        UP to an apex (apex px above the floor, ~2x a fighter's height), hangs while aiming, then
   //        dives at the opponent like a missile: 5 pecking strikes (one per `tick`, 0.2 s freeze each,
@@ -1310,6 +1322,24 @@ function drawSheetFighter(ctx, f, globalTime) {
           const p = Math.min(1, (fr - cfg.su - cfg.act) / cfg.rec);
           img = p < 0.55 ? pose('_tatsu4') || idle : idle;
           offsetX = 10 * (1 - p);
+        }
+      } else if (kindF === 'slap') {
+        // Palm Barrage: startup -> slap 1 -> slap 2 -> barrage 3-4 -> barrage 5-6 -> thrust 7 -> finisher 8 -> recovery
+        if (fr < cfg.su) {
+          const p = fr / cfg.su;
+          img = pose('_slap1') || idle;
+          offsetX = -6 * p; sy = 1 - 0.03 * p;
+        } else if (fr < cfg.su + cfg.act) {
+          const rel = fr - cfg.su;
+          const seg = Math.min(7, Math.floor(rel / cfg.tick));
+          img = pose(['_slap2', '_slap3', '_slap4', '_slap4', '_slap5', '_slap5', '_slap6', '_slap7'][seg]) || idle;
+          const k = (rel % cfg.tick) / cfg.tick;
+          offsetX = Math.sin(k * Math.PI) * (seg >= 6 ? 14 : 7);    // each slap drives the shoulder in
+          rot = (seg >= 6 ? 3 : Math.sin(rel * 1.7) * 1.5) * deg;
+          ghosts = seg >= 2;
+        } else {
+          img = pose('_slap8') || idle;
+          offsetX = 8 * Math.max(0, 1 - (fr - cfg.su - cfg.act) / cfg.rec);
         }
       } else if (kindF === 'beak') {
         // Beak Rush phases (set by the engine): crouch -> rise (back & up) -> aim -> missile dive ->
