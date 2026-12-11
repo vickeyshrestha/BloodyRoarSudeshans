@@ -222,6 +222,14 @@ const FIGHTERS = [
     id: 'sunil',
     name: 'Sunil Thapa',
     beastName: 'Billaa - The Weird Cat',
+    // Billaa beast: 14-pose photoreal shadow-cat sheet + 8 rising-kick poses. Beast chain (confirmed
+    // contact): any 3rd strike, punch or kick, fires the Skyclaw Ascent - a crouch, then 5 rising high
+    // kicks climbing into the air and juggling the opponent up with him, each hit (or guarded hit)
+    // freezing both fighters 0.18 s; the 5th launches them far, then he drops and recovers
+    beastSheet: true,
+    beastFinisher: 'ascent',
+    beastExtra: ['_jump_punch', '_jump_kick', '_hit', '_sk1', '_sk2', '_sk3', '_sk4', '_sk5', '_sk6', '_sk7', '_sk8'],
+    tail: true,
     portraitSrc: 'assets/Sunil.jpg',
     // Human form: 14-pose photo sheet; the long trench coat sways on walks and billows in the air
     humanSheet: true,
@@ -371,7 +379,7 @@ function getFighterById(id) {
 // Preload multi-action PNG sprites from assets/sprites/
 // Actions: '' (idle), '_punch', '_kick' for both 'human' and 'beast' forms
 const SPRITE_CACHE = {};
-const SPRITE_VERSION = '20';
+const SPRITE_VERSION = '21';
 
 function preloadAllSprites() {
   const loadSpriteKey = (key) => {
@@ -554,6 +562,14 @@ const BEAST_FINISHERS = {
   slap: { su: 8, act: 56, rec: 16, hits: 8, tick: 7, drive: 1.1, range: 150, height: 200, top: 250, reachDash: 105,
           dmgTick: [1.5, 0.2], dmgFinal: [7, 0.7], launchVx: 20, launchVy: -6, launch: 45, stop: 0,
           freeze: 12, name: 'HUNDRED PALM BARRAGE!', color: '#ffe08a' },
+  //  ascent: Sunil's Billaa Skyclaw Ascent (beast chain, any 3rd strike) - crouch (su), then 5 rising high
+  //          kicks, one per `tick`, each springing him higher (climbVy) and carrying the opponent up;
+  //          every connecting / guarded kick freezes both fighters 0.18 s (freeze 14 sim frames). The
+  //          5th launches them far; then he drops (descend pose) and recovers on landing (land frames)
+  ascent: { su: 8, act: 50, rec: 0, hits: 5, tick: 10, hitAt: 3, drive: 3.2, range: 150, height: 270, top: 290, reachDash: 70,
+            climbVy: [-5.2, -5.0, -5.2, -5.4, -5.6], guardVy: -2.3, land: 12,
+            dmgTick: [2.5, 0.25], dmgFinal: [8, 0.8], launchVx: 20, launchVy: -9, launch: 50, stop: 0,
+            freeze: 14, name: 'SKYCLAW ASCENT!', color: '#b9a3ff' },
   //  kungfu: Beemal's monk 5-hit Kung Fu Combo (beast chain, any 3rd strike) - palm thrust, (wind-up)
   //          spinning backfist, low sweep, (wind-up) rising palm, power-strike finisher. One strike per
   //          `tick`, landing `hitAt` into it (after the wind-up pose); each connecting / guarded strike
@@ -1371,6 +1387,28 @@ function drawSheetFighter(ctx, f, globalTime) {
           rot = -4 * deg * (1 - zt / 12);
         } else {
           img = pose('_zane8') || idle;
+        }
+      } else if (kindF === 'ascent') {
+        // Skyclaw Ascent: crouch -> kicks 1-4 -> finisher 5 (rising) -> descend (air) -> recover (landed)
+        if (fr < cfg.su) {
+          const p = fr / cfg.su;
+          img = pose('_sk1') || idle;
+          sy = 1 - 0.05 * p; sx = 1 + 0.03 * p;
+        } else if (fr < cfg.su + cfg.act) {
+          const rel = fr - cfg.su;
+          const seg = Math.min(4, Math.floor(rel / cfg.tick));
+          const k = (rel % cfg.tick) / cfg.tick;
+          img = pose('_sk' + (seg + 2)) || idle;
+          rot = (-3 - 2 * Math.sin(k * Math.PI)) * deg;      // leaning back into each rising kick
+          offsetX = Math.sin(k * Math.PI) * 6;
+          ghosts = true;
+        } else if (!f.ascLand) {
+          img = pose('_sk7') || idle;
+          rot = 4 * deg;
+        } else {
+          const p = Math.min(1, f.ascLand / cfg.land);
+          img = pose('_sk8') || idle;
+          sy = 1 - 0.06 * (1 - p); sx = 1 + 0.04 * (1 - p);   // landing squash easing out
         }
       } else if (kindF === 'kungfu') {
         // Kung Fu Combo: guard -> palm thrust -> (trans 1) backfist -> sweep -> (trans 2) rising palm ->

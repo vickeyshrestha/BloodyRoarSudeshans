@@ -1940,6 +1940,42 @@
       if (f.stateFrame > 200) endFinisher(f);
       return;
     }
+    if (kind === 'ascent') {
+      // Skyclaw Ascent (Sunil's Billaa): crouch, then 5 rising high kicks (one per `tick`, landing `hitAt`
+      // in), each springing him higher; if the opponent is guarding he hangs at kick height instead of
+      // climbing away, so all 5 still meet the guard. Then he drops and recovers on landing.
+      const fr = f.stateFrame;
+      if (fr === 1) { f.ascLand = 0; f.ascBlocked = false; }
+      if (fr < cfg.su) {
+        f.vx = f.finDash || 0;
+      } else if (fr < cfg.su + cfg.act) {
+        const rel = fr - cfg.su;
+        const k = rel % cfg.tick;
+        const seg = Math.min(cfg.hits - 1, Math.floor(rel / cfg.tick));
+        f.finSeg = seg;
+        f.vx = f.facing * (f.ascBlocked ? cfg.drive * 0.4 : cfg.drive);
+        if (k === 0) {
+          f.vy = f.ascBlocked ? cfg.guardVy : cfg.climbVy[seg];
+          f.hasHitThisAttack = true;
+          if (seg === 0) spawnDust(f.x, STAGE.groundY);
+        }
+        if (k === cfg.hitAt) { f.hasHitThisAttack = false; SoundFX.playFinisher('spin'); }
+        if (k >= cfg.hitAt && !f.hasHitThisAttack) {
+          checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+          if (f.hasHitThisAttack) f.finHits++;
+        }
+      } else {
+        f.vx *= 0.92;
+        if (f.y >= STAGE.groundY && f.vy >= 0) {
+          if (!f.ascLand) spawnDust(f.x, STAGE.groundY);
+          f.ascLand = (f.ascLand || 0) + 1;
+          f.vx = 0;
+          if (f.ascLand >= cfg.land) endFinisher(f);
+        }
+      }
+      if (fr > 220) endFinisher(f);
+      return;
+    }
     if (kind === 'kungfu') {
       // Kung Fu Combo (Beemal's monk): 5 strikes, one per `tick`, each landing `hitAt` frames in (after
       // its wind-up pose), creeping forward to stay on the opponent; the 5th is the power strike
@@ -2360,7 +2396,7 @@
       const kind = fighter.finKind || fighter.data.beastFinisher;
       const cfg = BEAST_FINISHERS[kind];
       // Hurricane Kick: the 4th rotation is the finisher kick whatever connected before it
-      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' || kind === 'btiger' ? (fighter.finSeg || 0) >= 2 : kind === 'screw' || kind === 'beak' ? (fighter.finSeg || 0) >= 4 : kind === 'slap' ? (fighter.finSeg || 0) >= 7 : kind === 'zane' || kind === 'kungfu' ? (fighter.finSeg || 0) >= 4 : (fighter.finHits || 0) >= cfg.hits - 1;
+      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' || kind === 'btiger' ? (fighter.finSeg || 0) >= 2 : kind === 'screw' || kind === 'beak' ? (fighter.finSeg || 0) >= 4 : kind === 'slap' ? (fighter.finSeg || 0) >= 7 : kind === 'zane' || kind === 'kungfu' || kind === 'ascent' ? (fighter.finSeg || 0) >= 4 : (fighter.finHits || 0) >= cfg.hits - 1;
       const d = final ? cfg.dmgFinal : cfg.dmgTick;
       return {
         startup: cfg.su,
@@ -2385,6 +2421,7 @@
         slap: kind === 'slap',
         zane: kind === 'zane',
         kungfu: kind === 'kungfu',
+        ascent: kind === 'ascent',
         freeze: cfg.freeze || 0,   // fighter-only freeze per connecting hit (sim frames)
         kind,
         color: cfg.color
@@ -2950,6 +2987,7 @@
       // a guarded flying knee still shoves them back across the floor
       if (spec.tiger) defender.guardSlide = attacker.facing * (spec.launch ? 7 : 5.5);
       if (spec.zane) defender.guardSlide = attacker.facing * (spec.launch ? 8 : 2);
+      if (spec.ascent) { attacker.ascBlocked = true; defender.guardSlide = attacker.facing * (spec.launch ? 7 : 1.5); spawnHitSparks(impactX, impactY, '#d9ccff', 6); }
       if (spec.kungfu) { defender.guardSlide = attacker.facing * (spec.launch ? 8 : 1.8); spawnHitSparks(impactX, impactY, '#ffe2b0', 6); }
       if (spec.beak) defender.guardSlide = attacker.facing * (spec.launch ? 7 : 2.5);
       if (spec.slap) {
@@ -3027,6 +3065,17 @@
         defender.vx = attacker.facing * BEAST_FINISHERS[spec.kind].kneeVx;
         defender.vy = Math.min(defender.vy || 0, -2.2);
         shakeFrames = Math.max(shakeFrames, 10);
+        shakeIntensity = Math.max(shakeIntensity, 3);
+      } else if (spec.ascent && !spec.launch) {
+        // rising kicks 1-4: juggled up with him, always a touch above the climbing kicker
+        defender.state = 'knockdown';
+        defender.knockdownFrames = 100;
+        defender.launchFrames = Math.max(defender.launchFrames || 0, 30);
+        defender.juggle = Math.max(defender.juggle || 0, 2);
+        defender.vy = Math.min(spec.tatsuStep === 0 ? -7 : Math.min(defender.vy, 0) - 3, attacker.vy - 2);
+        defender.vx = attacker.facing * 3.2;
+        spawnHitSparks(impactX, impactY, '#b9a3ff', 10);
+        shakeFrames = Math.max(shakeFrames, 9);
         shakeIntensity = Math.max(shakeIntensity, 3);
       } else if (spec.kungfu && !spec.launch) {
         // Kung Fu strikes 1-4: rocked back a little each, stunned for the next one
@@ -3129,6 +3178,12 @@
     // Screw Upper connected (not guarded): raise the sky-high tornado pillar at their feet
     if (spec.screw && defender.state !== 'block' && !tornadoes.some((t) => t.owner === attacker && !t.released)) {
       tornadoes.push({ x: defender.x, y: STAGE.groundY, owner: attacker, target: defender, born: performance.now() });
+    }
+    if (spec.ascent && spec.launch && attacker.hasHitThisAttack && defender.state !== 'block') {
+      SoundFX.playFinisher('impact');
+      shockwaves.push({ x: defender.x, y: defender.y - 120, r: 12, maxR: 140, color: '#b9a3ff', alpha: 0.95 });
+      shakeFrames = Math.max(shakeFrames, 16);
+      shakeIntensity = Math.max(shakeIntensity, 9);
     }
     if (spec.kungfu && spec.launch && attacker.hasHitThisAttack && defender.state !== 'block') {
       SoundFX.playFinisher('thunder');

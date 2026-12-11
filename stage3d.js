@@ -167,7 +167,7 @@ const STAGES = [
     hemi: ['#ffffff', '#2c5a6e', 1.1], sun: ['#fff4d8', 1.8, [-0.5, 0.75, -0.3]], sunDisc: true,
     floor: { glb: 'floor_mud.glb', cliff: '#4a3d30' }, edge: 'posts',   // London's fight floor
     water: { y: -0.55, color: '#1f7fa3', from: 60 },
-    pano: { file: 'pacific_reef', rot: 0.05, shift: 0.0, sunU: 0.18 }, 
+    pano: { file: 'pacific_reef', rot: 0.05, shift: -0.06, zoom: 1.4, sunU: 0.18 }, 
     props: [],
     npcs: [],
     weather: ['sunny', 'rain'], accent: '#3fd4ff'
@@ -192,7 +192,7 @@ const STAGES = [
     sky: ['#4f86c9', '#f7e1c0', '#7d9a7a'], fog: ['#e6d9be', 110, 800],
     hemi: ['#fff6e2', '#46563a', 1.15], sun: ['#ffe2b0', 1.6, [-0.5, 0.6, -0.4]], sunDisc: true,
     floor: { glb: 'floor_mud.glb', cliff: '#4a3d30' }, edge: 'lanterns',
-    pano: { file: 'kyoto', rot: 0.1, shift: -0.04, zoom: 1.7, sunU: 0.72 }, 
+    pano: { file: 'kyoto', rot: 0.1, shift: -0.1, zoom: 2.38, sunU: 0.72 }, 
     props: [],
     npcs: [
       { type: 'dog', mode: 'roam', x: [-8, 8], z: [-6.5, -4.2], speed: 2.4, burst: 1.4, turn: 2.2, pause: [1.5, 4.5], look: 0.6 },
@@ -205,7 +205,7 @@ const STAGES = [
     sky: ['#4c87c4', '#e9f0d8', '#7d8f6a'], fog: ['#d9e3c8', 70, 480],
     hemi: ['#fffbe8', '#4d5a33', 1.1], sun: ['#fff0c8', 1.7, [0.4, 0.7, 0.2]], sunDisc: true,
     floor: { glb: 'floor_trail.glb', ground: '#5b5a3c' }, edge: 'rocks',
-    pano: { file: 'lost_valley', rot: 0.22, shift: -0.03, zoom: 1.4, sunU: 0.58 }, 
+    pano: { file: 'lost_valley', rot: 0.22, shift: -0.09, zoom: 1.96, sunU: 0.58 }, 
     props: [
       { file: 'trees.glb', scatter: [[-24.7, -79.4, 14.2, 0.45], [5.0, -64.4, 9.5, 3.19], [-64.8, -59.6, 9.6, 0.57], [-52.7, -74.4, 14.0, 5.95], [10.8, -62.2, 16.8, 0.29], [50.2, -69.7, 10.2, 0.74], [-44.7, -49.3, 14.1, 2.34], [6.7, -85.6, 9.5, 1.29], [25.3, -60.1, 11.5, 3.68], [-6.6, -69.0, 15.4, 4.39], [-35.8, -49.8, 13.2, 5.5], [32.1, -69.8, 16.8, 0.74], [-11.5, -37.0, 10.2, 3.07], [-64.5, -43.2, 15.1, 3.6], [52.6, -68.0, 14.6, 3.73], [11.2, -58.1, 15.7, 5.93], [-3.6, -43.5, 9.5, 4.41], [45.1, -70.1, 12.1, 4.2]] }
     ],
@@ -224,7 +224,7 @@ const STAGES = [
     sky: ['#3a4250', '#a9a39a', '#4b4c4c'], fog: ['#9a978f', 110, 860],
     hemi: ['#e6e8ef', '#3d362f', 1.1], sun: ['#fff1dc', 1.2, [0.3, 0.6, -0.5]],
     floor: { glb: 'floor_mud.glb', cliff: '#4a3d30' }, edge: 'sandbags',
-    pano: { file: 'london', rot: 0.17, shift: -0.045, sunU: 0.4 }, 
+    pano: { file: 'london', rot: 0.17, shift: -0.105, zoom: 1.4, sunU: 0.4 }, 
     props: [],
     npcs: [
       { type: 'tank', mode: 'patrol', z: -11, x: [-13, 13], speed: 2.6 },
