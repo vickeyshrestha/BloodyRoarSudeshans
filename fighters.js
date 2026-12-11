@@ -512,8 +512,8 @@ const BEAST_FINISHERS = {
   //         each lift the opponent higher (climbing juggle), then a grounded spin-kick finisher that
   //         sends them flying across the stage; on a KO it smashes them through the barrier
   tatsu: { su: 5, act: 32, rec: 14, hits: 4, tick: 8, hop: -5.6, drive: 4.6, range: 150, height: 230, top: 250, reachDash: 80,
-           dmgTick: [3, 0.3], dmgFinal: [9, 0.8], launchVx: 18, launchVy: -6, launch: 60, stop: 8,
-           juggleVy: [-8, -6, -5], freeze: 24, name: 'HURRICANE KICK!', color: '#bfefff' },
+           dmgTick: [3, 0.3], dmgFinal: [9, 0.8], launchVx: 18, launchVy: -10, launch: 60, stop: 8,
+           juggleVy: [-8, -6, -5], climbVy: [-4.1, -4.9, -5.6, -6.4], freeze: 24, name: 'HURRICANE KICK!', color: '#bfefff' },
   //  tiger: Suwas's Tiger Kick (human chain, any 3rd strike) - a run-up, then 3 hopping flying knees.
   //         Low chip damage per knee; each connecting / guarded knee freezes both fighters 0.2 s
   //         (freeze 16 sim frames) and knocks the opponent back ~70 px; the 3rd knee launches them
