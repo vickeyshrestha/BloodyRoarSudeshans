@@ -55,7 +55,7 @@ const NPC = {
   t34: { file: 't34_tank.glb', fwd: 'z', size: 6.2, wheels: true },
   ghoul: { file: 'crypt_ghoul.glb', fwd: 'z', size: 2.5, bright: 0.8, gait: { legs: 2, hip: 0.46, amp: 0.42, freq: 5.2 } },
   plagueDoctor: { file: 'plague_doctor.glb', fwd: 'z', size: 2.2, bright: 1.6, gait: { legs: 2, hip: 0.44, amp: 0.3, freq: 4.4 } },
-  furnaceBull: { file: 'furnace_bull.glb', fwd: 'z', size: 4.6, ember: true, bright: 1.5, gait: { legs: 4, hip: 0.45, amp: 0.3, freq: 3.4 } },
+  furnaceBull: { file: 'furnace_bull.glb', fwd: 'z', size: 4.6, ember: true, boxUV: 3, bright: 1.5, gait: { legs: 4, hip: 0.45, amp: 0.3, freq: 3.4 } },
   // rigged + clips (converted from FBX): roams with Idle / Sniff / Walk / Run blended by its speed
   dog: { file: 'german_shepherd.glb', fwd: 'z', size: 1.15, anim: 'Idle', idleAlt: 'Sniff', moveAnim: 'Walk', walkV: 1.3, runAnim: 'Run', runV: 4.6 }
 };
@@ -236,8 +236,8 @@ const STAGES = [
     sky: ['#070b1c', '#33406a', '#0c1020'], fog: ['#1f2742', 35, 230],
     hemi: ['#b4c3ff', '#2a2c20', 1.15], sun: ['#d6e0ff', 1.0, [-0.3, 0.7, -0.6]], moonDisc: true,
     floor: { glb: 'floor_trail.glb', ground: '#2f3324' }, edge: 'rocks',
-    pano: { file: 'gothic_hamlet', rot: 0.25, shift: 0.0, zoom: 1.4, sunU: 0.6 }, 
-    props: [{ file: 'elderbloom.glb', fit: ['x', 110], pos: [8, -0.15, -88], rotY: 0.2, groundAt: 1.0,
+    pano: { file: 'gothic_hamlet', rot: 0.25, shift: 0.0, zoom: 1.8, sunU: 0.6 }, 
+    props: [{ file: 'elderbloom.glb', fit: ['x', 110], pos: [8, 1.05, -88], rotY: 0.2, groundAt: 1.0,
       // landscape tiles nearest the arena slope up through the fight floor (a bare raised slab)
       dropMeshes: ['LandscapeComponent_43_1', 'LandscapeComponent_44_1', 'LandscapeComponent_45_1'] }],
     lights: [['#ffb46b', 1.4, [-WALL_X, 2.8, -1], 12, 'flicker']],
@@ -683,6 +683,60 @@ function loadGLB(url, onProgress) {
     url += (url.includes('?') ? '&' : '?') + 'v=' + ASSET_V;
     loader.load(url, resolve, (e) => { if (onProgress && e.total) onProgress(e.loaded / e.total); }, reject);
   });
+}
+// Models whose UVs were lost (all texels at 0,0): box-project new UVs in each mesh's own space so the
+// texture rides with the model; reps = texture repeats across the mesh's longest side
+function boxUV(root, reps) {
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const g = toFloatGeometry(o.geometry);
+    if (o.geometry.index) g.setIndex(o.geometry.index);
+    if (!g.attributes.normal) g.computeVertexNormals();
+    g.computeBoundingBox();
+    const sz = g.boundingBox.getSize(new THREE.Vector3()), tile = Math.max(sz.x, sz.y, sz.z) / reps;
+    const pos = g.attributes.position, nor = g.attributes.normal, uv = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) {
+      const ax = Math.abs(nor.getX(i)), ay = Math.abs(nor.getY(i)), az = Math.abs(nor.getZ(i));
+      const [a, b] = ay >= ax && ay >= az ? [pos.getX(i), pos.getZ(i)] : ax >= az ? [pos.getZ(i), pos.getY(i)] : [pos.getX(i), pos.getY(i)];
+      uv[i * 2] = a / tile; uv[i * 2 + 1] = b / tile;
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    o.geometry = g;
+    [].concat(o.material).forEach((m) => {
+      if (!m) return;
+      [m.map, m.normalMap].forEach((t) => { if (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; } });
+      if (m.normalMap) { m.normalMap = null; m.needsUpdate = true; }   // tangents no longer match the new UVs
+    });
+  });
+}
+// Furnace creatures: the crevices between the rock plates (darkest texels of the base map) glow as
+// molten lava via a generated emissive map; the plates get a warm basalt tint
+function emberize(m) {
+  const img = m.map && m.map.image;
+  m.emissive.set('#ff6a1a');
+  m.emissiveIntensity = 0.9;
+  if (m.color) m.color.multiply(new THREE.Color('#d8b8a0'));
+  if (!img || !img.width) return;
+  const S = Math.min(1024, img.width), cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const g = cv.getContext('2d');
+  g.drawImage(img, 0, 0, S, S);
+  const d = g.getImageData(0, 0, S, S), px = d.data;
+  for (let i = 0; i < px.length; i += 4) {
+    const L = (px[i] + px[i + 1] + px[i + 2]) / 3;
+    const k = Math.max(0, Math.min(1, (46 - L) / 30));        // deep cracks -> 1, plates -> 0
+    const h = k * k * (3 - 2 * k);
+    px[i] = 255 * h; px[i + 1] = 150 * h * h + 40 * h; px[i + 2] = 30 * h * h * h;
+  }
+  g.putImageData(d, 0, 0);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.flipY = m.map.flipY; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.offset.copy(m.map.offset); t.repeat.copy(m.map.repeat); t.channel = m.map.channel;
+  m.emissive.set('#ffffff');
+  m.emissiveMap = t;
+  m.userData.emberMap = true;
+  m.needsUpdate = true;
 }
 function std(params) { return liteMaterial(new THREE.MeshStandardMaterial(params)); }
 
@@ -2517,6 +2571,7 @@ async function getTemplate(type) {
     npcTemplates.set(type, loadGLB(N + def.file).then((gl) => {
       // Animals / creatures: diffuse only (no specular sheen); machines keep their shine
       prepareModel(gl.scene, { phong: true, matte: !NPC_SHINY.has(type), cast: !NPC_NO_SHADOW.has(type) });
+      if (def.boxUV) boxUV(gl.scene, def.boxUV);
       if (def.bright || def.ember) {
         gl.scene.traverse((o) => {
           if (!o.isMesh) return;
@@ -2524,7 +2579,7 @@ async function getTemplate(type) {
             if (!m || m.userData.tuned) return;
             m.userData.tuned = true;
             if (def.bright && m.color) m.color.multiplyScalar(def.bright);
-            if (def.ember && m.emissive) { m.emissive.set('#ff3a0c'); m.emissiveIntensity = 0.015; }
+            if (def.ember && m.emissive) emberize(m);
           });
         });
       }
@@ -3196,7 +3251,7 @@ function updateNPCs(dt) {
     const o = n.obj;
     n.t += dt;
     // faint furnace breath
-    if (n.emberMats) { const k = 0.016 + 0.01 * Math.sin(n.t * 1.9) + 0.004 * Math.sin(n.t * 7.3); n.emberMats.forEach((m) => { m.emissiveIntensity = k; }); }
+    if (n.emberMats) { const k = 0.5 + 0.22 * Math.sin(n.t * 1.9) + 0.08 * Math.sin(n.t * 7.3); n.emberMats.forEach((m) => { m.emissiveIntensity = k; }); }
     if (n.rig) updateProcRig(n, dt, c.mode === 'roam' ? (n.moveK || 0) : c.mode === 'patrol' && !n.roaring);
     if (c.mode === 'roam') {
       updateRoam(n, dt);
