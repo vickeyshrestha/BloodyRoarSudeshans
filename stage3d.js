@@ -84,7 +84,7 @@ const STAGES = [
     sky: ['#0c0626', '#7a3a8c', '#1a0c22'], fog: ['#3a1c48', 160, 1100],
     hemi: ['#d8c8ff', '#4a3a40', 1.75], sun: ['#ffe2c0', 1.35, [-0.4, 0.8, 0.5]],
     floor: { proc: 'concrete', ground: '#3a3a3e' }, edge: 'neon',
-    pano: { file: 'las_vegas', rot: 0.15, shift: -0.04, sunU: 0.72, ground: false }, 
+    pano: { file: 'las_vegas', rot: 0.15, shift: -0.04, zoom: 1.25, sunU: 0.72, ground: false }, 
     props: [
       { file: 'vegas.glb', fit: ['y', 13], pos: [12.5, 0, -26], rotY: -Math.PI / 2 - 0.5, ground: 0.0 }
     ],
@@ -484,7 +484,11 @@ function makeSky() {
           float rel = mod(atan(d.z, d.x) - camAz + 3.14159265, 6.28318531) - 3.14159265;
           vec2 uv = vec2(fract((camAz + rel * panoZoom) * 0.15915494 + 0.5 + panoRot),
                          clamp(asin(clamp(d.y, -1.0, 1.0)) * panoZoom * 0.31830989 + 0.5 + panoShift, 0.001, 0.999));
-          gl_FragColor = vec4(texture2D(pano, uv).rgb * panoTint, 1.0);
+          vec3 pc = texture2D(pano, uv).rgb;
+          // zoomed out far enough, the photo's left/right edges meet on screen: blend the seam over a soft
+          // band (mirrored right edge fading into the left edge, so both sides of the join match)
+          if (uv.x < 0.08) pc = mix(texture2D(pano, vec2(1.0 - uv.x, uv.y)).rgb, pc, smoothstep(0.0, 1.0, uv.x / 0.08));
+          gl_FragColor = vec4(pc * panoTint, 1.0);
           #include <colorspace_fragment>
           return;
         }
@@ -3297,19 +3301,19 @@ function makeProcRig(model, kind) {
   const rig = {
     kind,
     tail: pick(/^tail\d+$/),
-    // spine.004 is the T-rex's lower-jaw root (its rest pose is jaws wide open); posed separately
-    spine: pick(/^spine\d+$/).filter((b) => !(kind === 'trex' && b.name.replace(/[^A-Za-z0-9]/g, '') === 'spine004')),
+    // spine.004 -> .006 is the T-rex's lower jaw (sculpted wide open); posed separately, kept shut
+    spine: pick(/^spine\d+$/).filter((b) => !(kind === 'trex' && /^spine00[46]$/.test(b.name.replace(/[^A-Za-z0-9]/g, '')))),
     jaw: kind === 'trex' ? bones.spine004 : null,
+    jawTip: kind === 'trex' ? bones.spine006 : null,
     thighL: bones.thighL, thighR: bones.thighR, shinL: bones.shinL, shinR: bones.shinR,
     footL: bones.footL, footR: bones.footR,
     face: bones.face,
     phase: Math.random() * 10,
     roar: 0, nextRoar: 5 + Math.random() * 6
   };
-  const all = [...rig.tail, ...rig.spine, rig.thighL, rig.thighR, rig.shinL, rig.shinR, rig.footL, rig.footR, rig.face, rig.jaw].filter(Boolean);
-  // drool strands / spit bubble hang off the open jaws: only shown mid-roar
-  rig.drool = [];
-  if (rig.jaw) model.traverse((o) => { if (o.isMesh && /^(Cube|SpitBubble)/.test(o.name)) { o.visible = false; rig.drool.push(o); } });
+  const all = [...rig.tail, ...rig.spine, rig.thighL, rig.thighR, rig.shinL, rig.shinR, rig.footL, rig.footR, rig.face, rig.jaw, rig.jawTip].filter(Boolean);
+  // drool strands / spit bubble hang off the open jaws: hidden with the mouth shut
+  if (rig.jaw) model.traverse((o) => { if (o.isMesh && /^(Cube|SpitBubble)/.test(o.name)) o.visible = false; });
   all.forEach((b) => { b.userData.rest = b.quaternion.clone(); });
   rig.all = all;
   return all.length ? rig : null;
@@ -3348,11 +3352,9 @@ function updateProcRig(n, dt, moving) {
   r.spine.forEach((b, i) => poseBone(b, breath + (i > r.spine.length - 4 ? -roarK * 0.22 : 0), Math.sin(t * 0.5 + i * 0.3) * 0.02 * w, 0));
   poseBone(r.face, -roarK * 0.25 + breath, Math.sin(elapsed * 0.7) * 0.08 * (1 - roarK), 0);
   if (r.jaw) {
-    // jaws shut at rest (sculpted open: close by 0.58 rad), gape wide on the roar, a faint chew/pant otherwise
-    const open = Math.min(1, roarK * 1.6);
-    poseBone(r.jaw, -0.58 * (1 - open) + Math.max(0, Math.sin(elapsed * 0.9)) * 0.04 * (1 - open), 0, 0);
-    const show = open > 0.7;
-    if (r.drool.length && r.drool[0].visible !== show) r.drool.forEach((o) => { o.visible = show; });
+    // jaws shut (sculpted open): root closed 0.52 rad, tip bent back 0.18 so the lower jaw keeps its depth
+    poseBone(r.jaw, -0.52, 0, 0);
+    poseBone(r.jawTip, 0.18, 0, 0);
   }
 }
 
