@@ -36,8 +36,14 @@ const FIGHTERS = [
     humanSheet: true,
     sheetCoat: 0.3, // loose beach shirt: light fabric sway
     beastName: 'Ant',
+    // Ant: 14-pose chitin beast sheet + 8 dash-rush poses. Beast chain (confirmed contact): any 3rd
+    // strike fires the Mandible Rush - a rocket dash into 5 rapid strikes (0.15 s freeze each, hit or
+    // guard); the 5th sends them flying far, then a lunge, a skidding brake and recovery
+    beastSheet: true,
+    beastFinisher: 'zane',
+    beastExtra: ['_jump_punch', '_jump_kick', '_hit', '_zane1', '_zane2', '_zane3', '_zane4', '_zane5', '_zane6', '_zane7', '_zane8'],
     portraitSrc: 'assets/Nirbhaya.jpg',
-    desc: 'Armored chitinous brawler with serrated mandibles & rapid strikes.',
+    desc: 'Armored chitinous brawler: his Ant chains end in the Mandible Rush, a 5-hit rocket-dash barrage.',
     stats: { speed: 9, power: 6, range: 5, health: 98, jumpForce: -13.6, scale: 0.97 },
     palette: {
       skin: '#b07b5a',
@@ -358,7 +364,7 @@ function getFighterById(id) {
 // Preload multi-action PNG sprites from assets/sprites/
 // Actions: '' (idle), '_punch', '_kick' for both 'human' and 'beast' forms
 const SPRITE_CACHE = {};
-const SPRITE_VERSION = '17';
+const SPRITE_VERSION = '18';
 
 function preloadAllSprites() {
   const loadSpriteKey = (key) => {
@@ -529,6 +535,12 @@ const BEAST_FINISHERS = {
            reachDash: 55, juggleVy: [-9, -6, -5, -5],
            dmgTick: [2, 0.25], dmgFinal: [6, 0.6], launchVx: 17, launchVy: -9, launch: 50, stop: 0,
            freeze: 16, name: 'SCREW UPPER!', color: '#cfeeff' },
+  //  zane: Nirbhaya's Ant Mandible Rush (beast chain, any 3rd strike) - launches into a rocket dash,
+  //        5 rapid strikes on arrival (one per `tick`, 0.15 s freeze each = 12 sim frames, hit or
+  //        guard), the 5th knocks them far back; then a follow-through lunge, skidding brake, recover
+  zane: { su: 6, dash: 15, act: 36, rec: 12, hits: 5, tick: 7, range: 135, height: 210, top: 250, reachDash: 0,
+          dmgTick: [2, 0.25], dmgFinal: [7, 0.7], launchVx: 22, launchVy: -5, launch: 40, stop: 0,
+          freeze: 12, name: 'MANDIBLE RUSH!', color: '#9fb4ff' },
   //  slap: Dinesh's Ganesha Hundred Palm Barrage (beast chain, any 3rd strike) - leans in and unleashes
   //        8 open-palm slaps (one per `tick`), each freezing both fighters 0.15 s (freeze 12 sim
   //        frames, hit or guard); the 8th, a double-palm thrust, knocks the opponent far back
@@ -1322,6 +1334,29 @@ function drawSheetFighter(ctx, f, globalTime) {
           const p = Math.min(1, (fr - cfg.su - cfg.act) / cfg.rec);
           img = p < 0.55 ? pose('_tatsu4') || idle : idle;
           offsetX = 10 * (1 - p);
+        }
+      } else if (kindF === 'zane') {
+        // Mandible Rush phases (engine): launch -> dash -> strikes 1-2 / 3 / rush 4 / finisher 5 -> lunge -> brake -> recover
+        const ph = f.zPhase || 'launch', zt = f.zT || 0;
+        if (ph === 'launch') {
+          img = pose('_zane1') || idle;
+          sy = 1 - 0.05 * Math.min(1, zt / cfg.su); rot = 5 * deg;
+        } else if (ph === 'dash') {
+          img = pose('_zane2') || idle;
+          rot = 7 * deg; sx = 1.06; sy = 0.97; ghosts = true;
+        } else if (ph === 'strike') {
+          const seg = Math.min(4, f.finSeg || 0);
+          img = pose(['_zane2', '_zane2', '_zane3', '_zane4', '_zane5'][seg]) || idle;
+          offsetX = Math.sin(((zt % cfg.tick) / cfg.tick) * Math.PI) * 10;
+          rot = 5 * deg; ghosts = true;
+        } else if (ph === 'lunge') {
+          img = pose('_zane6') || idle;
+          rot = 6 * deg; ghosts = true;
+        } else if (ph === 'brake') {
+          img = pose('_zane7') || idle;
+          rot = -4 * deg * (1 - zt / 12);
+        } else {
+          img = pose('_zane8') || idle;
         }
       } else if (kindF === 'slap') {
         // Palm Barrage: startup -> slap 1 -> slap 2 -> barrage 3-4 -> barrage 5-6 -> thrust 7 -> finisher 8 -> recovery

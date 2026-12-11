@@ -1885,6 +1885,59 @@
       else if (fr > 160) endFinisher(f);
       return;
     }
+    if (kind === 'zane') {
+      // Mandible Rush (Nirbhaya's Ant), phase-driven so the strikes always start on arrival:
+      // launch -> dash (rocket forward) -> strike x5 (one per `tick`) -> lunge -> brake -> recover
+      if (f.stateFrame === 1) { f.zPhase = 'launch'; f.zT = 0; }
+      f.zT++;
+      const ph = f.zPhase;
+      const gap = Math.abs(opponent.x - f.x);
+      if (ph === 'launch') {
+        f.vx = 0;
+        if (f.zT >= cfg.su) {
+          f.zPhase = 'dash'; f.zT = 0;
+          spawnDust(f.x, STAGE.groundY);
+          spawnDust(f.x - f.facing * 26, STAGE.groundY);
+          SoundFX.playFinisher('spin');
+        }
+      } else if (ph === 'dash') {
+        f.vx = f.facing * cfg.dash;
+        if (f.zT % 3 === 0) spawnDust(f.x - f.facing * 30, STAGE.groundY);
+        checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+        if (f.hasHitThisAttack || gap < 100 || f.zT > 30) {
+          if (f.hasHitThisAttack) f.finHits++;
+          f.zPhase = 'strike'; f.zT = 0;
+        }
+      } else if (ph === 'strike') {
+        // stay glued to them (they're rocked back a little by each strike)
+        f.vx = (opponent.x - f.facing * 96 - f.x) * 0.5 + (opponent.vx || 0);
+        if (f.zT % cfg.tick === 0) {
+          if (f.finSeg >= cfg.hits - 1) {
+            f.zPhase = 'lunge'; f.zT = 0; f.vx = f.facing * 7;
+          } else {
+            f.finSeg++;
+            f.hasHitThisAttack = false;
+            SoundFX.playFinisher('whiff');
+          }
+        }
+        if (f.zPhase === 'strike' && !f.hasHitThisAttack) {
+          checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+          if (f.hasHitThisAttack) f.finHits++;
+        }
+      } else if (ph === 'lunge') {
+        f.vx *= 0.9;
+        if (f.zT >= 8) { f.zPhase = 'brake'; f.zT = 0; }
+      } else if (ph === 'brake') {
+        f.vx *= 0.82;
+        if (f.zT % 3 === 0) spawnDust(f.x + f.facing * 20, STAGE.groundY);
+        if (f.zT >= 12) { f.zPhase = 'recover'; f.zT = 0; f.vx = 0; }
+      } else if (ph === 'recover') {
+        f.vx = 0;
+        if (f.zT >= cfg.rec) endFinisher(f);
+      }
+      if (f.stateFrame > 200) endFinisher(f);
+      return;
+    }
     if (kind === 'slap') {
       // Hundred Palm Barrage (Dinesh's Ganesha): planted stance, 8 slaps (one per `tick`, re-armed),
       // creeping forward to stay on them; the 8th is the double-palm finisher
@@ -2282,7 +2335,7 @@
       const kind = fighter.finKind || fighter.data.beastFinisher;
       const cfg = BEAST_FINISHERS[kind];
       // Hurricane Kick: the 4th rotation is the finisher kick whatever connected before it
-      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' || kind === 'btiger' ? (fighter.finSeg || 0) >= 2 : kind === 'screw' || kind === 'beak' ? (fighter.finSeg || 0) >= 4 : kind === 'slap' ? (fighter.finSeg || 0) >= 7 : (fighter.finHits || 0) >= cfg.hits - 1;
+      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' || kind === 'btiger' ? (fighter.finSeg || 0) >= 2 : kind === 'screw' || kind === 'beak' ? (fighter.finSeg || 0) >= 4 : kind === 'slap' ? (fighter.finSeg || 0) >= 7 : kind === 'zane' ? (fighter.finSeg || 0) >= 4 : (fighter.finHits || 0) >= cfg.hits - 1;
       const d = final ? cfg.dmgFinal : cfg.dmgTick;
       return {
         startup: cfg.su,
@@ -2305,6 +2358,7 @@
         screw: kind === 'screw',
         beak: kind === 'beak',
         slap: kind === 'slap',
+        zane: kind === 'zane',
         freeze: cfg.freeze || 0,   // fighter-only freeze per connecting hit (sim frames)
         kind,
         color: cfg.color
@@ -2766,6 +2820,8 @@
         if (!f.slamLanded || f.slamFrame > cfg.act) return null;
       } else if (fk === 'beak') {
         if (f.beakPhase !== 'dive' && f.beakPhase !== 'peck') return null;
+      } else if (fk === 'zane') {
+        if (f.zPhase !== 'dash' && f.zPhase !== 'strike') return null;
       } else if (f.stateFrame < cfg.su || f.stateFrame >= cfg.su + cfg.act) return null;
       // reaches a little behind the hips (spinning body / sprawling bulk) and far ahead
       const back = 30 * s, w = cfg.range * s + back, h = cfg.height * s;
@@ -2867,6 +2923,7 @@
       }
       // a guarded flying knee still shoves them back across the floor
       if (spec.tiger) defender.guardSlide = attacker.facing * (spec.launch ? 7 : 5.5);
+      if (spec.zane) defender.guardSlide = attacker.facing * (spec.launch ? 8 : 2);
       if (spec.beak) defender.guardSlide = attacker.facing * (spec.launch ? 7 : 2.5);
       if (spec.slap) {
         defender.guardSlide = attacker.facing * (spec.launch ? 8 : 1.6);
@@ -2943,6 +3000,13 @@
         defender.vx = attacker.facing * BEAST_FINISHERS[spec.kind].kneeVx;
         defender.vy = Math.min(defender.vy || 0, -2.2);
         shakeFrames = Math.max(shakeFrames, 10);
+        shakeIntensity = Math.max(shakeIntensity, 3);
+      } else if (spec.zane && !spec.launch) {
+        // rush strikes 1-4: rocked back a little each, stunned for the next one
+        defender.hitstunFrames = Math.max(defender.hitstunFrames, 26);
+        defender.vx = attacker.facing * 2.6;
+        spawnHitSparks(impactX, impactY, '#cfd8ff', 10);
+        shakeFrames = Math.max(shakeFrames, 8);
         shakeIntensity = Math.max(shakeIntensity, 3);
       } else if (spec.slap && !spec.launch) {
         // palm slaps 1-7: rocked back half a step each, stunned through the barrage
