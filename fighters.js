@@ -523,10 +523,12 @@ const BEAST_FINISHERS = {
            reachDash: 55, juggleVy: [-9, -6, -5, -5],
            dmgTick: [2, 0.25], dmgFinal: [6, 0.6], launchVx: 17, launchVy: -9, launch: 50, stop: 0,
            freeze: 16, name: 'SCREW UPPER!', color: '#cfeeff' },
-  //  beak: Krishna's Rooster Beak Rush (beast chain, any 3rd strike) - wings spread, he launches
-  //        diagonally up, aims, then rushes the opponent: 5 pecking strikes (one per `tick`, 0.2 s
-  //        freeze each, hit or guard); the 5th knocks them far back; then brake, descend, recover
-  beak: { su: 7, aim: 12, act: 40, rec: 14, hits: 5, tick: 8, leap: -7, drive: 3, rush: 8.5, range: 150, height: 300, top: 280,
+  //  beak: Krishna's Rooster Beak Rush (beast chain, any 3rd strike) - wings spread, he flies BACK and
+  //        UP to an apex (apex px above the floor, ~2x a fighter's height), hangs while aiming, then
+  //        dives at the opponent like a missile: 5 pecking strikes (one per `tick`, 0.2 s freeze each,
+  //        hit or guard); the 5th knocks them far back; then brake, descend, recover
+  beak: { su: 7, riseT: 24, back: 130, apex: 330, aimT: 9, dive: 17, act: 40, rec: 14, hits: 5, tick: 8, rush: 8.5,
+          range: 150, height: 300, top: 280,
           reachDash: 150, dmgTick: [2, 0.25], dmgFinal: [6, 0.6], launchVx: 18, launchVy: -5, launch: 40, stop: 0,
           freeze: 16, name: 'BEAK RUSH!', color: '#ffb347' },
   //  shoryu: Vickey's Rising Dragon uppercut (human chain, 3rd input a punch) - invincible crouch,
@@ -1310,26 +1312,35 @@ function drawSheetFighter(ctx, f, globalTime) {
           offsetX = 10 * (1 - p);
         }
       } else if (kindF === 'beak') {
-        // Beak Rush: launch -> aim (wings wide) -> pecks 1-2 / 3-4 -> finisher 5 -> brake -> descend -> recover
-        const rushAt = cfg.su + cfg.aim, hitEnd = rushAt + cfg.act;
-        if (fr < cfg.su) {
-          const p = fr / cfg.su;
+        // Beak Rush phases (set by the engine): crouch -> rise (back & up) -> aim -> missile dive ->
+        // pecks 1-2 / 3-4 / finisher 5 -> brake -> descend -> recover
+        const ph = f.beakPhase || 'crouch', bt = f.beakT || 0;
+        pivotY = 0.45;   // turn about the chest (fraction of the sprite height), not the feet
+        if (ph === 'crouch') {
+          const p = Math.min(1, bt / cfg.su);
           img = pose('_beak1') || idle;
           sy = 1 - 0.07 * p; sx = 1 + 0.04 * p;
-        } else if (fr < rushAt) {
-          img = (f.vy || 0) < -2.5 ? pose('_beak1') || idle : pose('_beak2') || idle;
-          rot = -7 * deg; ghosts = true;
-        } else if (fr < hitEnd) {
-          const rel = fr - rushAt;
-          const seg = Math.min(4, Math.floor(rel / cfg.tick));
-          img = pose(seg < 2 ? '_beak3' : seg < 4 ? '_beak4' : '_beak5') || idle;
-          const k = (rel % cfg.tick) / cfg.tick;
-          offsetX = Math.sin(k * Math.PI) * 12;      // each peck snaps forward
-          rot = 4 * deg;
+        } else if (ph === 'rise') {
+          img = pose('_beak1') || idle;
+          rot = -14 * deg;            // flying back and up, chest leading
           ghosts = true;
-        } else if (fr < hitEnd + 8) {
+        } else if (ph === 'aim') {
+          img = pose('_beak2') || idle;
+          rot = (f.beakAng || 0) * Math.min(1, bt / 4);   // swings the beak onto the target
+        } else if (ph === 'dive') {
+          img = pose('_beak2') || idle;
+          rot = f.beakAng || 0;       // the whole body points down the flight line
+          sx = 1.06; sy = 0.96;
+          ghosts = true;
+        } else if (ph === 'peck') {
+          const seg = Math.min(4, f.finSeg || 0);
+          img = pose(seg < 2 ? '_beak3' : seg < 4 ? '_beak4' : '_beak5') || idle;
+          offsetX = Math.sin(((bt % cfg.tick) / cfg.tick) * Math.PI) * 12;   // each peck snaps forward
+          rot = (f.beakAng || 0) + 3 * deg;
+          ghosts = true;
+        } else if (ph === 'brake') {
           img = pose('_beak6') || idle;
-          rot = -5 * deg;
+          rot = -6 * deg;
         } else {
           img = airborne ? pose('_beak7') || idle : pose('_beak8') || idle;
           if (!airborne) sy = 0.97;
