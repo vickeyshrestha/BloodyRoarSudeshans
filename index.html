@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>Bloody Roar: Sudeshans</title>
-  <link rel="stylesheet" href="style.css?v=20261216c" />
+  <link rel="stylesheet" href="style.css?v=20261216d" />
 </head>
 <body>
   <!-- Launch sequence (intro.js): presents card -> SUDESHANS ROAR title -> press start -> main menu -->
@@ -178,7 +178,7 @@
             <span class="title-bloody">BLOODY ROAR</span>
             <span class="title-sub">SUDESHANS EDITION</span>
           </h1>
-          <p class="title-tagline">Unleash your inner beast. 5-Stage Arcade. 3D Arenas. One Champion.</p>
+          <p class="title-tagline">Unleash your inner beast. 10-Stage Arcade. 3D Arenas. One Champion.</p>
 
           <button id="btn-start" class="arcade-btn primary pulse-btn">START</button>
           <p class="pc-notice">Plays best on PC with a keyboard (mobile touch controls also supported).</p>
@@ -203,7 +203,7 @@
           <div class="arcade-kicker">CLASS OF 2004 &bull; SELECT MODE</div>
           <h2 class="menu-title">MAIN MENU</h2>
           <div class="menu-buttons">
-            <button id="btn-mode-arcade" class="arcade-btn primary">ARCADE MODE (5 STAGES)</button>
+            <button id="btn-mode-arcade" class="arcade-btn primary">ARCADE MODE (10 STAGES)</button>
             <button id="btn-mode-versus" class="arcade-btn primary pc-only">VERSUS (2 PLAYERS)</button>
             <div id="versus-note" class="versus-note pc-only"></div>
             <button id="btn-mode-options" class="arcade-btn secondary">OPTIONS</button>
@@ -313,6 +313,13 @@
         </div>
       </div>
 
+      <!-- Arcade Mode briefing: shown every time Arcade is chosen (10 fighters, the Creator as Final Boss) -->
+      <div id="arcade-intro-screen" class="screen-overlay hidden">
+        <div class="arcade-intro-glow"></div>
+        <img class="arcade-intro-banner" src="assets/arcade_banner.webp?v=1" alt="Sudeshans Roar Arcade Mode: you will face 10 fighters throughout this stage. The Creator himself awaits as the Final Boss!" />
+        <div class="arcade-intro-prompt">PRESS START / TAP TO CONTINUE</div>
+      </div>
+
       <!-- Tekken / Bloody Roar Style Fantasy Prologue -->
       <div id="story-screen" class="screen-overlay hidden">
         <div class="story-vignette"></div>
@@ -408,7 +415,7 @@
       <!-- Final Boss Challenge Overlay -->
       <div id="boss-challenge-screen" class="screen-overlay hidden">
         <div class="boss-challenge-card">
-          <div class="arcade-kicker boss-kicker">STAGE 5 OF 5 &bull; FINAL STAGE</div>
+          <div class="arcade-kicker boss-kicker">STAGE 10 OF 10 &bull; FINAL STAGE</div>
           <h2 class="boss-challenge-title">HERE COMES THE FINAL BOSS!</h2>
           <canvas id="boss-challenge-canvas" width="150" height="150" class="boss-portrait"></canvas>
           <div class="boss-challenge-name">VICKEY SHRESTHA</div>
@@ -494,9 +501,9 @@
   <script src="fighters.js?v=20261216f"></script>
   <script src="weather.js?v=20261209"></script>
   <script src="intro.js?v=20261216a"></script>
-  <script src="ai.js?v=20261216a"></script>
+  <script src="ai.js?v=20261216b"></script>
   <script src="gamepad.js?v=20261214a"></script>
-  <script src="engine.js?v=20261216m"></script>
+  <script src="engine.js?v=20261216n"></script>
   <script type="importmap">{ "imports": { "three": "./lib/three/three.module.min.js" } }</script>
   <script type="module" src="stage3d.js?v=20261216b"></script>
 </body>

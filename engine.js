@@ -315,6 +315,7 @@
   let shakeIntensity = 0;
   let roundNumber = 1;
   let arcadeStage = 1;
+  const ARCADE_FINAL = 10;   // 10-stage ladder: Stage 10 is the Final Boss (Vickey)
   let arcadeOpponents = [];
   let arcadeScore = 0;
   let arcadeStartTime = 0;
@@ -497,6 +498,10 @@
   function handleMenuKey(code) {
     if (gameMode === 'TITLE' && (code === 'Enter' || code === 'Space')) {
       goToMenu();
+    } else if (gameMode === 'ARCADE_INTRO' && (code === 'Enter' || code === 'Space')) {
+      goToStory();
+    } else if (gameMode === 'ARCADE_INTRO' && code === 'Escape') {
+      goToMenu();
     } else if (gameMode === 'STORY' && (code === 'Enter' || code === 'Space')) {
       continueFromStory();
     } else if (gameMode === 'SELECT') {
@@ -555,8 +560,20 @@
   });
   btnModeArcade.addEventListener('click', () => {
     versusMode = false;
-    goToStory();
+    goToArcadeIntro();
   });
+  // Arcade Mode briefing banner: shown every time Arcade is chosen; any key / tap continues
+  const arcadeIntroScreen = document.getElementById('arcade-intro-screen');
+  function goToArcadeIntro() {
+    SoundFX.playMenuConfirm();
+    gameMode = 'ARCADE_INTRO';
+    hudEl.classList.add('hidden');
+    showOnlyScreen(arcadeIntroScreen);
+    arcadeIntroScreen.classList.remove('intro-in');
+    void arcadeIntroScreen.offsetWidth;
+    arcadeIntroScreen.classList.add('intro-in');
+  }
+  if (arcadeIntroScreen) arcadeIntroScreen.addEventListener('click', () => { if (gameMode === 'ARCADE_INTRO') goToStory(); });
 
   // 2-player VERSUS (PC only, needs at least one controller)
   const btnModeVersus = document.getElementById('btn-mode-versus');
@@ -1006,6 +1023,7 @@
       adminPanelScreen,
       leaderboardScreen,
       storyScreen,
+      document.getElementById('arcade-intro-screen'),
       selectScreen,
       vsScreen,
       stageSelectScreen,
@@ -1457,23 +1475,16 @@
     liveMatchScore = 0;
     arcadeStartTime = Date.now();
     OnlineManager.logPlayerVisit({ playerName, mode: 'arcade', fighterId: playerFighter.id });
-    const nonBossPool = FIGHTERS.filter((f) => f.id !== playerFighter.id && f.id !== 'vickey');
-    // Shuffle non-boss pool for the middle stages
-    for (let i = nonBossPool.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [nonBossPool[i], nonBossPool[j]] = [nonBossPool[j], nonBossPool[i]];
-    }
+    // 10-stage ladder. Stage 1: Sunmaya, Suwas or Vickey at random (never the player's own fighter).
+    // Stages 2-9: shuffled roster, no mirror matches and no repeats. Stage 10: Vickey, the Final Boss
+    // (the only fighter who can appear twice, and the only mirror - when the player is Vickey).
     const boss = getFighterById('vickey');
-    if (playerFighter.id !== 'vickey') {
-      // Vickey opens the ladder (Stage 1) and closes it as the Final Boss
-      arcadeOpponents = [boss, nonBossPool[0], nonBossPool[1], nonBossPool[2], boss];
-    } else {
-      // Playing as Vickey: no Stage 1 mirror - start against the next fighter in roster order,
-      // the mirror waits at the end as the Final Boss
-      const first = FIGHTERS.find((f) => f.id !== 'vickey');
-      const rest = nonBossPool.filter((f) => f !== first);
-      arcadeOpponents = [first, rest[0], rest[1], rest[2], boss];
-    }
+    const openers = ['sunmaya', 'suwas', 'vickey'].filter((id) => id !== playerFighter.id).map(getFighterById).filter(Boolean);
+    const first = openers[Math.floor(Math.random() * openers.length)];
+    const pool = shuffleArray(FIGHTERS.filter((f) => f.id !== playerFighter.id && f.id !== 'vickey' && f !== first));
+    const middle = [];
+    for (let i = 0; middle.length < ARCADE_FINAL - 2 && pool.length; i++) middle.push(pool[i % pool.length]);
+    arcadeOpponents = [first, ...middle, boss];
     arcadeStage = 1;
     stageDeck = [];
     nextStageIdx = typeof firstStageIdx === 'number' ? firstStageIdx : null;
@@ -1539,7 +1550,7 @@
     p1 = createFighterState(f1Data, 260, 1, false);
     p2 = createFighterState(f2Data, 700, -1, !versusMode);
     document.body.classList.toggle('versus-match', versusMode);
-    if (arcadeStage === 5) {
+    if (arcadeStage === ARCADE_FINAL) {
       p2.maxHealth = Math.round(p2.maxHealth * 2.0);
       p2.health = p2.maxHealth;
       p2.trailHealth = p2.maxHealth;
@@ -1551,7 +1562,7 @@
 
     if (vsStageBadge) {
       vsStageBadge.textContent =
-        arcadeStage === 5 ? 'FINAL STAGE • CLASS BOSS' : `STAGE ${arcadeStage} OF 5`;
+        arcadeStage === ARCADE_FINAL ? 'FINAL STAGE • CLASS BOSS' : `STAGE ${arcadeStage} OF ${ARCADE_FINAL}`;
       vsStageBadge.textContent += ` • ${stageName(currentStageIdx)}`;
       if (versusMode) vsStageBadge.textContent = `VERSUS • PLAYER 1 vs PLAYER 2 • ${stageName(currentStageIdx)}`;
     }
@@ -1559,7 +1570,7 @@
     document.getElementById('vs-p1-beast').textContent = `BEAST: ${f1Data.beastName.toUpperCase()}`;
     document.getElementById('vs-p2-name').textContent =
       versusMode ? `P2 ${f2Data.name.toUpperCase()}`
-      : arcadeStage === 5 ? `BOSS: ${f2Data.name.toUpperCase()}` : f2Data.name.toUpperCase();
+      : arcadeStage === ARCADE_FINAL ? `BOSS: ${f2Data.name.toUpperCase()}` : f2Data.name.toUpperCase();
     document.getElementById('vs-p2-beast').textContent = `BEAST: ${f2Data.beastName.toUpperCase()}`;
     const vsP1Canvas = document.getElementById('vs-p1-canvas');
     const vsP2Canvas = document.getElementById('vs-p2-canvas');
@@ -1646,7 +1657,7 @@
 
     const roundTitle =
       roundNumber === 1 ? 'ROUND 1' : roundNumber === 2 ? 'ROUND 2' : 'FINAL ROUND';
-    const subTitle = versusMode ? 'VERSUS' : arcadeStage === 5 ? 'FINAL STAGE' : `STAGE ${arcadeStage}`;
+    const subTitle = versusMode ? 'VERSUS' : arcadeStage === ARCADE_FINAL ? 'FINAL STAGE' : `STAGE ${arcadeStage}`;
     showBanner(roundTitle, subTitle, SIM_HZ * 2);
     SoundFX.playRoundAnnounce(roundNumber);
   }
@@ -2334,8 +2345,8 @@
     if (f.sideEvade > 0) f.sideEvade--;
     if (f.sideBurst > 0) f.sideBurst--;
     if (f.drillInvuln > 0) f.drillInvuln--;
-    // Final Boss (Vickey at Stage 5): the beast meter keeps refilling (~5 per second)
-    if (f.isCPU && !versusMode && arcadeStage === 5 && !f.isBeast && f.state !== 'ko') f.beastGauge = Math.min(100, f.beastGauge + 0.06);
+    // Final Boss (Vickey at Stage 10): the beast meter keeps refilling (~5 per second)
+    if (f.isCPU && !versusMode && arcadeStage === ARCADE_FINAL && !f.isBeast && f.state !== 'ko') f.beastGauge = Math.min(100, f.beastGauge + 0.06);
     if (f.state === 'ko' || f.state === 'victory') return;
     if (f.state === 'drill_up' || f.state === 'drill_dive' || f.state === 'drill_land') {
       updateDrillTalon(f, opponent);
@@ -2611,7 +2622,7 @@
       getAttackSpec, STAGE,
       difficulty: gameOptions.difficulty || 'medium',
       arcadeStage,
-      isBoss: arcadeStage === 5 && cpu === p2
+      isBoss: arcadeStage === ARCADE_FINAL && cpu === p2
     });
   }
 
@@ -3048,9 +3059,9 @@
       if (p1Won) {
         arcadeScore = Math.max(arcadeScore, liveMatchScore) + 500 + Math.round(p1.health * 5);
         liveMatchScore = arcadeScore;
-        if (arcadeStage < 5) {
+        if (arcadeStage < ARCADE_FINAL) {
           gameMode = 'POST_MATCH_BANNER';
-          showBanner('YOU WIN!', `ADVANCING TO ${arcadeStage + 1 === 5 ? 'FINAL STAGE' : `STAGE ${arcadeStage + 1}`}`, 240);
+          showBanner('YOU WIN!', `ADVANCING TO ${arcadeStage + 1 === ARCADE_FINAL ? 'FINAL STAGE' : `STAGE ${arcadeStage + 1}`}`, 240);
           SoundFX.playWin();
           postMatchCallback = () => {
             arcadeStage++;
@@ -3102,7 +3113,7 @@
           hudEl.classList.add('hidden');
           showMatchEndScreen(
             'GAME OVER',
-            `${p2.data.name} (Beast: ${p2.data.beastName}) defeated you on ${arcadeStage === 5 ? 'Final Stage' : `Stage ${arcadeStage}`}!`
+            `${p2.data.name} (Beast: ${p2.data.beastName}) defeated you on ${arcadeStage === ARCADE_FINAL ? 'Final Stage' : `Stage ${arcadeStage}`}!`
           );
         };
       }
@@ -3466,8 +3477,8 @@
 
       const stageBadge = document.getElementById('stage-badge');
       if (stageBadge) {
-        stageBadge.textContent = versusMode ? 'VERSUS' : arcadeStage === 5 ? 'FINAL STAGE' : `STAGE ${arcadeStage}`;
-        stageBadge.classList.toggle('boss', arcadeStage === 5);
+        stageBadge.textContent = versusMode ? 'VERSUS' : arcadeStage === ARCADE_FINAL ? 'FINAL STAGE' : `STAGE ${arcadeStage}`;
+        stageBadge.classList.toggle('boss', arcadeStage === ARCADE_FINAL);
       }
     }
 
@@ -3924,7 +3935,7 @@
   // ---- Tekken-style world camera ----
   let lastInFightClass = null;
   // Test hook (only with ?debug=1 in the URL)
-  if (/[?&]debug=1/.test(location.search)) window.__br = { get p1() { return p1; }, get p2() { return p2; }, get view() { return VIEW; }, blockFx() { spawnBlockDust(p1.x + 34, p1.y - 130, -1); } };
+  if (/[?&]debug=1/.test(location.search)) window.__br = { get p1() { return p1; }, get p2() { return p2; }, get view() { return VIEW; }, get ladder() { return arcadeOpponents.map((f) => f.id); }, get stage() { return arcadeStage; }, blockFx() { spawnBlockDust(p1.x + 34, p1.y - 130, -1); } };
   function isFightView() {
     return (
       !!p1 &&
@@ -4161,7 +4172,7 @@
     if (gameMode === 'VS') {
       vsTimer--;
       if (vsTimer <= 0) {
-        if (arcadeStage === 5) showBossChallenge();
+        if (arcadeStage === ARCADE_FINAL) showBossChallenge();
         else startRound();
       }
     }

@@ -31,9 +31,8 @@
     hard:   { reactionTimeMs: 190, aggressionWeight: 0.56, blockChance: 0.6,  whiffPunishChance: 0.66, comboLengthMax: 3, sidestepChance: 0.18, attackGapMs: 330, adapt: 0.85, beastIQ: 1.0 },
     brutal: { reactionTimeMs: 150, aggressionWeight: 0.66, blockChance: 0.74, whiffPunishChance: 0.85, comboLengthMax: 3, sidestepChance: 0.24, attackGapMs: 260, adapt: 1.0, beastIQ: 1.2 }
   };
-  // Arcade ramp: each stage after Stage 1 gets a little sharper (the Stage 5 boss also jumps a tier)
+  // Arcade ramp: each stage after Stage 1 gets a little sharper (the Stage 10 boss is fixed at Hard)
   const AI_STAGE_RAMP = { reactionTimeMs: -12, aggressionWeight: 0.03, blockChance: 0.03, whiffPunishChance: 0.04, attackGapMs: -25 };
-  const BOSS_TIER = { easy: 'medium', normal: 'hard', medium: 'hard', hard: 'brutal', brutal: 'brutal' };
   const SIM_HZ = 80; // fallback; the engine publishes window.GAME_SIM_HZ
 
   const S = {
@@ -47,9 +46,11 @@
 
   function tuningFor(env) {
     let diff = env.difficulty || 'medium';
-    if (env.isBoss) diff = BOSS_TIER[diff] || 'hard';
+    // the Final Boss (Vickey, Stage 10) always fights on Hard, whatever difficulty was picked
+    if (env.isBoss) return Object.assign({}, AI_TUNING.hard);
     const base = AI_TUNING[diff] || AI_TUNING.medium;
-    const k = Math.max(0, (env.arcadeStage || 1) - 1);
+    // arcade ramp spread over the 10-stage ladder (Stage 9 is as sharp as the old Stage 5)
+    const k = Math.max(0, (env.arcadeStage || 1) - 1) * 4 / 8;
     const T = {};
     for (const key in base) T[key] = base[key] + (AI_STAGE_RAMP[key] || 0) * k;
     T.aggressionWeight = Math.min(0.85, T.aggressionWeight);

@@ -2662,3 +2662,56 @@ body.versus-match #hud-score-box { display: none; }
 #arcade-frame.filter-trinitron #stage3d-canvas {
   filter: contrast(1.039) saturate(1.078) brightness(1.02);
 }
+
+/* ---------------------------------------------------------------------------
+   Arcade Mode briefing banner (between the mode menu and the prologue)
+   --------------------------------------------------------------------------- */
+#arcade-intro-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(10px, 3vh, 28px);
+  background: radial-gradient(ellipse at 50% 45%, #2a0d06 0%, #0b0507 62%, #040205 100%);
+  cursor: pointer;
+  overflow: hidden;
+}
+#arcade-intro-screen.hidden { display: none; }
+.arcade-intro-glow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 50%, rgba(255, 110, 30, 0.22), transparent 60%);
+  animation: arcadeIntroPulse 2.4s ease-in-out infinite;
+  pointer-events: none;
+}
+.arcade-intro-banner {
+  position: relative;
+  width: min(94%, 1180px);
+  max-height: 78%;
+  object-fit: contain;
+  filter: drop-shadow(0 0 26px rgba(255, 90, 20, 0.45)) drop-shadow(0 10px 30px rgba(0, 0, 0, 0.8));
+  user-select: none;
+  -webkit-user-drag: none;
+}
+#arcade-intro-screen.intro-in .arcade-intro-banner { animation: arcadeIntroSlam 0.55s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.arcade-intro-prompt {
+  position: relative;
+  font-family: inherit;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  font-size: clamp(11px, 1.6vw, 18px);
+  color: #ffd27a;
+  text-shadow: 0 0 10px rgba(255, 120, 30, 0.9), 0 2px 0 #000;
+  animation: arcadeIntroBlink 1.1s steps(2, start) infinite;
+}
+@keyframes arcadeIntroSlam {
+  0% { transform: scale(1.35); opacity: 0; filter: blur(6px); }
+  100% { transform: scale(1); opacity: 1; filter: drop-shadow(0 0 26px rgba(255, 90, 20, 0.45)) drop-shadow(0 10px 30px rgba(0, 0, 0, 0.8)); }
+}
+@keyframes arcadeIntroPulse { 0%, 100% { opacity: 0.6; } 50% { opacity: 1; } }
+@keyframes arcadeIntroBlink { to { visibility: hidden; } }
+/* portrait phones: the banner spans the full width (its spikes may kiss the edges) */
+@media (orientation: portrait) and (max-width: 900px) {
+  .arcade-intro-banner { width: 100%; max-height: none; }
+  .arcade-intro-prompt { font-size: 13px; }
+}
