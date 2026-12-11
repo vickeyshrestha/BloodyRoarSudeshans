@@ -1716,6 +1716,7 @@
   }
 
   function showBeastActivateBanner(fighterData, isPlayer2 = false) {
+    return;   // the side beast-name banners (red P1 / blue P2) are switched off
     const banner = isPlayer2 ? p2BeastBanner : p1BeastBanner;
     const nameEl = isPlayer2 ? p2BeastBannerName : p1BeastBannerName;
     const portraitEl = isPlayer2 ? p2BeastPortrait : p1BeastPortrait;
@@ -1882,6 +1883,52 @@
       }
       if (fr >= cfg.su + cfg.act + cfg.rec && f.y >= STAGE.groundY) endFinisher(f);
       else if (fr > 160) endFinisher(f);
+      return;
+    }
+    if (kind === 'beak') {
+      // Beak Rush (Krishna's Rooster): crouch, spring diagonally up with the wings spread, aim, then
+      // rush the opponent and hang on them for 5 pecks (one per `tick`, each re-armed), finisher on
+      // the 5th; brake backwards, descend, recover on landing
+      const fr = f.stateFrame;
+      const rushAt = cfg.su + cfg.aim, hitEnd = rushAt + cfg.act;
+      if (fr < cfg.su) {
+        f.vx = 0;
+      } else if (fr < rushAt) {
+        if (fr === cfg.su) {
+          f.vy = cfg.leap;
+          f.vx = f.facing * cfg.drive;
+          spawnDust(f.x, STAGE.groundY);
+          spawnDust(f.x - f.facing * 22, STAGE.groundY);
+          SoundFX.playFinisher('hop');
+          SoundFX.playTransformVoice('krishna');    // a battle crow as he takes off
+        }
+      } else if (fr < hitEnd) {
+        // home in on a point just in front of their head and ride along with them while pecking
+        const tx = opponent.x - f.facing * 78, ty = Math.min(opponent.y, STAGE.groundY) - 70;
+        const dx = tx - f.x, dy = ty - f.y, d = Math.hypot(dx, dy) || 1;
+        const sp = Math.min(cfg.rush, d);
+        f.vx = (dx / d) * sp + (opponent.vx || 0) * 0.8;
+        f.vy = (dy / d) * sp - STAGE.gravity;      // physics adds gravity back: a controlled flight
+        const rel = fr - rushAt;
+        f.finSeg = Math.min(cfg.hits - 1, Math.floor(rel / cfg.tick));
+        if (rel % cfg.tick === 0) {
+          f.hasHitThisAttack = false;
+          SoundFX.playFinisher('spin');
+        }
+        if (!f.hasHitThisAttack) {
+          checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+          if (f.hasHitThisAttack) { f.finHits++; f.finTick = fr; }
+        }
+      } else if (fr === hitEnd) {
+        f.vx = -f.facing * 3;      // brake: wings flare, a short backward hop
+        f.vy = Math.min(f.vy, -3);
+      } else if (f.y >= STAGE.groundY) {
+        f.vx *= 0.6;
+      }
+      if (fr > hitEnd + 4 && f.y >= STAGE.groundY) {
+        f.finLand = (f.finLand || 0) + 1;
+        if (f.finLand >= cfg.rec) endFinisher(f);
+      } else if (fr > 170) endFinisher(f);
       return;
     }
     if (kind === 'screw') {
@@ -2073,7 +2120,8 @@
   function beginAttack(f, type, grounded, opponent) {
     const ct = chainType(f);
     f.chainStep = 0;
-    if (ct && grounded) {
+    if (ct && grounded && !/^low_/.test(type)) {
+      // (a crouching strike can't fire the special either)
       // f.beeChain counts CONFIRMED contacts (hit or block) inside the chain window - it is raised in
       // checkAttackHit, never here. Two connected strikes + this 3rd input = the finisher; whiffs
       // reset it, so swinging at air can never bank a raw finisher.
@@ -2178,7 +2226,7 @@
       const kind = fighter.finKind || fighter.data.beastFinisher;
       const cfg = BEAST_FINISHERS[kind];
       // Hurricane Kick: the 4th rotation is the finisher kick whatever connected before it
-      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' || kind === 'btiger' ? (fighter.finSeg || 0) >= 2 : kind === 'screw' ? (fighter.finSeg || 0) >= 4 : (fighter.finHits || 0) >= cfg.hits - 1;
+      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' || kind === 'btiger' ? (fighter.finSeg || 0) >= 2 : kind === 'screw' || kind === 'beak' ? (fighter.finSeg || 0) >= 4 : (fighter.finHits || 0) >= cfg.hits - 1;
       const d = final ? cfg.dmgFinal : cfg.dmgTick;
       return {
         startup: cfg.su,
@@ -2199,6 +2247,7 @@
         tatsuStep: fighter.finSeg || 0,
         tiger: kind === 'tiger' || kind === 'btiger',
         screw: kind === 'screw',
+        beak: kind === 'beak',
         freeze: cfg.freeze || 0,   // fighter-only freeze per connecting hit (sim frames)
         kind,
         color: cfg.color
@@ -2658,7 +2707,11 @@
       const s = getFighterScale(f);
       if (fk === 'slam') {
         if (!f.slamLanded || f.slamFrame > cfg.act) return null;
-      } else if (f.stateFrame < cfg.su || f.stateFrame >= cfg.su + cfg.act) return null;
+      } else {
+        // the Beak Rush strikes after its launch + aim phase
+        const on = cfg.su + (cfg.aim || 0);
+        if (f.stateFrame < on || f.stateFrame >= on + cfg.act) return null;
+      }
       // reaches a little behind the hips (spinning body / sprawling bulk) and far ahead
       const back = 30 * s, w = cfg.range * s + back, h = cfg.height * s;
       return { x: f.facing === 1 ? f.x - back : f.x + back - w, y: f.y - cfg.top * s, w, h };
@@ -2726,7 +2779,8 @@
 
     attacker.hasHitThisAttack = true;
     // Chain fighters: this normal strike connected (hit OR block) -> it counts toward the 1-2-3 chain
-    if (chainType(attacker) && /^(low_)?(punch|kick)$/.test(attacker.state)) {
+    // standing and jump strikes count toward the 3-hit special; crouching strikes never do
+    if (chainType(attacker) && /^(punch|kick)$/.test(attacker.state)) {
       attacker.beeChain = Math.min(2, (attacker.beeChain || 0) + 1);
     }
     const impactX = Math.max(hurtbox.x, Math.min(hurtbox.x + hurtbox.w, hitbox.x + (attacker.facing === 1 ? hitbox.w * 0.75 : hitbox.w * 0.25)));
@@ -2758,6 +2812,7 @@
       }
       // a guarded flying knee still shoves them back across the floor
       if (spec.tiger) defender.guardSlide = attacker.facing * (spec.launch ? 7 : 5.5);
+      if (spec.beak) defender.guardSlide = attacker.facing * (spec.launch ? 7 : 2.5);
       if (spec.screw) {
         tornadoes.push({ x: impactX, y: STAGE.groundY, small: true, born: performance.now() });
         spawnHitSparks(impactX, impactY, '#d8f6ff', 8);
@@ -2828,6 +2883,13 @@
         defender.hitstunFrames = Math.max(defender.hitstunFrames, 34);
         defender.vx = attacker.facing * BEAST_FINISHERS[spec.kind].kneeVx;
         defender.vy = Math.min(defender.vy || 0, -2.2);
+        shakeFrames = Math.max(shakeFrames, 10);
+        shakeIntensity = Math.max(shakeIntensity, 3);
+      } else if (spec.beak && !spec.launch) {
+        // Beak Rush pecks 1-4: stagger them back a step each, kept stunned for the next peck
+        defender.hitstunFrames = Math.max(defender.hitstunFrames, 30);
+        defender.vx = attacker.facing * 3.2;
+        spawnHitSparks(impactX, impactY, '#ffcf6b', 10);
         shakeFrames = Math.max(shakeFrames, 10);
         shakeIntensity = Math.max(shakeIntensity, 3);
       } else if (spec.screw && !spec.launch) {
