@@ -1886,49 +1886,81 @@
       return;
     }
     if (kind === 'beak') {
-      // Beak Rush (Krishna's Rooster): crouch, spring diagonally up with the wings spread, aim, then
-      // rush the opponent and hang on them for 5 pecks (one per `tick`, each re-armed), finisher on
-      // the 5th; brake backwards, descend, recover on landing
-      const fr = f.stateFrame;
-      const rushAt = cfg.su + cfg.aim, hitEnd = rushAt + cfg.act;
-      if (fr < cfg.su) {
+      // Beak Rush (Krishna's Rooster), driven by phases so the pecks always start on arrival:
+      //  crouch -> rise (flies BACK and UP to an apex about twice a fighter's height) -> aim (hangs,
+      //  turning the beak onto the target) -> dive (a straight missile line at the opponent) ->
+      //  peck (5 strikes, one per `tick`, 0.2 s freeze each) -> brake -> fall -> recover on landing
+      if (f.stateFrame === 1) { f.beakPhase = 'crouch'; f.beakT = 0; f.beakAng = 0; }
+      f.beakT++;
+      const ph = f.beakPhase;
+      const aimAt = () => ({ x: opponent.x - f.facing * 72, y: Math.min(opponent.y, STAGE.groundY) - 105 });
+      if (ph === 'crouch') {
         f.vx = 0;
-      } else if (fr < rushAt) {
-        if (fr === cfg.su) {
-          f.vy = cfg.leap;
-          f.vx = f.facing * cfg.drive;
+        if (f.beakT >= cfg.su) {
+          f.beakPhase = 'rise'; f.beakT = 0; f.beakFrom = { x: f.x, y: f.y };
           spawnDust(f.x, STAGE.groundY);
-          spawnDust(f.x - f.facing * 22, STAGE.groundY);
+          spawnDust(f.x + f.facing * 22, STAGE.groundY);
           SoundFX.playFinisher('hop');
-          SoundFX.playTransformVoice('krishna');    // a battle crow as he takes off
         }
-      } else if (fr < hitEnd) {
-        // home in on a point just in front of their head and ride along with them while pecking
-        const tx = opponent.x - f.facing * 78, ty = Math.min(opponent.y, STAGE.groundY) - 70;
-        const dx = tx - f.x, dy = ty - f.y, d = Math.hypot(dx, dy) || 1;
-        const sp = Math.min(cfg.rush, d);
-        f.vx = (dx / d) * sp + (opponent.vx || 0) * 0.8;
-        f.vy = (dy / d) * sp - STAGE.gravity;      // physics adds gravity back: a controlled flight
-        const rel = fr - rushAt;
-        f.finSeg = Math.min(cfg.hits - 1, Math.floor(rel / cfg.tick));
-        if (rel % cfg.tick === 0) {
-          f.hasHitThisAttack = false;
+      } else if (ph === 'rise') {
+        const p = Math.min(1, f.beakT / cfg.riseT), e = 1 - (1 - p) * (1 - p);
+        const tx = f.beakFrom.x - f.facing * cfg.back, ty = STAGE.groundY - cfg.apex;
+        f.vx = f.beakFrom.x + (tx - f.beakFrom.x) * e - f.x;
+        f.vy = f.beakFrom.y + (ty - f.beakFrom.y) * e - f.y;
+        if (p >= 1) { f.beakPhase = 'aim'; f.beakT = 0; }
+      } else if (ph === 'aim') {
+        f.vx = 0; f.vy = 0;
+        f.facing = opponent.x >= f.x ? 1 : -1;
+        const t = aimAt();
+        f.beakAng = Math.atan2(t.y - (f.y - 120), Math.abs(t.x - f.x));
+        if (f.beakT >= cfg.aimT) {
+          f.beakPhase = 'dive'; f.beakT = 0; f.hasHitThisAttack = false; f.finSeg = 0;
           SoundFX.playFinisher('spin');
         }
-        if (!f.hasHitThisAttack) {
-          checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
-          if (f.hasHitThisAttack) { f.finHits++; f.finTick = fr; }
+      } else if (ph === 'dive') {
+        const t = aimAt();
+        const dx = t.x - f.x, dy = t.y - f.y, d = Math.hypot(dx, dy) || 1;
+        const sp = Math.min(cfg.dive, d);
+        f.vx = (dx / d) * sp;
+        f.vy = (dy / d) * sp;
+        f.beakAng = Math.atan2(dy, Math.abs(dx));
+        if (f.beakT % 3 === 0) spawnDust(f.x - f.facing * 40, f.y - 120);   // vapour trail
+        checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+        if (f.hasHitThisAttack || d < 14 || f.beakT > 45) {
+          if (f.hasHitThisAttack) f.finHits++;
+          f.beakPhase = 'peck'; f.beakT = 0;
         }
-      } else if (fr === hitEnd) {
-        f.vx = -f.facing * 3;      // brake: wings flare, a short backward hop
-        f.vy = Math.min(f.vy, -3);
-      } else if (f.y >= STAGE.groundY) {
-        f.vx *= 0.6;
+      } else if (ph === 'peck') {
+        const t = aimAt();
+        const dx = t.x - f.x, dy = t.y - f.y, d = Math.hypot(dx, dy) || 1;
+        const sp = Math.min(cfg.rush, d);
+        f.vx = (dx / d) * sp + (opponent.vx || 0) * 0.8;
+        f.vy = (dy / d) * sp;
+        f.beakAng *= 0.7;
+        if (f.beakT % cfg.tick === 0) {
+          if (f.finSeg >= cfg.hits - 1) {
+            f.beakPhase = 'brake'; f.beakT = 0;
+            f.vx = -f.facing * 3.2; f.vy = -3;
+          } else {
+            f.finSeg++;
+            f.hasHitThisAttack = false;
+            SoundFX.playFinisher('spin');
+          }
+        }
+        if (f.beakPhase === 'peck' && !f.hasHitThisAttack) {
+          checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+          if (f.hasHitThisAttack) f.finHits++;
+        }
+      } else if (ph === 'brake') {
+        if (f.beakT >= 8) { f.beakPhase = 'fall'; f.beakT = 0; }
+      } else if (ph === 'fall') {
+        if (f.y >= STAGE.groundY) {
+          f.vx *= 0.6;
+          f.finLand = (f.finLand || 0) + 1;
+          if (f.finLand >= cfg.rec) endFinisher(f);
+        }
       }
-      if (fr > hitEnd + 4 && f.y >= STAGE.groundY) {
-        f.finLand = (f.finLand || 0) + 1;
-        if (f.finLand >= cfg.rec) endFinisher(f);
-      } else if (fr > 170) endFinisher(f);
+      if (f.stateFrame > 220) endFinisher(f);
       return;
     }
     if (kind === 'screw') {
@@ -2707,11 +2739,9 @@
       const s = getFighterScale(f);
       if (fk === 'slam') {
         if (!f.slamLanded || f.slamFrame > cfg.act) return null;
-      } else {
-        // the Beak Rush strikes after its launch + aim phase
-        const on = cfg.su + (cfg.aim || 0);
-        if (f.stateFrame < on || f.stateFrame >= on + cfg.act) return null;
-      }
+      } else if (fk === 'beak') {
+        if (f.beakPhase !== 'dive' && f.beakPhase !== 'peck') return null;
+      } else if (f.stateFrame < cfg.su || f.stateFrame >= cfg.su + cfg.act) return null;
       // reaches a little behind the hips (spinning body / sprawling bulk) and far ahead
       const back = 30 * s, w = cfg.range * s + back, h = cfg.height * s;
       return { x: f.facing === 1 ? f.x - back : f.x + back - w, y: f.y - cfg.top * s, w, h };
