@@ -3170,49 +3170,6 @@
   let koSlowMoTimer = 0;
   let pendingKO = null;
 
-  function triggerThrow(f, opponent) {
-    if (!opponent) return;
-    f.state = 'punch';
-    f.stateFrame = 0;
-    f.hasHitThisAttack = true;
-    f.vx = f.facing * 3.5;
-
-    const dmg = f.isBeast ? 18 : 14;
-    opponent.x = Math.max(STAGE.leftBound, Math.min(STAGE.rightBound, f.x + f.facing * 52));
-    opponent.health = Math.max(0, opponent.health - dmg);
-    opponent.vx = f.facing * 12.5;
-    opponent.vy = -6.2;
-    opponent.state = 'knockdown';
-    opponent.knockdownFrames = 48;
-    opponent.hitFlash = 6;
-    if (!f.isBeast) f.beastGauge = Math.min(100, f.beastGauge + 2);
-    if (!opponent.isBeast) opponent.beastGauge = Math.min(100, opponent.beastGauge + 5);
-
-    if (!simResimulating) {
-      SoundFX.playHit(true);
-      SoundFX.playHitVoice(opponent.data.id, opponent.isBeast);
-      spawnHitSparks(opponent.x, opponent.y - 90, '#ffd166', 16);
-      if (gameOptions.bloodGore) {
-        spawnBloodSpray(opponent.x, opponent.y - 90, f.facing, 16);
-      }
-      shockwaves.push({
-        x: opponent.x,
-        y: opponent.y - 80,
-        r: 14,
-        maxR: 92,
-        color: '#ffd166',
-        alpha: 0.95
-      });
-      spawnFloatingText(opponent.x, opponent.y - 148, `THROW -${dmg}`, '#ffd166');
-      shakeFrames = 10;
-      shakeIntensity = 6;
-    }
-    hitstopFrames = 6;
-    if (opponent.health <= 0) {
-      handleKO(f, opponent);
-    }
-  }
-
   function triggerTransform(fighter, opponent) {
     if (fighter.isBeast || fighter.beastGauge < 50) return;
     fighter.isBeast = true;
@@ -3433,22 +3390,6 @@
     if (holdingBack && grounded && opponentAttacking) {
       f.state = 'block';
       f.vx = 0;
-      return;
-    }
-
-    const holdingForward = (f.facing === 1 && right && !left) || (f.facing === -1 && left && !right);
-    if (
-      punch &&
-      grounded &&
-      holdingForward &&
-      opponent &&
-      opponent.y >= STAGE.groundY - 1 &&
-      Math.abs(f.x - opponent.x) < 76 &&
-      opponent.state !== 'ko' &&
-      opponent.state !== 'knockdown' &&
-      opponent.state !== 'transform'
-    ) {
-      triggerThrow(f, opponent);
       return;
     }
 
