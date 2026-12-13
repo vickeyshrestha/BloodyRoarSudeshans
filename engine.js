@@ -436,7 +436,7 @@
   const FIGHTER_SCALAR_KEYS = [
     'x', 'y', 'vx', 'vy', 'facing', 'noGravity', 'sideEvade', 'sideBurst', 'sideMode', 'pendingJump',
     'guardSlide', 'ringOut', 'fenceHit', 'heavyWallKO', 'outFall', 'outWater', 'splashed', 'clipY',
-    'maxHealth', 'health', 'trailHealth', 'beastGauge', 'beastDrainRate', 'isBeast', 'beastDriveActive',
+    'maxHealth', 'health', 'trailHealth', 'beastGauge', 'beastDrainRate', 'isBeast',
     'roundsWon', 'state', 'stateFrame', 'walkFrame', 'hasHitThisAttack', 'comboQueued', 'comboCount',
     'comboDisplayTimer', 'hitstunFrames', 'knockdownFrames', 'launchFrames', 'blockRecoil',
     'holdingBack', 'holdingDown', 'chainStep', 'beeChain', 'beeChainTimer', 'beeQueued',
@@ -2227,7 +2227,6 @@
     else simState.frame = 0;
     fighterFreeze = 0;
     arenaYaw = 0;
-    camDrama.frames = 0;
     koSlowMoTimer = 0;
     pendingKO = null;
     if (window.Stage3D && window.Stage3D.resetFence) window.Stage3D.resetFence();
@@ -3168,16 +3167,8 @@
     });
   }
 
-  let camDrama = { frames: 0, x: 480, zoom: 1.38 };
   let koSlowMoTimer = 0;
   let pendingKO = null;
-
-  function triggerCameraDrama(x, zoom = 1.38, frames = 50) {
-    if (simResimulating) return;
-    camDrama.x = x;
-    camDrama.zoom = zoom;
-    camDrama.frames = Math.max(camDrama.frames, frames);
-  }
 
   function triggerThrow(f, opponent) {
     if (!opponent) return;
@@ -3222,30 +3213,6 @@
     }
   }
 
-  function triggerBeastDrive(f, opponent) {
-    if (!f.isBeast || f.beastGauge < 25) return;
-    f.beastGauge = Math.max(0, f.beastGauge - 25);
-    f.beastDriveActive = true;
-    f.vx = f.facing * 15;
-    if (!simResimulating) {
-      SoundFX.playTransform(f.data.id);
-      triggerCameraDrama(opponent ? (f.x + opponent.x) / 2 : f.x, 1.44, 52);
-      shakeFrames = 12;
-      shakeIntensity = 7;
-      shockwaves.push({
-        x: f.x,
-        y: f.y - 74,
-        r: 18,
-        maxR: 145,
-        color: '#ff4d6d',
-        alpha: 1
-      });
-      spawnFloatingText(f.x, f.y - 135, 'BEAST DRIVE!', '#ff4d6d');
-    }
-    hitstopFrames = 5;
-    beginAttack(f, 'kick', true, opponent);
-  }
-
   function triggerTransform(fighter, opponent) {
     if (fighter.isBeast || fighter.beastGauge < 50) return;
     fighter.isBeast = true;
@@ -3253,9 +3220,10 @@
     fighter.state = 'transform';
     fighter.stateFrame = 0;
     fighter.vx = 0;
-    SoundFX.playTransform(fighter.data.id);
-    showBeastActivateBanner(fighter.data, fighter === p2);
-    triggerCameraDrama(fighter.x, 1.38, 46);
+    if (!simResimulating) {
+      SoundFX.playTransform(fighter.data.id);
+      showBeastActivateBanner(fighter.data, fighter === p2);
+    }
     shakeFrames = 15;
     shakeIntensity = 7;
 
@@ -3451,10 +3419,6 @@
 
     if (transform && f.beastGauge >= 50 && !f.isBeast && grounded) {
       triggerTransform(f, opponent);
-      return;
-    }
-    if (transform && f.isBeast && f.beastGauge >= 25 && grounded) {
-      triggerBeastDrive(f, opponent);
       return;
     }
 
@@ -3954,15 +3918,6 @@
       hitstopFrames = 0;
       fighterFreeze = spec.freeze;
     }
-    if (attacker.beastDriveActive) {
-      attacker.beastDriveActive = false;
-      if (defender.state !== 'block') {
-        defender.health = Math.max(0, defender.health - 12);
-        defender.vx = attacker.facing * 15;
-        defender.vy = -5.5;
-        spawnFloatingText(defender.x, defender.y - 175, 'BEAST DRIVE HIT!', '#ff4d6d');
-      }
-    }
     if (defender.health <= 0) {
       const isMidMultiFinisher = (spec.multi || spec.drill) && !spec.finisher &&
         (attacker.state === 'finisher' || attacker.state === 'drill_dive' || attacker.state === 'drill_up');
@@ -3970,7 +3925,6 @@
         if (!pendingKO) {
           pendingKO = { winner: attacker, loser: defender };
           koSlowMoTimer = 180;
-          triggerCameraDrama(defender.x, 1.42, 120);
         } else {
           koSlowMoTimer = Math.max(koSlowMoTimer, 60);
         }
@@ -4059,7 +4013,6 @@
       spawnDust(loser.x + 18, STAGE.groundY);
       shakeFrames = 18;
       shakeIntensity = 9;
-      triggerCameraDrama(loser.x, 1.42, 70);
       showBanner('K.O.!', `${winner.data.name.toUpperCase()} TAKES THE ROUND`, 300);
     }
     hitstopFrames = 12;
@@ -5083,16 +5036,6 @@
         tz = Math.min(tz, 0.66);
         tz = Math.max(tz, 0.5);
       }
-    }
-    const out = (typeof p1 !== 'undefined' && p1 && p1.ringOut && p1.fenceHit)
-      ? p1
-      : (typeof p2 !== 'undefined' && p2 && p2.ringOut && p2.fenceHit)
-        ? p2
-        : null;
-    if (camDrama.frames > 0 && !out) {
-      camDrama.frames--;
-      tx = camDrama.x;
-      tz = Math.max(tz, camDrama.zoom);
     }
     const k = isFightView() ? 0.085 : 0.3;
     // Zoom out fast (a launched fighter must stay in frame), ease back in slowly
