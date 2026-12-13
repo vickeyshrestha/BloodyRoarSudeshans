@@ -1647,12 +1647,13 @@
     if (onlineSelectTimerId) { clearInterval(onlineSelectTimerId); onlineSelectTimerId = null; }
   }
 
-  function cleanupOnlineSession() {
+  function cleanupOnlineSession(skipLeaveBroadcast = false) {
     stopOnlineTimers();
     if (window.OnlineManager) {
-      if (onlineRole) OnlineManager.sendBroadcast('leave', {});
+      const hadRole = !!onlineRole;
+      if (!skipLeaveBroadcast && hadRole) OnlineManager.sendBroadcast('leave', {});
       OnlineManager.closeHostedRoom();
-      OnlineManager.disconnectChannel();
+      OnlineManager.disconnectChannel(!skipLeaveBroadcast && hadRole ? 180 : 0);
     }
     onlineRole = null;
     onlineRoomCode = null;
@@ -1755,7 +1756,8 @@
       },
       onPeerLeave: () => {
         if (onlineRole) {
-          cleanupOnlineSession();
+          cleanupOnlineSession(true);
+          isPaused = false;
           goToMenu();
         }
       }

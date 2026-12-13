@@ -112,14 +112,12 @@ const OnlineManager = (() => {
   async function listWaitingRooms() {
     const sb = getClient();
     if (!sb) return [];
-    const activeCutoff = new Date(Date.now() - 60000).toISOString();
     const { data, error } = await sb
       .from('br_rooms')
       .select('code, host_name, host_fighter, status, last_heartbeat, created_at')
       .eq('status', 'waiting')
-      .gte('last_heartbeat', activeCutoff)
       .order('created_at', { ascending: false })
-      .limit(8);
+      .limit(12);
     if (error) {
       console.warn('listWaitingRooms error:', error.message);
       return [];
@@ -332,6 +330,13 @@ const OnlineManager = (() => {
       }
     }
 
+    let peerLeftFired = false;
+    function notifyPeerLeave() {
+      if (peerLeftFired) return;
+      peerLeftFired = true;
+      if (onPeerLeave) onPeerLeave();
+    }
+
     channel
       .on('broadcast', { event: 'guest_join' }, ({ payload }) => {
         if (onGuestJoin) onGuestJoin(payload);
@@ -371,9 +376,16 @@ const OnlineManager = (() => {
         if (onRematchDecline) onRematchDecline();
       })
       .on('broadcast', { event: 'leave' }, () => {
-        if (onPeerLeave) onPeerLeave();
+        notifyPeerLeave();
       })
-      .subscribe();
+      .on('presence', { event: 'leave' }, () => {
+        notifyPeerLeave();
+      })
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED' && channel) {
+          channel.track({ online: true }).catch(() => {});
+        }
+      });
 
     return channel;
   }
@@ -391,7 +403,7 @@ const OnlineManager = (() => {
     channel.send({ type: 'broadcast', event, payload });
   }
 
-  function disconnectChannel() {
+  function disconnectChannel(delayMs = 0) {
     stopHeartbeat();
     rtcReady = false;
     rtcPendingCandidates = [];
@@ -406,8 +418,13 @@ const OnlineManager = (() => {
     }
     const sb = getClient();
     if (channel && sb) {
-      sb.removeChannel(channel);
+      const ch = channel;
       channel = null;
+      if (delayMs > 0) {
+        setTimeout(() => { try { sb.removeChannel(ch); } catch {} }, delayMs);
+      } else {
+        sb.removeChannel(ch);
+      }
     }
   }
 
