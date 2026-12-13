@@ -358,8 +358,8 @@
 
   // Deterministic Simulation State + 64-frame Snapshot Ring Buffer + Rollback State
   const RING_SIZE = 64;
-  const INPUT_DELAY = 2;
-  const MAX_ROLLBACK = 12;
+  const INPUT_DELAY = 3;
+  const MAX_ROLLBACK = 24;
   const IN_LEFT = 1 << 0;
   const IN_RIGHT = 1 << 1;
   const IN_UP = 1 << 2;
@@ -5397,9 +5397,9 @@
 
     processPendingRollback();
 
-    // Gentle frame-advantage pacing: avoid running >3 frames ahead of peer
+    // Only pause simulation if we're about to exceed the rollback window (prevents stuttering on high-ping links like USA<->Nepal)
     const curFrame = simState.frame;
-    if (rbLastConfirmedRemoteFrame >= 0 && curFrame - (rbLastConfirmedRemoteFrame + INPUT_DELAY) > 3) {
+    if (rbLastConfirmedRemoteFrame >= 0 && curFrame - (rbLastConfirmedRemoteFrame + INPUT_DELAY) >= MAX_ROLLBACK - 2) {
       keysJustPressed.clear();
       if (GP) GP.clearJust();
       return;
