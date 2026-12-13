@@ -37,29 +37,29 @@
   let nextStageIdx = null; // set by Stage Select / rematch to force the next match's arena
   const NPC_SPECTATOR_IMAGES = [1, 2, 3, 4, 5].map((n) => {
     const img = new Image();
-    img.src = `assets/sprites/npc_${n}.png`;
+    img.src = `assets/sprites/npc_${n}.webp`;
     return img;
   });
   const NPC_HOODIE_FRAMES = [1, 2, 3].map((n) => {
     const img = new Image();
-    img.src = `assets/sprites/npc_hoodie_${n}.png`;
+    img.src = `assets/sprites/npc_hoodie_${n}.webp`;
     return img;
   });
   const NPC_WORKER_IMAGES = [1, 2, 3, 4].map((n) => {
     const img = new Image();
-    img.src = `assets/sprites/npc_worker_${n}.png`;
+    img.src = `assets/sprites/npc_worker_${n}.webp`;
     return img;
   });
   const NPC_DANCER_IMAGES = [1, 2, 3, 4].map((n) => {
     const img = new Image();
-    img.src = `assets/sprites/npc_dancer_${n}.png`;
+    img.src = `assets/sprites/npc_dancer_${n}.webp`;
     return img;
   });
   const STAGE_PROP_DEFS = [
-    { src: 'assets/sprites/prop_hatchback.png', targetH: 108 },
-    { src: 'assets/sprites/prop_armored.png', targetH: 126 },
-    { src: 'assets/sprites/prop_jet.png', targetH: 122 },
-    { src: 'assets/sprites/prop_cargo.png', targetH: 132 }
+    { src: 'assets/sprites/prop_hatchback.webp', targetH: 108 },
+    { src: 'assets/sprites/prop_armored.webp', targetH: 126 },
+    { src: 'assets/sprites/prop_jet.webp', targetH: 122 },
+    { src: 'assets/sprites/prop_cargo.webp', targetH: 132 }
   ].map((def) => {
     const img = new Image();
     img.src = def.src;
@@ -1587,6 +1587,8 @@
   function startRound() {
     fighterFreeze = 0;
     arenaYaw = 0;
+    camDrama.frames = 0;
+    koSlowMoTimer = 0;
     if (window.Stage3D && window.Stage3D.resetFence) window.Stage3D.resetFence();
     [p1, p2].forEach((f, idx) => {
       f.sideEvade = 0;
@@ -2523,6 +2525,78 @@
     });
   }
 
+  let camDrama = { frames: 0, x: 480, zoom: 1.38 };
+  let koSlowMoTimer = 0;
+
+  function triggerCameraDrama(x, zoom = 1.38, frames = 50) {
+    camDrama.x = x;
+    camDrama.zoom = zoom;
+    camDrama.frames = Math.max(camDrama.frames, frames);
+  }
+
+  function triggerThrow(f, opponent) {
+    if (!opponent) return;
+    f.state = 'punch';
+    f.stateFrame = 0;
+    f.hasHitThisAttack = true;
+    f.vx = f.facing * 3.5;
+
+    const dmg = f.isBeast ? 18 : 14;
+    opponent.x = Math.max(STAGE.leftBound, Math.min(STAGE.rightBound, f.x + f.facing * 52));
+    opponent.health = Math.max(0, opponent.health - dmg);
+    opponent.vx = f.facing * 12.5;
+    opponent.vy = -6.2;
+    opponent.state = 'knockdown';
+    opponent.knockdownFrames = 48;
+    opponent.hitFlash = 6;
+    if (!f.isBeast) f.beastGauge = Math.min(100, f.beastGauge + 2);
+    if (!opponent.isBeast) opponent.beastGauge = Math.min(100, opponent.beastGauge + 5);
+
+    SoundFX.playHit(true);
+    SoundFX.playHitVoice(opponent.data.id, opponent.isBeast);
+    spawnHitSparks(opponent.x, opponent.y - 90, '#ffd166', 16);
+    if (gameOptions.bloodGore) {
+      spawnBloodSpray(opponent.x, opponent.y - 90, f.facing, 16);
+    }
+    shockwaves.push({
+      x: opponent.x,
+      y: opponent.y - 80,
+      r: 14,
+      maxR: 92,
+      color: '#ffd166',
+      alpha: 0.95
+    });
+    spawnFloatingText(opponent.x, opponent.y - 148, `THROW -${dmg}`, '#ffd166');
+    shakeFrames = 10;
+    shakeIntensity = 6;
+    hitstopFrames = 6;
+    if (opponent.health <= 0 && onlineRole !== 'guest') {
+      handleKO(f, opponent);
+    }
+  }
+
+  function triggerBeastDrive(f, opponent) {
+    if (!f.isBeast || f.beastGauge < 25) return;
+    f.beastGauge = Math.max(0, f.beastGauge - 25);
+    f.beastDriveActive = true;
+    f.vx = f.facing * 15;
+    SoundFX.playTransform(f.data.id);
+    triggerCameraDrama(opponent ? (f.x + opponent.x) / 2 : f.x, 1.44, 52);
+    shakeFrames = 12;
+    shakeIntensity = 7;
+    hitstopFrames = 5;
+    shockwaves.push({
+      x: f.x,
+      y: f.y - 74,
+      r: 18,
+      maxR: 145,
+      color: '#ff4d6d',
+      alpha: 1
+    });
+    spawnFloatingText(f.x, f.y - 135, 'BEAST DRIVE!', '#ff4d6d');
+    beginAttack(f, 'kick', true, opponent);
+  }
+
   function triggerTransform(fighter, opponent) {
     if (fighter.isBeast || fighter.beastGauge < 50) return;
     fighter.isBeast = true;
@@ -2532,6 +2606,7 @@
     fighter.vx = 0;
     SoundFX.playTransform(fighter.data.id);
     showBeastActivateBanner(fighter.data, fighter === p2);
+    triggerCameraDrama(fighter.x, 1.38, 46);
     shakeFrames = 15;
     shakeIntensity = 7;
 
@@ -2728,6 +2803,10 @@
       triggerTransform(f, opponent);
       return;
     }
+    if (transform && f.isBeast && f.beastGauge >= 25 && grounded) {
+      triggerBeastDrive(f, opponent);
+      return;
+    }
 
     const opponentAttacking =
       opponent &&
@@ -2740,6 +2819,22 @@
     if (holdingBack && grounded && opponentAttacking) {
       f.state = 'block';
       f.vx = 0;
+      return;
+    }
+
+    const holdingForward = (f.facing === 1 && right && !left) || (f.facing === -1 && left && !right);
+    if (
+      punch &&
+      grounded &&
+      holdingForward &&
+      opponent &&
+      opponent.y >= STAGE.groundY - 1 &&
+      Math.abs(f.x - opponent.x) < 76 &&
+      opponent.state !== 'ko' &&
+      opponent.state !== 'knockdown' &&
+      opponent.state !== 'transform'
+    ) {
+      triggerThrow(f, opponent);
       return;
     }
 
@@ -3209,6 +3304,15 @@
       hitstopFrames = 0;
       fighterFreeze = spec.freeze;
     }
+    if (attacker.beastDriveActive) {
+      attacker.beastDriveActive = false;
+      if (defender.state !== 'block') {
+        defender.health = Math.max(0, defender.health - 12);
+        defender.vx = attacker.facing * 15;
+        defender.vy = -5.5;
+        spawnFloatingText(defender.x, defender.y - 175, 'BEAST DRIVE HIT!', '#ff4d6d');
+      }
+    }
     if (defender.health <= 0) {
       handleKO(attacker, defender);
     }
@@ -3289,6 +3393,8 @@
     hitstopFrames = 12;
     shakeFrames = 18;
     shakeIntensity = 9;
+    koSlowMoTimer = 42;
+    triggerCameraDrama(loser.x, 1.42, 70);
 
     gameMode = 'ROUND_END';
     lastRoundWinner = winner;
@@ -4277,6 +4383,16 @@
         tz = Math.max(tz, 0.5);
       }
     }
+    const out = (typeof p1 !== 'undefined' && p1 && p1.ringOut && p1.fenceHit)
+      ? p1
+      : (typeof p2 !== 'undefined' && p2 && p2.ringOut && p2.fenceHit)
+        ? p2
+        : null;
+    if (camDrama.frames > 0 && !out) {
+      camDrama.frames--;
+      tx = camDrama.x;
+      tz = Math.max(tz, camDrama.zoom);
+    }
     const k = isFightView() ? 0.085 : 0.3;
     // Zoom out fast (a launched fighter must stay in frame), ease back in slowly
     VIEW.zoom += (tz - VIEW.zoom) * (tz < VIEW.zoom - 0.02 && isFightView() ? 0.22 : k * 0.75);
@@ -4452,6 +4568,7 @@
   let mobileAccumulator = 0;
 
   function stepSimulation() {
+    if (koSlowMoTimer > 0) koSlowMoTimer--;
     if (isPaused) {
       keysJustPressed.clear();
       if (GP) GP.clearJust();
@@ -4557,7 +4674,8 @@
       mobileLastTime = ts;
       mobileAccumulator += dt;
       let steps = 0;
-      const stepMs = isMobileDevice() ? MOBILE_STEP_MS : PC_STEP_MS;
+      const baseStepMs = isMobileDevice() ? MOBILE_STEP_MS : PC_STEP_MS;
+      const stepMs = koSlowMoTimer > 0 ? baseStepMs * 3.0 : baseStepMs;
       // Up to 8 catch-up steps: real-time speed holds down to ~10 fps (no slow motion on weak phones)
       while (mobileAccumulator >= stepMs - 0.5 && steps < 8) {
         stepSimulation();

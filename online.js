@@ -10,6 +10,19 @@ const OnlineManager = (() => {
   let heartbeatTimer = null;
   let cachedLocation = null;
 
+  // WebRTC Peer-to-Peer DataChannel for low-latency input/state streaming (Supabase Realtime used for signaling + fallback)
+  let rtcPeer = null;
+  let rtcChannel = null;
+  let rtcReady = false;
+  let rtcPendingCandidates = [];
+  let rtcCallbacks = null;
+  const RTC_CONFIG = {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' }
+    ]
+  };
+
   async function fetchPlayerLocation() {
     if (cachedLocation) return cachedLocation;
     try {
@@ -203,10 +216,125 @@ const OnlineManager = (() => {
     channel = sb.channel(`br-match-${code.toUpperCase()}`, {
       config: { broadcast: { self: false } }
     });
+    rtcCallbacks = { onRemoteInput, onRemoteState };
+
+    function closeWebRTC() {
+      rtcReady = false;
+      rtcPendingCandidates = [];
+      if (rtcChannel) {
+        try { rtcChannel.close(); } catch {}
+        rtcChannel = null;
+      }
+      if (rtcPeer) {
+        try { rtcPeer.close(); } catch {}
+        rtcPeer = null;
+      }
+    }
+
+    function wireDataChannel(dc) {
+      rtcChannel = dc;
+      dc.onopen = () => {
+        rtcReady = true;
+      };
+      dc.onclose = () => {
+        rtcReady = false;
+      };
+      dc.onerror = () => {
+        rtcReady = false;
+      };
+      dc.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (!msg || !rtcCallbacks) return;
+          if (msg.event === 'input' && rtcCallbacks.onRemoteInput) {
+            rtcCallbacks.onRemoteInput(msg.payload);
+          } else if (msg.event === 'state' && rtcCallbacks.onRemoteState) {
+            rtcCallbacks.onRemoteState(msg.payload);
+          }
+        } catch {}
+      };
+    }
+
+    async function initWebRTC(isInitiator) {
+      if (typeof RTCPeerConnection !== 'function' || !channel) return;
+      closeWebRTC();
+      try {
+        const pc = new RTCPeerConnection(RTC_CONFIG);
+        rtcPeer = pc;
+        pc.onicecandidate = (ev) => {
+          if (ev.candidate && channel) {
+            channel.send({
+              type: 'broadcast',
+              event: 'rtc_signal',
+              payload: { type: 'ice', candidate: ev.candidate }
+            });
+          }
+        };
+        pc.onconnectionstatechange = () => {
+          if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+            rtcReady = false;
+          }
+        };
+        if (isInitiator) {
+          wireDataChannel(pc.createDataChannel('br-net', { ordered: false, maxRetransmits: 0 }));
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          channel.send({
+            type: 'broadcast',
+            event: 'rtc_signal',
+            payload: { type: 'offer', sdp: pc.localDescription }
+          });
+        } else {
+          pc.ondatachannel = (ev) => wireDataChannel(ev.channel);
+        }
+      } catch {
+        closeWebRTC();
+      }
+    }
+
+    async function handleRtcSignal(payload) {
+      if (!payload || typeof RTCPeerConnection !== 'function') return;
+      try {
+        if (payload.type === 'offer') {
+          await initWebRTC(false);
+          if (!rtcPeer) return;
+          await rtcPeer.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+          for (const cand of rtcPendingCandidates) {
+            await rtcPeer.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+          }
+          rtcPendingCandidates = [];
+          const answer = await rtcPeer.createAnswer();
+          await rtcPeer.setLocalDescription(answer);
+          channel.send({
+            type: 'broadcast',
+            event: 'rtc_signal',
+            payload: { type: 'answer', sdp: rtcPeer.localDescription }
+          });
+        } else if (payload.type === 'answer' && rtcPeer) {
+          await rtcPeer.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+          for (const cand of rtcPendingCandidates) {
+            await rtcPeer.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+          }
+          rtcPendingCandidates = [];
+        } else if (payload.type === 'ice' && payload.candidate) {
+          if (rtcPeer && rtcPeer.remoteDescription) {
+            await rtcPeer.addIceCandidate(new RTCIceCandidate(payload.candidate)).catch(() => {});
+          } else {
+            rtcPendingCandidates.push(payload.candidate);
+          }
+        }
+      } catch {
+        rtcReady = false;
+      }
+    }
 
     channel
       .on('broadcast', { event: 'guest_join' }, ({ payload }) => {
         if (onGuestJoin) onGuestJoin(payload);
+        initWebRTC(true);
+      })
+      .on('broadcast', { event: 'rtc_signal' }, ({ payload }) => {
+        handleRtcSignal(payload);
       })
       .on('broadcast', { event: 'fighter_pick' }, ({ payload }) => {
         if (onFighterPick) onFighterPick(payload);
@@ -244,12 +372,31 @@ const OnlineManager = (() => {
   }
 
   function sendBroadcast(event, payload) {
+    if ((event === 'input' || event === 'state') && rtcReady && rtcChannel && rtcChannel.readyState === 'open') {
+      try {
+        rtcChannel.send(JSON.stringify({ event, payload }));
+        return;
+      } catch {
+        rtcReady = false;
+      }
+    }
     if (!channel) return;
     channel.send({ type: 'broadcast', event, payload });
   }
 
   function disconnectChannel() {
     stopHeartbeat();
+    rtcReady = false;
+    rtcPendingCandidates = [];
+    rtcCallbacks = null;
+    if (rtcChannel) {
+      try { rtcChannel.close(); } catch {}
+      rtcChannel = null;
+    }
+    if (rtcPeer) {
+      try { rtcPeer.close(); } catch {}
+      rtcPeer = null;
+    }
     const sb = getClient();
     if (channel && sb) {
       sb.removeChannel(channel);

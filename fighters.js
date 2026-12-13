@@ -379,20 +379,31 @@ function getFighterById(id) {
 // Preload multi-action PNG sprites from assets/sprites/
 // Actions: '' (idle), '_punch', '_kick' for both 'human' and 'beast' forms
 const SPRITE_CACHE = {};
-const SPRITE_VERSION = '21';
+const SPRITE_BITMAPS = new WeakMap();
+const SPRITE_VERSION = '22';
 
 function preloadAllSprites() {
   const loadSpriteKey = (key) => {
     const img = new Image();
     const entry = { img, loaded: false, error: false };
     img.onload = () => {
-      if (img.naturalWidth > 0) entry.loaded = true;
-      else entry.error = true;
+      if (img.naturalWidth > 0) {
+        entry.loaded = true;
+        if (typeof createImageBitmap === 'function') {
+          createImageBitmap(img)
+            .then((bmp) => {
+              SPRITE_BITMAPS.set(img, bmp);
+            })
+            .catch(() => {});
+        }
+      } else {
+        entry.error = true;
+      }
     };
     img.onerror = () => {
       entry.error = true;
     };
-    img.src = `assets/sprites/${key}.png?v=${SPRITE_VERSION}`;
+    img.src = `assets/sprites/${key}.webp?v=${SPRITE_VERSION}`;
     SPRITE_CACHE[key] = entry;
   };
 
@@ -1118,23 +1129,24 @@ function drawSpriteFighter(
     ctx.restore();
   }
 
-  // Draw base PNG sprite anchored at bottom-center (feet on floor: 0, 0)
+  // Draw base sprite anchored at bottom-center (prefer pre-decoded ImageBitmap for zero-hitch blits)
+  const drawableImg = SPRITE_BITMAPS.get(img) || img;
   if (fx && fx.tail) {
     // Tail ripple: the rear ~22% of the image (where only the tail reaches) is drawn as thin
     // columns, each lifted by a travelling sine wave that grows toward the tip
     const iw = img.naturalWidth, ih = img.naturalHeight;
     const edge = Math.round(iw * 0.22);
     const k = drawW / iw;
-    ctx.drawImage(img, edge, 0, iw - edge, ih, -drawW / 2 + edge * k, -drawH, drawW - edge * k, drawH);
+    ctx.drawImage(drawableImg, edge, 0, iw - edge, ih, -drawW / 2 + edge * k, -drawH, drawW - edge * k, drawH);
     const step = 4;
     for (let x = 0; x < edge; x += step) {
       const tip = 1 - x / edge;                       // 1 at the tip, 0 at the hip
       const dy = Math.sin(fx.tail.phase - tip * 3.2) * fx.tail.amp * tip * tip;
       const sw = Math.min(step, edge - x);
-      ctx.drawImage(img, x, 0, sw, ih, -drawW / 2 + x * k, -drawH + dy, sw * k + 0.6, drawH);
+      ctx.drawImage(drawableImg, x, 0, sw, ih, -drawW / 2 + x * k, -drawH + dy, sw * k + 0.6, drawH);
     }
   } else {
-    ctx.drawImage(img, -drawW / 2, -drawH, drawW, drawH);
+    ctx.drawImage(drawableImg, -drawW / 2, -drawH, drawW, drawH);
   }
 
   // Drill Talon energy: rapidly spinning golden rings + sparks around the talons
