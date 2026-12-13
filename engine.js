@@ -971,12 +971,19 @@
   });
   function exitDesktopApp() {
     SoundFX.playMenuConfirm();
+    cleanupOnlineSession();
     if (window.DesktopBridge && window.DesktopBridge.exitApp) {
       window.DesktopBridge.exitApp();
     } else {
       window.close();
     }
   }
+  window.addEventListener('beforeunload', () => {
+    if (onlineRole && window.OnlineManager) {
+      OnlineManager.sendBroadcast('leave', {});
+      OnlineManager.closeHostedRoom();
+    }
+  });
 
   function syncOptionButtons() {
     const muted = SoundFX.isMuted();
@@ -1371,24 +1378,31 @@
   }
 
   function updatePauseButtonVisibility() {
-    const canPause = !onlineRole &&
+    const canPause =
       (gameMode === 'FIGHT' || gameMode === 'ROUND_INTRO' || gameMode === 'ROUND_END');
     if (btnPause) btnPause.classList.toggle('hidden', !canPause);
   }
 
-  function togglePause() {
-    if (onlineRole) return;
+  function applyPauseState(paused, fromRemote = false) {
     if (gameMode !== 'FIGHT' && gameMode !== 'ROUND_INTRO' && gameMode !== 'ROUND_END') return;
-    isPaused = !isPaused;
+    isPaused = !!paused;
     if (!isPaused) {
       optionsReturnToPause = false;
       optionsScreen.classList.add('hidden');
       hudEl.classList.remove('hidden');
     }
+    if (btnPauseRestart) btnPauseRestart.classList.toggle('hidden', !!onlineRole);
     const pk = pauseScreen.querySelector('.arcade-kicker');
-    if (pk) pk.textContent = versusMode ? 'VERSUS PAUSED' : 'ARCADE PAUSED';
+    if (pk) pk.textContent = onlineRole ? 'ONLINE MATCH PAUSED' : versusMode ? 'VERSUS PAUSED' : 'ARCADE PAUSED';
     pauseScreen.classList.toggle('hidden', !isPaused);
     SoundFX.playMenuSelect();
+    if (!fromRemote && onlineRole && window.OnlineManager) {
+      OnlineManager.sendBroadcast('pause_toggle', { paused: isPaused, by: onlineRole });
+    }
+  }
+
+  function togglePause() {
+    applyPauseState(!isPaused, false);
   }
 
   function goToMenu() {
@@ -1660,6 +1674,9 @@
   async function refreshOpenRooms() {
     if (!openRoomsList || !window.OnlineManager) return;
     const rooms = await OnlineManager.listWaitingRooms();
+    if (onlineRole === 'host' && onlineRoomCode && !rooms.some((r) => r.code === onlineRoomCode)) {
+      rooms.unshift({ code: onlineRoomCode, host_name: onlineHostName || 'Host', status: 'waiting' });
+    }
     if (!rooms.length) {
       openRoomsList.innerHTML = '<div class="empty-msg">No open rooms. Click HOST GAME to create one!</div>';
       return;
@@ -1671,7 +1688,8 @@
       row.innerHTML = `<div><strong>${escapeHtml(r.code)}</strong> &bull; ${escapeHtml(r.host_name || 'Host')}</div>`;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'util-btn';
+      btn.className = 'arcade-btn primary';
+      btn.style.cssText = 'padding:5px 14px; font-size:11px; flex-shrink:0;';
       btn.textContent = 'JOIN';
       btn.addEventListener('click', () => joinOnlineRoom(r.code));
       row.appendChild(btn);
@@ -1717,6 +1735,9 @@
         startOnlineMatch(hostF, guestF, payload.stageIdx, payload.weather || null);
       },
       onRemoteInput: (payload) => receiveRemoteRollbackInput(payload),
+      onPauseToggle: (payload) => {
+        if (payload && typeof payload.paused === 'boolean') applyPauseState(payload.paused, true);
+      },
       onRematchRequest: () => {
         onlineRematchPeer = true;
         if (onlineRematchStatus) onlineRematchStatus.textContent = 'Opponent wants a REMATCH!';
@@ -5334,6 +5355,11 @@
   }
 
   function stepOnlineRollbackTick() {
+    if (isPaused) {
+      keysJustPressed.clear();
+      if (GP) GP.clearJust();
+      return;
+    }
     rebuildPlayerInputs();
     globalTime++;
     SoundFX.setRainAmbience(

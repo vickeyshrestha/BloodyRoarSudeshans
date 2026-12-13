@@ -112,7 +112,7 @@ const OnlineManager = (() => {
   async function listWaitingRooms() {
     const sb = getClient();
     if (!sb) return [];
-    const activeCutoff = new Date(Date.now() - 25000).toISOString();
+    const activeCutoff = new Date(Date.now() - 60000).toISOString();
     const { data, error } = await sb
       .from('br_rooms')
       .select('code, host_name, host_fighter, status, last_heartbeat, created_at')
@@ -120,7 +120,10 @@ const OnlineManager = (() => {
       .gte('last_heartbeat', activeCutoff)
       .order('created_at', { ascending: false })
       .limit(8);
-    if (error) return [];
+    if (error) {
+      console.warn('listWaitingRooms error:', error.message);
+      return [];
+    }
     return data || [];
   }
 
@@ -202,6 +205,7 @@ const OnlineManager = (() => {
       onStageHover,
       onRemoteInput,
       onRemoteState,
+      onPauseToggle,
       onMatchEnd,
       onRematchRequest,
       onRematchAccept,
@@ -350,6 +354,9 @@ const OnlineManager = (() => {
       })
       .on('broadcast', { event: 'state' }, ({ payload }) => {
         if (onRemoteState) onRemoteState(payload);
+      })
+      .on('broadcast', { event: 'pause_toggle' }, ({ payload }) => {
+        if (onPauseToggle) onPauseToggle(payload);
       })
       .on('broadcast', { event: 'match_end' }, ({ payload }) => {
         if (onMatchEnd) onMatchEnd(payload);
