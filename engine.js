@@ -175,7 +175,11 @@
     let nextIdx;
     if (typeof forcedIdx === 'number' && forcedIdx >= 0 && forcedIdx < count) {
       nextIdx = forcedIdx;
-      stageDeck = stageDeck.filter((i) => i !== nextIdx);
+      if (stageDeck.length === 0) {
+        stageDeck = shuffleArray(Array.from({ length: count }, (_, i) => i).filter((i) => i !== nextIdx));
+      } else {
+        stageDeck = stageDeck.filter((i) => i !== nextIdx);
+      }
     } else {
       if (stageDeck.length === 0) {
         stageDeck = shuffleArray(Array.from({ length: count }, (_, i) => i));
@@ -2117,7 +2121,9 @@
     for (let i = 0; middle.length < ARCADE_FINAL - 2 && pool.length; i++) middle.push(pool[i % pool.length]);
     arcadeOpponents = [first, ...middle, boss];
     arcadeStage = 1;
-    stageDeck = [];
+    const totalStages = stageCount();
+    const exclude = typeof firstStageIdx === 'number' ? firstStageIdx : -1;
+    stageDeck = shuffleArray(Array.from({ length: totalStages }, (_, i) => i).filter((i) => i !== exclude));
     nextStageIdx = typeof firstStageIdx === 'number' ? firstStageIdx : null;
     startMatch(playerFighter, arcadeOpponents[0]);
   }
