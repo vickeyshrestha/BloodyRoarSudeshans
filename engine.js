@@ -979,7 +979,7 @@
     }
   }
   window.addEventListener('beforeunload', () => {
-    if (onlineRole && window.OnlineManager) {
+    if (onlineRole && typeof OnlineManager !== 'undefined') {
       OnlineManager.sendBroadcast('leave', {});
       OnlineManager.closeHostedRoom();
     }
@@ -1396,7 +1396,7 @@
     if (pk) pk.textContent = onlineRole ? 'ONLINE MATCH PAUSED' : versusMode ? 'VERSUS PAUSED' : 'ARCADE PAUSED';
     pauseScreen.classList.toggle('hidden', !isPaused);
     SoundFX.playMenuSelect();
-    if (!fromRemote && onlineRole && window.OnlineManager) {
+    if (!fromRemote && onlineRole && typeof OnlineManager !== 'undefined') {
       OnlineManager.sendBroadcast('pause_toggle', { paused: isPaused, by: onlineRole });
     }
   }
@@ -1649,7 +1649,7 @@
 
   function cleanupOnlineSession(skipLeaveBroadcast = false) {
     stopOnlineTimers();
-    if (window.OnlineManager) {
+    if (typeof OnlineManager !== 'undefined') {
       const hadRole = !!onlineRole;
       if (!skipLeaveBroadcast && hadRole) OnlineManager.sendBroadcast('leave', {});
       OnlineManager.closeHostedRoom();
@@ -1673,7 +1673,7 @@
   }
 
   async function refreshOpenRooms() {
-    if (!openRoomsList || !window.OnlineManager) return;
+    if (!openRoomsList || typeof OnlineManager === 'undefined') return;
     const rooms = await OnlineManager.listWaitingRooms();
     if (onlineRole === 'host' && onlineRoomCode && !rooms.some((r) => r.code === onlineRoomCode)) {
       rooms.unshift({ code: onlineRoomCode, host_name: onlineHostName || 'Host', status: 'waiting' });

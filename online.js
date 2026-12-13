@@ -517,3 +517,4 @@ const OnlineManager = (() => {
     disconnectChannel
   };
 })();
+window.OnlineManager = OnlineManager;
