@@ -204,6 +204,7 @@
           <h2 class="menu-title">MAIN MENU</h2>
           <div class="menu-buttons">
             <button id="btn-mode-arcade" class="arcade-btn primary">ARCADE MODE (10 STAGES)</button>
+            <button id="btn-mode-online" class="arcade-btn primary">ONLINE MULTIPLAYER (1v1)</button>
             <button id="btn-mode-versus" class="arcade-btn primary pc-only">VERSUS (2 PLAYERS)</button>
             <div id="versus-note" class="versus-note pc-only"></div>
             <button id="btn-mode-options" class="arcade-btn secondary">OPTIONS</button>
@@ -213,6 +214,39 @@
           </div>
           <div class="admin-link-row">
             <a href="#" id="link-admin" class="admin-link">Admin</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Online Multiplayer Lobby Overlay -->
+      <div id="online-screen" class="screen-overlay hidden">
+        <div class="online-card">
+          <div class="arcade-kicker">WEBRTC P2P + SUPABASE ARENA</div>
+          <h2 class="online-title">MULTIPLAYER ONLINE</h2>
+          <div class="online-grid">
+            <div class="online-col">
+              <div class="online-label">1. YOUR NAME (REQUIRED)</div>
+              <input id="online-name" type="text" maxlength="20" placeholder="Enter your name..." class="online-input" autocomplete="off" />
+              <div class="online-label" style="margin-top:8px;">2. HOST OR JOIN</div>
+              <button id="btn-host-room" class="arcade-btn primary">HOST GAME</button>
+              <div style="display:flex; gap:8px; margin-top:4px;">
+                <input id="join-code-input" type="text" maxlength="6" placeholder="ROOM CODE" class="online-input" style="flex:1; text-transform:uppercase;" autocomplete="off" />
+                <button id="btn-join-room" class="arcade-btn secondary">JOIN</button>
+              </div>
+              <div id="online-status" class="online-status">Enter your name to host or join a match.</div>
+            </div>
+            <div class="online-col">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <div class="online-label">OPEN ROOMS</div>
+                <button id="btn-refresh-rooms" class="util-btn">REFRESH</button>
+              </div>
+              <div id="open-rooms-list" class="online-rooms-list">
+                <div class="empty-msg">No open rooms. Click HOST GAME to create one!</div>
+              </div>
+            </div>
+          </div>
+          <div class="online-footer">
+            <button id="btn-online-back" class="arcade-btn secondary">BACK TO MENU</button>
           </div>
         </div>
       </div>
@@ -362,6 +396,7 @@
           <h2>SELECT YOUR FIGHTER</h2>
           <p>Click a fighter card or use <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> &amp; <kbd>Enter</kbd></p>
           <p id="select-versus-devices" class="select-versus-devices"></p>
+          <p id="online-select-status" class="online-status hidden" style="margin-top:4px;"></p>
         </div>
         <div id="roster-grid" class="roster-grid"></div>
         <div class="select-footer">
@@ -444,6 +479,13 @@
           <div id="victory-actions-default" class="victory-actions">
             <button id="btn-rematch" class="arcade-btn primary">REMATCH</button>
             <button id="btn-change-fighter" class="arcade-btn secondary">MAIN MENU</button>
+          </div>
+          <div id="victory-actions-online" class="victory-actions hidden" style="flex-direction:column; gap:8px;">
+            <div id="online-rematch-status" class="online-status"></div>
+            <div style="display:flex; gap:10px; justify-content:center;">
+              <button id="btn-online-rematch" class="arcade-btn primary">REMATCH</button>
+              <button id="btn-online-menu" class="arcade-btn secondary">MAIN MENU</button>
+            </div>
           </div>
         </div>
       </div>

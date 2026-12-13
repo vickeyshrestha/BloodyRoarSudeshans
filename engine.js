@@ -215,6 +215,7 @@
   const hudEl = document.getElementById('hud');
   const titleScreen = document.getElementById('title-screen');
   const menuScreen = document.getElementById('menu-screen');
+  const onlineScreen = document.getElementById('online-screen');
   const optionsScreen = document.getElementById('options-screen');
   const adminLoginScreen = document.getElementById('admin-login-screen');
   const adminPanelScreen = document.getElementById('admin-panel-screen');
@@ -259,6 +260,20 @@
 
   const btnStart = document.getElementById('btn-start');
   const btnModeArcade = document.getElementById('btn-mode-arcade');
+  const btnModeOnline = document.getElementById('btn-mode-online');
+  const onlineNameInput = document.getElementById('online-name');
+  const btnHostRoom = document.getElementById('btn-host-room');
+  const joinCodeInput = document.getElementById('join-code-input');
+  const btnJoinRoom = document.getElementById('btn-join-room');
+  const onlineStatusEl = document.getElementById('online-status');
+  const btnRefreshRooms = document.getElementById('btn-refresh-rooms');
+  const openRoomsList = document.getElementById('open-rooms-list');
+  const btnOnlineBack = document.getElementById('btn-online-back');
+  const onlineSelectStatus = document.getElementById('online-select-status');
+  const victoryActionsOnline = document.getElementById('victory-actions-online');
+  const onlineRematchStatus = document.getElementById('online-rematch-status');
+  const btnOnlineRematch = document.getElementById('btn-online-rematch');
+  const btnOnlineMenu = document.getElementById('btn-online-menu');
   const btnModeOptions = document.getElementById('btn-mode-options');
   const btnModeCredits = document.getElementById('btn-mode-credits');
   const btnModeScores = document.getElementById('btn-mode-scores');
@@ -328,6 +343,247 @@
   let playerName = localStorage.getItem('br_player_name') || 'Sudeshan';
   let standaloneCredits = false;
   let isPaused = false;
+  let simResimulating = false;
+  let onlineRole = null; // 'host' | 'guest' | null
+  let onlineRoomCode = null;
+  let onlineLocalPick = null;
+  let onlineRemotePick = null;
+  let onlineHostName = 'HOST';
+  let onlineGuestName = 'GUEST';
+  let onlineSelectTimerId = null;
+  let onlineRoomsRefreshId = null;
+  let onlineRematchSelf = false;
+  let onlineRematchPeer = false;
+  let onlineMatchSeed = 0x12345678;
+
+  // Deterministic Simulation State + 64-frame Snapshot Ring Buffer + Rollback State
+  const RING_SIZE = 64;
+  const INPUT_DELAY = 2;
+  const MAX_ROLLBACK = 12;
+  const IN_LEFT = 1 << 0;
+  const IN_RIGHT = 1 << 1;
+  const IN_UP = 1 << 2;
+  const IN_DOWN = 1 << 3;
+  const IN_PUNCH = 1 << 4;
+  const IN_KICK = 1 << 5;
+  const IN_BEAST = 1 << 6;
+  const IN_SIDE = 1 << 7;
+
+  const simState = {
+    frame: 0,
+    rngState: 0x12345678,
+    gameMode: 'TITLE',
+    roundNumber: 1,
+    roundTimer: 99,
+    timerTicks: 0,
+    introTimer: 0,
+    introPhase: 0,
+    hitstopFrames: 0,
+    fighterFreeze: 0,
+    koSlowMoTimer: 0,
+    pendingKO: null,
+    lastRoundWinnerIdx: -1
+  };
+
+  function nextSimRandom() {
+    let t = (simState.rngState = (simState.rngState + 0x6D2B79F5) | 0);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+
+  function encodePlayerMask(inputObj) {
+    if (!inputObj) return 0;
+    const { held, just } = inputObj;
+    let m = 0;
+    if (held.has('ArrowLeft')) m |= IN_LEFT;
+    if (held.has('ArrowRight')) m |= IN_RIGHT;
+    if (held.has('ArrowUp') || just.has('ArrowUp')) m |= IN_UP;
+    if (held.has('ArrowDown') || just.has('ArrowDown')) m |= IN_DOWN;
+    if (held.has('KeyA') || just.has('KeyA')) m |= IN_PUNCH;
+    if (held.has('KeyS') || just.has('KeyS')) m |= IN_KICK;
+    if (held.has('KeyX') || just.has('KeyX')) m |= IN_BEAST;
+    if (held.has('KeyD') || just.has('KeyD')) m |= IN_SIDE;
+    return m;
+  }
+
+  function decodeMaskToInput(dst, mask, prevMask) {
+    dst.held.clear();
+    dst.just.clear();
+    const edge = mask & ~prevMask;
+    if (mask & IN_LEFT) dst.held.add('ArrowLeft');
+    if (mask & IN_RIGHT) dst.held.add('ArrowRight');
+    if (mask & IN_UP) dst.held.add('ArrowUp');
+    if (mask & IN_DOWN) dst.held.add('ArrowDown');
+    if (mask & IN_PUNCH) dst.held.add('KeyA');
+    if (mask & IN_KICK) dst.held.add('KeyS');
+    if (mask & IN_BEAST) dst.held.add('KeyX');
+    if (mask & IN_SIDE) dst.held.add('KeyD');
+    if (edge & IN_LEFT) dst.just.add('ArrowLeft');
+    if (edge & IN_RIGHT) dst.just.add('ArrowRight');
+    if (edge & IN_UP) dst.just.add('ArrowUp');
+    if (edge & IN_DOWN) dst.just.add('ArrowDown');
+    if (edge & IN_PUNCH) dst.just.add('KeyA');
+    if (edge & IN_KICK) dst.just.add('KeyS');
+    if (edge & IN_BEAST) dst.just.add('KeyX');
+    if (edge & IN_SIDE) dst.just.add('KeyD');
+  }
+
+  const FIGHTER_SCALAR_KEYS = [
+    'x', 'y', 'vx', 'vy', 'facing', 'noGravity', 'sideEvade', 'sideBurst', 'sideMode', 'pendingJump',
+    'guardSlide', 'ringOut', 'fenceHit', 'heavyWallKO', 'outFall', 'outWater', 'splashed', 'clipY',
+    'maxHealth', 'health', 'trailHealth', 'beastGauge', 'beastDrainRate', 'isBeast', 'beastDriveActive',
+    'roundsWon', 'state', 'stateFrame', 'walkFrame', 'hasHitThisAttack', 'comboQueued', 'comboCount',
+    'comboDisplayTimer', 'hitstunFrames', 'knockdownFrames', 'launchFrames', 'blockRecoil',
+    'holdingBack', 'holdingDown', 'chainStep', 'beeChain', 'beeChainTimer', 'beeQueued',
+    'drillHits', 'drillInvuln', 'finKind', 'finSeg', 'finHits', 'finTick', 'finDash', 'finLand',
+    'slamLanded', 'slamFrame', 'zT', 'ascLand', 'ascBlocked', 'wallBounce', 'juggle',
+    'prevInputMask', 'isCPU', 'aiCooldown', 'aiAction', 'aiReactionTimer', 'aiSideFrames'
+  ];
+
+  function createEmptySnapshot() {
+    return { frame: -1, checksum: 0, sim: {}, p1: {}, p2: {} };
+  }
+  const SNAPSHOT_RING = Array.from({ length: RING_SIZE }, createEmptySnapshot);
+
+  function copyFighterScalars(src, dst) {
+    for (let i = 0; i < FIGHTER_SCALAR_KEYS.length; i++) {
+      const k = FIGHTER_SCALAR_KEYS[i];
+      dst[k] = src[k];
+    }
+  }
+
+  function computeSimChecksum() {
+    let h = 2166136261 >>> 0;
+    const mix = (v) => {
+      h ^= (v | 0);
+      h = Math.imul(h, 16777619) >>> 0;
+    };
+    mix(simState.frame);
+    mix(simState.roundTimer);
+    mix(simState.hitstopFrames);
+    mix(simState.fighterFreeze);
+    mix(simState.koSlowMoTimer);
+    [p1, p2].forEach((f) => {
+      if (!f) return;
+      mix(Math.round(f.x * 100));
+      mix(Math.round(f.y * 100));
+      mix(Math.round(f.vx * 100));
+      mix(Math.round(f.vy * 100));
+      mix(Math.round(f.health * 10));
+      mix(Math.round(f.beastGauge * 10));
+      mix(f.isBeast ? 1 : 0);
+      mix(f.stateFrame || 0);
+      mix(f.roundsWon || 0);
+      mix(f.facing || 1);
+    });
+    return h >>> 0;
+  }
+
+  function saveCombatState(slot) {
+    if (!slot || !p1 || !p2) return;
+    simState.gameMode = gameMode;
+    simState.roundNumber = roundNumber;
+    simState.roundTimer = roundTimer;
+    simState.timerTicks = timerTicks;
+    simState.introTimer = introTimer;
+    simState.introPhase = introPhase;
+    simState.hitstopFrames = hitstopFrames;
+    simState.fighterFreeze = fighterFreeze;
+    simState.koSlowMoTimer = koSlowMoTimer;
+    simState.lastRoundWinnerIdx = lastRoundWinner === p1 ? 0 : lastRoundWinner === p2 ? 1 : -1;
+    slot.frame = simState.frame;
+    slot.sim.frame = simState.frame;
+    slot.sim.rngState = simState.rngState;
+    slot.sim.gameMode = simState.gameMode;
+    slot.sim.roundNumber = simState.roundNumber;
+    slot.sim.roundTimer = simState.roundTimer;
+    slot.sim.timerTicks = simState.timerTicks;
+    slot.sim.introTimer = simState.introTimer;
+    slot.sim.introPhase = simState.introPhase;
+    slot.sim.hitstopFrames = simState.hitstopFrames;
+    slot.sim.fighterFreeze = simState.fighterFreeze;
+    slot.sim.koSlowMoTimer = simState.koSlowMoTimer;
+    slot.sim.lastRoundWinnerIdx = simState.lastRoundWinnerIdx;
+    slot.sim.pendingWinnerIdx = pendingKO ? (pendingKO.winner === p1 ? 0 : 1) : -1;
+    slot.sim.pendingLoserIdx = pendingKO ? (pendingKO.loser === p1 ? 0 : 1) : -1;
+    copyFighterScalars(p1, slot.p1);
+    copyFighterScalars(p2, slot.p2);
+    slot.checksum = computeSimChecksum();
+  }
+
+  function loadCombatState(slot) {
+    if (!slot || slot.frame < 0 || !p1 || !p2) return false;
+    simState.frame = slot.sim.frame;
+    simState.rngState = slot.sim.rngState;
+    gameMode = simState.gameMode = slot.sim.gameMode;
+    roundNumber = simState.roundNumber = slot.sim.roundNumber;
+    roundTimer = simState.roundTimer = slot.sim.roundTimer;
+    timerTicks = simState.timerTicks = slot.sim.timerTicks;
+    introTimer = simState.introTimer = slot.sim.introTimer;
+    introPhase = simState.introPhase = slot.sim.introPhase;
+    hitstopFrames = simState.hitstopFrames = slot.sim.hitstopFrames;
+    fighterFreeze = simState.fighterFreeze = slot.sim.fighterFreeze;
+    koSlowMoTimer = simState.koSlowMoTimer = slot.sim.koSlowMoTimer;
+    simState.lastRoundWinnerIdx = slot.sim.lastRoundWinnerIdx;
+    lastRoundWinner = slot.sim.lastRoundWinnerIdx === 0 ? p1 : slot.sim.lastRoundWinnerIdx === 1 ? p2 : null;
+    pendingKO = slot.sim.pendingWinnerIdx >= 0
+      ? { winner: slot.sim.pendingWinnerIdx === 0 ? p1 : p2, loser: slot.sim.pendingLoserIdx === 0 ? p1 : p2 }
+      : null;
+    copyFighterScalars(slot.p1, p1);
+    copyFighterScalars(slot.p2, p2);
+    return true;
+  }
+
+  let rbLocalInputs = new Map();
+  let rbRemoteInputs = new Map();
+  let rbPredictedInputs = new Map();
+  let rbLastConfirmedRemoteFrame = -1;
+  let rbLastConfirmedRemoteMask = 0;
+  let rbPendingRemoteFrame = null;
+  let rbChecksumMismatches = 0;
+
+  function resetRollbackState(seed = 0x12345678) {
+    simState.frame = 0;
+    simState.rngState = seed >>> 0 || 0x12345678;
+    rbLocalInputs.clear();
+    rbRemoteInputs.clear();
+    rbPredictedInputs.clear();
+    rbLastConfirmedRemoteFrame = -1;
+    rbLastConfirmedRemoteMask = 0;
+    rbPendingRemoteFrame = null;
+    rbChecksumMismatches = 0;
+    for (let i = 0; i < RING_SIZE; i++) SNAPSHOT_RING[i].frame = -1;
+  }
+
+  function receiveRemoteRollbackInput(payload) {
+    if (!payload || typeof payload.f !== 'number' || !Array.isArray(payload.h)) return;
+    const baseFrame = payload.f - payload.h.length + 1;
+    for (let i = 0; i < payload.h.length; i++) {
+      const rf = baseFrame + i;
+      if (rf < 0) continue;
+      const rmask = payload.h[i] | 0;
+      if (!rbRemoteInputs.has(rf)) {
+        rbRemoteInputs.set(rf, rmask);
+        if (rf > rbLastConfirmedRemoteFrame) {
+          rbLastConfirmedRemoteFrame = rf;
+          rbLastConfirmedRemoteMask = rmask;
+        }
+        if (rbPredictedInputs.has(rf) && rbPredictedInputs.get(rf) !== rmask && rf < simState.frame) {
+          rbPendingRemoteFrame = rbPendingRemoteFrame === null ? rf : Math.min(rbPendingRemoteFrame, rf);
+        }
+      }
+    }
+    if (typeof payload.cs === 'number' && typeof payload.csf === 'number') {
+      const slot = SNAPSHOT_RING[payload.csf % RING_SIZE];
+      if (slot && slot.frame === payload.csf && slot.checksum !== payload.cs) {
+        rbChecksumMismatches++;
+        if (rbChecksumMismatches <= 3) {
+          console.warn(`[Rollback] Checksum drift at frame ${payload.csf}: local=${slot.checksum}, remote=${payload.cs}`);
+        }
+      }
+    }
+  }
   let adminSession = null; // { username, password } kept only in memory while logged in
   let roundTimer = 99;
   let timerTicks = 0;
@@ -572,6 +828,13 @@
     versusMode = false;
     goToArcadeIntro();
   });
+  if (btnModeOnline) btnModeOnline.addEventListener('click', openOnlineLobby);
+  if (btnHostRoom) btnHostRoom.addEventListener('click', hostOnlineRoom);
+  if (btnJoinRoom) btnJoinRoom.addEventListener('click', () => joinOnlineRoom(joinCodeInput ? joinCodeInput.value : ''));
+  if (btnRefreshRooms) btnRefreshRooms.addEventListener('click', refreshOpenRooms);
+  if (btnOnlineBack) btnOnlineBack.addEventListener('click', goToMenu);
+  if (btnOnlineRematch) btnOnlineRematch.addEventListener('click', requestOnlineRematch);
+  if (btnOnlineMenu) btnOnlineMenu.addEventListener('click', goToMenu);
   // Arcade Mode briefing banner: shown every time Arcade is chosen; any key / tap continues
   const arcadeIntroScreen = document.getElementById('arcade-intro-screen');
   function goToArcadeIntro() {
@@ -1063,6 +1326,7 @@
     [
       titleScreen,
       menuScreen,
+      onlineScreen,
       optionsScreen,
       adminLoginScreen,
       adminPanelScreen,
@@ -1107,12 +1371,13 @@
   }
 
   function updatePauseButtonVisibility() {
-    const canPause =
+    const canPause = !onlineRole &&
       (gameMode === 'FIGHT' || gameMode === 'ROUND_INTRO' || gameMode === 'ROUND_END');
     if (btnPause) btnPause.classList.toggle('hidden', !canPause);
   }
 
   function togglePause() {
+    if (onlineRole) return;
     if (gameMode !== 'FIGHT' && gameMode !== 'ROUND_INTRO' && gameMode !== 'ROUND_END') return;
     isPaused = !isPaused;
     if (!isPaused) {
@@ -1131,6 +1396,7 @@
     SoundFX.stopBattleBGM();
     SoundFX.startBGM();
     SoundFX.playMenuConfirm();
+    cleanupOnlineSession();
     isPaused = false;
     optionsReturnToPause = false;
     standaloneCredits = false;
@@ -1362,6 +1628,266 @@
     showOnlyScreen(storyScreen);
   }
 
+  function stopOnlineTimers() {
+    if (onlineRoomsRefreshId) { clearInterval(onlineRoomsRefreshId); onlineRoomsRefreshId = null; }
+    if (onlineSelectTimerId) { clearInterval(onlineSelectTimerId); onlineSelectTimerId = null; }
+  }
+
+  function cleanupOnlineSession() {
+    stopOnlineTimers();
+    if (window.OnlineManager) {
+      if (onlineRole) OnlineManager.sendBroadcast('leave', {});
+      OnlineManager.closeHostedRoom();
+      OnlineManager.disconnectChannel();
+    }
+    onlineRole = null;
+    onlineRoomCode = null;
+    onlineLocalPick = null;
+    onlineRemotePick = null;
+    onlineRematchSelf = false;
+    onlineRematchPeer = false;
+    if (onlineSelectStatus) onlineSelectStatus.classList.add('hidden');
+    if (victoryActionsOnline) victoryActionsOnline.classList.add('hidden');
+    if (victoryActionsDefault) victoryActionsDefault.classList.remove('hidden');
+  }
+
+  function setOnlineStatus(msg, isErr = false) {
+    if (!onlineStatusEl) return;
+    onlineStatusEl.textContent = msg;
+    onlineStatusEl.style.color = isErr ? '#ff4d6d' : 'var(--accent-gold)';
+  }
+
+  async function refreshOpenRooms() {
+    if (!openRoomsList || !window.OnlineManager) return;
+    const rooms = await OnlineManager.listWaitingRooms();
+    if (!rooms.length) {
+      openRoomsList.innerHTML = '<div class="empty-msg">No open rooms. Click HOST GAME to create one!</div>';
+      return;
+    }
+    openRoomsList.innerHTML = '';
+    rooms.forEach((r) => {
+      const row = document.createElement('div');
+      row.className = 'room-row';
+      row.innerHTML = `<div><strong>${escapeHtml(r.code)}</strong> &bull; ${escapeHtml(r.host_name || 'Host')}</div>`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'util-btn';
+      btn.textContent = 'JOIN';
+      btn.addEventListener('click', () => joinOnlineRoom(r.code));
+      row.appendChild(btn);
+      openRoomsList.appendChild(row);
+    });
+  }
+
+  function openOnlineLobby() {
+    cleanupOnlineSession();
+    versusMode = false;
+    SoundFX.playMenuConfirm();
+    gameMode = 'ONLINE_LOBBY';
+    hudEl.classList.add('hidden');
+    showOnlyScreen(onlineScreen);
+    setOnlineStatus('Enter your name to host or join a match.');
+    refreshOpenRooms();
+    onlineRoomsRefreshId = setInterval(refreshOpenRooms, 2000);
+  }
+
+  function connectOnlineMatchChannel(code) {
+    OnlineManager.connectChannel(code, {
+      onGuestJoin: (payload) => {
+        if (onlineRole !== 'host') return;
+        onlineGuestName = (payload && payload.guestName) ? payload.guestName : 'GUEST';
+        setOnlineStatus(`Opponent ${onlineGuestName} joined! Starting fighter select...`);
+        startOnlineFighterSelect();
+      },
+      onFighterPick: (payload) => {
+        if (!payload || payload.role === onlineRole) return;
+        onlineRemotePick = payload.fighterId;
+        updateOnlineSelectBanner();
+        maybeAdvanceOnlineAfterSelect();
+      },
+      onStageHover: (payload) => {
+        if (onlineRole !== 'guest' || !payload || typeof payload.stageIdx !== 'number') return;
+        if (gameMode === 'STAGE_SELECT') highlightStage(payload.stageIdx, { silent: true });
+      },
+      onStagePick: (payload) => {
+        if (!payload) return;
+        onlineMatchSeed = payload.seed || 0x12345678;
+        const hostF = FIGHTERS.find((f) => f.id === payload.hostFighterId) || FIGHTERS[0];
+        const guestF = FIGHTERS.find((f) => f.id === payload.guestFighterId) || FIGHTERS[1];
+        startOnlineMatch(hostF, guestF, payload.stageIdx, payload.weather || null);
+      },
+      onRemoteInput: (payload) => receiveRemoteRollbackInput(payload),
+      onRematchRequest: () => {
+        onlineRematchPeer = true;
+        if (onlineRematchStatus) onlineRematchStatus.textContent = 'Opponent wants a REMATCH!';
+        if (onlineRematchSelf) {
+          OnlineManager.sendBroadcast('rematch_accept', {});
+          launchOnlineRematch();
+        }
+      },
+      onRematchAccept: () => {
+        onlineRematchPeer = true;
+        launchOnlineRematch();
+      },
+      onRematchDecline: () => {
+        if (onlineRematchStatus) onlineRematchStatus.textContent = 'Opponent declined rematch.';
+      },
+      onPeerLeave: () => {
+        if (onlineRole) {
+          cleanupOnlineSession();
+          goToMenu();
+        }
+      }
+    });
+  }
+
+  async function hostOnlineRoom() {
+    const nm = onlineNameInput ? onlineNameInput.value.trim() : '';
+    if (!nm) { setOnlineStatus('Please enter your name first!', true); if (onlineNameInput) onlineNameInput.focus(); return; }
+    playerName = nm;
+    onlineHostName = nm;
+    onlineRole = 'host';
+    setOnlineStatus('Creating room...');
+    try {
+      const code = await OnlineManager.hostRoom(nm, null);
+      onlineRoomCode = code;
+      connectOnlineMatchChannel(code);
+      setOnlineStatus(`Room ${code} created! Waiting for opponent...`);
+      refreshOpenRooms();
+    } catch (e) {
+      onlineRole = null;
+      setOnlineStatus(`Host failed: ${e.message || 'error'}`, true);
+    }
+  }
+
+  async function joinOnlineRoom(rawCode) {
+    const nm = onlineNameInput ? onlineNameInput.value.trim() : '';
+    if (!nm) { setOnlineStatus('Please enter your name first!', true); if (onlineNameInput) onlineNameInput.focus(); return; }
+    const code = String(rawCode || '').trim().toUpperCase();
+    if (!code) { setOnlineStatus('Enter a Room Code or pick an open room.', true); return; }
+    playerName = nm;
+    onlineGuestName = nm;
+    onlineRole = 'guest';
+    setOnlineStatus(`Joining ${code}...`);
+    try {
+      const room = await OnlineManager.joinRoom(code, nm, null);
+      onlineRoomCode = code;
+      onlineHostName = room.host_name || 'HOST';
+      connectOnlineMatchChannel(code);
+      setTimeout(() => {
+        OnlineManager.sendBroadcast('guest_join', { guestName: nm });
+        startOnlineFighterSelect();
+      }, 250);
+    } catch (e) {
+      onlineRole = null;
+      setOnlineStatus(`Join failed: ${e.message || 'error'}`, true);
+    }
+  }
+
+  function updateOnlineSelectBanner(secLeft) {
+    if (!onlineSelectStatus) return;
+    if (!onlineRole) { onlineSelectStatus.classList.add('hidden'); return; }
+    onlineSelectStatus.classList.remove('hidden');
+    const localTxt = onlineLocalPick ? 'LOCKED' : 'SELECTING';
+    const remoteTxt = onlineRemotePick ? 'READY' : 'SELECTING...';
+    const timePart = typeof secLeft === 'number' ? `TIME: ${secLeft}s • ` : '';
+    onlineSelectStatus.textContent = `${timePart}YOU: ${localTxt} • OPPONENT: ${remoteTxt}`;
+  }
+
+  function startOnlineFighterSelect() {
+    stopOnlineTimers();
+    onlineLocalPick = null;
+    onlineRemotePick = null;
+    goToSelect();
+    let left = 20;
+    updateOnlineSelectBanner(left);
+    onlineSelectTimerId = setInterval(() => {
+      left--;
+      if (gameMode !== 'SELECT' || !onlineRole) { clearInterval(onlineSelectTimerId); onlineSelectTimerId = null; return; }
+      updateOnlineSelectBanner(Math.max(0, left));
+      if (left <= 0) {
+        clearInterval(onlineSelectTimerId);
+        onlineSelectTimerId = null;
+        if (!onlineLocalPick) lockOnlineFighterPick();
+      }
+    }, 1000);
+  }
+
+  function lockOnlineFighterPick() {
+    if (!onlineRole || onlineLocalPick) return;
+    const f = FIGHTERS[selectedIndex];
+    onlineLocalPick = f.id;
+    OnlineManager.sendBroadcast('fighter_pick', { role: onlineRole, fighterId: f.id });
+    updateOnlineSelectBanner();
+    maybeAdvanceOnlineAfterSelect();
+  }
+
+  function maybeAdvanceOnlineAfterSelect() {
+    if (!onlineRole || !onlineLocalPick || !onlineRemotePick) return;
+    if (onlineSelectTimerId) { clearInterval(onlineSelectTimerId); onlineSelectTimerId = null; }
+    const hostFighterId = onlineRole === 'host' ? onlineLocalPick : onlineRemotePick;
+    const guestFighterId = onlineRole === 'host' ? onlineRemotePick : onlineLocalPick;
+    if (onlineRole === 'host') {
+      openStageSelect({
+        kicker: 'ONLINE 1v1 • CHOOSE THE BATTLEGROUND',
+        autoSeconds: 12,
+        onConfirm: (idx) => {
+          const S3 = window.Stage3D;
+          const meta = S3 && S3.STAGES[idx];
+          const wList = meta && meta.weather && meta.weather.length ? meta.weather : ['sunny'];
+          const weather = wList[Math.floor(Math.random() * wList.length)];
+          const seed = (Date.now() ^ (idx * 2654435761)) >>> 0 || 0x12345678;
+          onlineMatchSeed = seed;
+          OnlineManager.sendBroadcast('stage_pick', { stageIdx: idx, weather, seed, hostFighterId, guestFighterId });
+          const hostF = FIGHTERS.find((f) => f.id === hostFighterId) || FIGHTERS[0];
+          const guestF = FIGHTERS.find((f) => f.id === guestFighterId) || FIGHTERS[1];
+          startOnlineMatch(hostF, guestF, idx, weather);
+        },
+        onBack: null
+      });
+    } else {
+      openStageSelect({
+        kicker: 'ONLINE 1v1 • HOST IS CHOOSING STAGE',
+        readonly: true,
+        note: 'Waiting for host to pick arena...',
+        onConfirm: null,
+        onBack: null
+      });
+    }
+  }
+
+  function startOnlineMatch(hostF, guestF, stageIdx, weather) {
+    onlineRematchSelf = false;
+    onlineRematchPeer = false;
+    nextStageIdx = stageIdx;
+    arcadeStage = 0;
+    versusMode = false;
+    resetRollbackState(onlineMatchSeed);
+    startMatch(hostF, guestF, weather);
+  }
+
+  function requestOnlineRematch() {
+    if (!onlineRole) return;
+    onlineRematchSelf = true;
+    if (btnOnlineRematch) btnOnlineRematch.disabled = true;
+    if (onlineRematchStatus) onlineRematchStatus.textContent = 'Waiting for opponent to accept...';
+    OnlineManager.sendBroadcast('rematch_request', {});
+    if (onlineRematchPeer) {
+      OnlineManager.sendBroadcast('rematch_accept', {});
+      launchOnlineRematch();
+    }
+  }
+
+  function launchOnlineRematch() {
+    if (!onlineRole || !p1 || !p2) return;
+    onlineRematchSelf = false;
+    onlineRematchPeer = false;
+    onlineMatchSeed = (onlineMatchSeed + 0x9E3779B9) >>> 0 || 0x12345678;
+    resetRollbackState(onlineMatchSeed);
+    nextStageIdx = currentStageIdx;
+    startMatch(p1.data, p2.data, weatherSystem ? weatherSystem.preset : null);
+  }
+
   function goToSelect() {
     SoundFX.startSelectBGM();
     SoundFX.playMenuConfirm();
@@ -1374,8 +1900,16 @@
 
   function showMatchEndScreen(title, subtitle) {
     gameMode = 'MATCH_END';
-    btnRematch.disabled = false;
-    victoryActionsDefault.classList.remove('hidden');
+    if (onlineRole) {
+      if (victoryActionsDefault) victoryActionsDefault.classList.add('hidden');
+      if (victoryActionsOnline) victoryActionsOnline.classList.remove('hidden');
+      if (btnOnlineRematch) btnOnlineRematch.disabled = false;
+      if (onlineRematchStatus) onlineRematchStatus.textContent = 'Ready for rematch?';
+    } else {
+      if (victoryActionsOnline) victoryActionsOnline.classList.add('hidden');
+      btnRematch.disabled = false;
+      victoryActionsDefault.classList.remove('hidden');
+    }
     document.getElementById('victory-title').textContent = title;
     document.getElementById('victory-subtitle').textContent = subtitle;
     showOnlyScreen(victoryScreen);
@@ -1383,6 +1917,10 @@
 
   function startMatchFromSelect() {
     SoundFX.playMenuConfirm();
+    if (onlineRole) {
+      lockOnlineFighterPick();
+      return;
+    }
     if (versusMode) {
       if (versusSelectPhase === 1) {
         versusP1Data = FIGHTERS[selectedIndex];
@@ -1443,6 +1981,9 @@
   function highlightStage(idx, { silent = false } = {}) {
     const count = stageCount();
     stageSelectIdx = ((idx % count) + count) % count;
+    if (onlineRole === 'host' && gameMode === 'STAGE_SELECT' && !silent) {
+      OnlineManager.sendBroadcast('stage_hover', { stageIdx: stageSelectIdx });
+    }
     if (stageGridEl) {
       [...stageGridEl.children].forEach((c, i) => c.classList.toggle('active', i === stageSelectIdx));
       const active = stageGridEl.children[stageSelectIdx];
@@ -1586,13 +2127,14 @@
       blockRecoil: 0,
       guardSlide: 0,
       animOffset: isCPU ? 20 : 0,
+      prevInputMask: 0,
       aiCooldown: 28,
       aiAction: 'pause',
       aiReactionTimer: 0
     };
   }
 
-  function startMatch(f1Data, f2Data) {
+  function startMatch(f1Data, f2Data, forcedWeather = null) {
     bannerTimer = 0;
     postMatchCallback = null;
     if (fightBanner) hideBanners();
@@ -1609,13 +2151,13 @@
     particles = [];
     floatingTexts = [];
 
-    pickStage(nextStageIdx);
+    pickStage(nextStageIdx, forcedWeather);
     nextStageIdx = null;
     VIEW.camX = 480;
     VIEW.zoom = 1;
     arenaYaw = 0;
     p1 = createFighterState(f1Data, 260, 1, false);
-    p2 = createFighterState(f2Data, 700, -1, !versusMode);
+    p2 = createFighterState(f2Data, 700, -1, !versusMode && !onlineRole);
     document.body.classList.toggle('versus-match', versusMode);
     if (arcadeStage === ARCADE_FINAL) {
       p2.maxHealth = Math.round(p2.maxHealth * 2.0);
@@ -1652,6 +2194,8 @@
   }
 
   function startRound() {
+    if (onlineRole) resetRollbackState((onlineMatchSeed + roundNumber * 2654435761) >>> 0);
+    else simState.frame = 0;
     fighterFreeze = 0;
     arenaYaw = 0;
     camDrama.frames = 0;
@@ -1705,6 +2249,7 @@
       f.aiReactionTimer = 0;
       f.aiMind = null;
       f.aiSideFrames = 0;
+      f.prevInputMask = 0;
     });
 
     particles = [];
@@ -1758,6 +2303,7 @@
   }
 
   function showBanner(main, sub = '', duration = 75) {
+    if (simResimulating) return;
     const key = BANNER_ART[main];
     const art = key && bannerImgs[key];
     if (art && art.__ok) {
@@ -2598,6 +3144,7 @@
   let pendingKO = null;
 
   function triggerCameraDrama(x, zoom = 1.38, frames = 50) {
+    if (simResimulating) return;
     camDrama.x = x;
     camDrama.zoom = zoom;
     camDrama.frames = Math.max(camDrama.frames, frames);
@@ -2621,25 +3168,27 @@
     if (!f.isBeast) f.beastGauge = Math.min(100, f.beastGauge + 2);
     if (!opponent.isBeast) opponent.beastGauge = Math.min(100, opponent.beastGauge + 5);
 
-    SoundFX.playHit(true);
-    SoundFX.playHitVoice(opponent.data.id, opponent.isBeast);
-    spawnHitSparks(opponent.x, opponent.y - 90, '#ffd166', 16);
-    if (gameOptions.bloodGore) {
-      spawnBloodSpray(opponent.x, opponent.y - 90, f.facing, 16);
+    if (!simResimulating) {
+      SoundFX.playHit(true);
+      SoundFX.playHitVoice(opponent.data.id, opponent.isBeast);
+      spawnHitSparks(opponent.x, opponent.y - 90, '#ffd166', 16);
+      if (gameOptions.bloodGore) {
+        spawnBloodSpray(opponent.x, opponent.y - 90, f.facing, 16);
+      }
+      shockwaves.push({
+        x: opponent.x,
+        y: opponent.y - 80,
+        r: 14,
+        maxR: 92,
+        color: '#ffd166',
+        alpha: 0.95
+      });
+      spawnFloatingText(opponent.x, opponent.y - 148, `THROW -${dmg}`, '#ffd166');
+      shakeFrames = 10;
+      shakeIntensity = 6;
     }
-    shockwaves.push({
-      x: opponent.x,
-      y: opponent.y - 80,
-      r: 14,
-      maxR: 92,
-      color: '#ffd166',
-      alpha: 0.95
-    });
-    spawnFloatingText(opponent.x, opponent.y - 148, `THROW -${dmg}`, '#ffd166');
-    shakeFrames = 10;
-    shakeIntensity = 6;
     hitstopFrames = 6;
-    if (opponent.health <= 0 && onlineRole !== 'guest') {
+    if (opponent.health <= 0) {
       handleKO(f, opponent);
     }
   }
@@ -2649,20 +3198,22 @@
     f.beastGauge = Math.max(0, f.beastGauge - 25);
     f.beastDriveActive = true;
     f.vx = f.facing * 15;
-    SoundFX.playTransform(f.data.id);
-    triggerCameraDrama(opponent ? (f.x + opponent.x) / 2 : f.x, 1.44, 52);
-    shakeFrames = 12;
-    shakeIntensity = 7;
+    if (!simResimulating) {
+      SoundFX.playTransform(f.data.id);
+      triggerCameraDrama(opponent ? (f.x + opponent.x) / 2 : f.x, 1.44, 52);
+      shakeFrames = 12;
+      shakeIntensity = 7;
+      shockwaves.push({
+        x: f.x,
+        y: f.y - 74,
+        r: 18,
+        maxR: 145,
+        color: '#ff4d6d',
+        alpha: 1
+      });
+      spawnFloatingText(f.x, f.y - 135, 'BEAST DRIVE!', '#ff4d6d');
+    }
     hitstopFrames = 5;
-    shockwaves.push({
-      x: f.x,
-      y: f.y - 74,
-      r: 18,
-      maxR: 145,
-      color: '#ff4d6d',
-      alpha: 1
-    });
-    spawnFloatingText(f.x, f.y - 135, 'BEAST DRIVE!', '#ff4d6d');
     beginAttack(f, 'kick', true, opponent);
   }
 
@@ -3194,7 +3745,7 @@
         color: spec.heavy ? '#ff3b5c' : '#ffe169',
         life: spec.heavy ? 10 : 7,
         maxLife: spec.heavy ? 10 : 7,
-        angle: Math.random() * Math.PI
+        angle: nextSimRandom() * Math.PI
       });
       spawnFloatingText(defender.x, defender.y - 148, `-${spec.damage}`, spec.heavy ? '#e04f5f' : '#e6e8ee');
 
@@ -3441,7 +3992,9 @@
   }
 
   function handleKO(winner, loser) {
-    tornadoes.forEach((t) => { if (!t.released) t.released = performance.now() + 300; });
+    if (!simResimulating) {
+      tornadoes.forEach((t) => { if (!t.released) t.released = performance.now() + 300; });
+    }
     loser.state = 'ko';
     // Default KO: knocked back a couple of metres in a short arc, then a skid.
     // A finishing move that already launched harder (Rising Dragon, Soaring Kick...) keeps its launch.
@@ -3470,20 +4023,21 @@
     lastRoundWinner = winner;
     loser.noGravity = false;
     winner.noGravity = false;
-    SoundFX.playKO(true, loser.data.id);
-    spawnDust(loser.x, STAGE.groundY);
-    spawnDust(loser.x - 18, STAGE.groundY);
-    spawnDust(loser.x + 18, STAGE.groundY);
+    if (!simResimulating) {
+      SoundFX.playKO(true, loser.data.id);
+      spawnDust(loser.x, STAGE.groundY);
+      spawnDust(loser.x - 18, STAGE.groundY);
+      spawnDust(loser.x + 18, STAGE.groundY);
+      shakeFrames = 18;
+      shakeIntensity = 9;
+      triggerCameraDrama(loser.x, 1.42, 70);
+      showBanner('K.O.!', `${winner.data.name.toUpperCase()} TAKES THE ROUND`, 300);
+    }
     hitstopFrames = 12;
-    shakeFrames = 18;
-    shakeIntensity = 9;
     koSlowMoTimer = 42;
-    triggerCameraDrama(loser.x, 1.42, 70);
-
     gameMode = 'ROUND_END';
     lastRoundWinner = winner;
-    showBanner('K.O.!', `${winner.data.name.toUpperCase()} TAKES THE ROUND`, 300); // 5 seconds (+2s)
-    updateHUD();
+    if (!simResimulating) updateHUD();
   }
 
   function handleTimeOver() {
@@ -3536,7 +4090,36 @@
     };
   }
 
+  function finishOnlineRound() {
+    gameMode = 'POST_MATCH_BANNER';
+    if (p1.roundsWon >= 2 || p2.roundsWon >= 2) {
+      const w = p1.roundsWon >= 2 ? p1 : p2;
+      const l = w === p1 ? p2 : p1;
+      const iWon = (onlineRole === 'host' && w === p1) || (onlineRole === 'guest' && w === p2);
+      showBanner(iWon ? 'YOU WIN!' : 'YOU LOSE!', `${w.data.name.toUpperCase()} TAKES THE MATCH`, 240);
+      if (iWon) SoundFX.playWin();
+      else SoundFX.playLose();
+      postMatchCallback = () => {
+        hudEl.classList.add('hidden');
+        showMatchEndScreen(iWon ? 'YOU WIN!' : 'YOU LOSE!', `${w.data.name} (Beast: ${w.data.beastName}) defeated ${l.data.name}!`);
+      };
+      return;
+    }
+    if (!lastRoundWinner) {
+      showBanner('DRAW ROUND!', `ROUND ${roundNumber} TIED`, 180);
+    } else {
+      const iWonRound = (onlineRole === 'host' && lastRoundWinner === p1) || (onlineRole === 'guest' && lastRoundWinner === p2);
+      showBanner(iWonRound ? 'ROUND WON!' : 'ROUND LOST', `ROUND ${roundNumber} COMPLETE`, 180);
+      if (iWonRound) SoundFX.playWin();
+    }
+    postMatchCallback = () => {
+      roundNumber++;
+      startRound();
+    };
+  }
+
   function finishRoundTransition() {
+    if (onlineRole) { finishOnlineRound(); return; }
     if (versusMode) { finishVersusRound(); return; }
     if (p1.roundsWon >= 2 || p2.roundsWon >= 2) {
       const p1Won = p1.roundsWon >= 2;
@@ -3852,6 +4435,7 @@
   }
 
   function spawnBloodSpray(x, y, dir, count) {
+    if (simResimulating) return;
     for (let i = 0; i < count; i++) {
       const speed = 2.5 + Math.random() * 6.5;
       const spread = (Math.random() - 0.35) * 1.1;
@@ -3870,6 +4454,7 @@
   // Tekken-style guard effect: a burst of silver dust thrown off the guard (away from the
   // attacker), soft silver puffs and a few white glints - no coloured ring
   function spawnBlockDust(x, y, away) {
+    if (simResimulating) return;
     const S3 = stage3d();
     if (S3 && S3.flash) S3.flash(x, y, '#dfe6ee', 0.45);
     // Real 3D silver dust in the arena when the 3D stage is running; 2D fallback otherwise
@@ -3909,6 +4494,7 @@
   }
 
   function spawnHitSparks(x, y, color, count) {
+    if (simResimulating) return;
     const S3 = stage3d();
     if (S3 && S3.flash) S3.flash(x, y, typeof color === 'string' && color[0] === '#' ? color : '#ffd27a', Math.min(1.3, 0.35 + count * 0.05));
     for (let i = 0; i < count; i++) {
@@ -3928,6 +4514,7 @@
   }
 
   function spawnDust(x, y) {
+    if (simResimulating) return;
     for (let i = 0; i < 5; i++) {
       particles.push({
         x: x + (Math.random() - 0.5) * 24,
@@ -3943,6 +4530,7 @@
   }
 
   function spawnFloatingText(x, y, text, color) {
+    if (simResimulating) return;
     floatingTexts.push({ x, y, text, color, life: 38 });
   }
 
@@ -4651,8 +5239,187 @@
   let mobileLastTime = performance.now();
   let mobileAccumulator = 0;
 
+  function stepCombatFrame(inMask1, inMask2, isResim = false) {
+    const prevResim = simResimulating;
+    simResimulating = !!isResim;
+    try {
+      if (p1) {
+        decodeMaskToInput(PLAYER_INPUT[0], inMask1, p1.prevInputMask || 0);
+        p1.prevInputMask = inMask1;
+      }
+      if (p2) {
+        decodeMaskToInput(PLAYER_INPUT[1], inMask2, p2.prevInputMask || 0);
+        p2.prevInputMask = inMask2;
+      }
+      if (koSlowMoTimer > 0) koSlowMoTimer--;
+      if (gameMode === 'ROUND_INTRO') {
+        introTimer--;
+        if (introTimer <= 0) {
+          introPhase = 0;
+          gameMode = 'FIGHT';
+          if (!simResimulating) {
+            showBanner('FIGHT!', '', 150);
+            SoundFX.playRoundStart();
+          }
+        }
+      }
+      if (gameMode === 'ROUND_INTRO' || gameMode === 'FIGHT' || gameMode === 'ROUND_END') {
+        if (hitstopFrames > 0) {
+          hitstopFrames--;
+        } else {
+          if (gameMode === 'FIGHT' && !pendingKO) {
+            timerTicks++;
+            if (timerTicks >= SIM_HZ) {
+              timerTicks = 0;
+              roundTimer = Math.max(0, roundTimer - 1);
+              if (roundTimer === 0) handleTimeOver();
+            }
+          }
+          if (fighterFreeze > 0) {
+            fighterFreeze--;
+          } else {
+            if (gameMode === 'FIGHT') {
+              updateFighterInput(p1, p2);
+              updateFighterInput(p2, p1);
+            }
+            applyPhysics(p1);
+            applyPhysics(p2);
+            resolvePushbox();
+            if (pendingKO && gameMode === 'FIGHT') {
+              const { winner, loser } = pendingKO;
+              koSlowMoTimer = Math.max(koSlowMoTimer, 18);
+              const stillComboing = winner.state === 'finisher' || winner.state === 'drill_dive' || winner.state === 'drill_up';
+              if (!stillComboing) {
+                pendingKO = null;
+                handleKO(winner, loser);
+              }
+            }
+          }
+        }
+      }
+      simState.frame++;
+    } finally {
+      simResimulating = prevResim;
+    }
+  }
+
+  function processPendingRollback() {
+    if (rbPendingRemoteFrame === null || rbPendingRemoteFrame >= simState.frame) {
+      rbPendingRemoteFrame = null;
+      return;
+    }
+    const targetFrame = Math.max(0, Math.max(simState.frame - MAX_ROLLBACK, rbPendingRemoteFrame));
+    const curFrame = simState.frame;
+    const slot = SNAPSHOT_RING[targetFrame % RING_SIZE];
+    if (!slot || slot.frame !== targetFrame) {
+      rbPendingRemoteFrame = null;
+      return;
+    }
+    loadCombatState(slot);
+    for (let f = targetFrame; f < curFrame; f++) {
+      const localMask = rbLocalInputs.get(f) ?? 0;
+      let remoteMask;
+      if (rbRemoteInputs.has(f)) {
+        remoteMask = rbRemoteInputs.get(f);
+      } else {
+        remoteMask = rbLastConfirmedRemoteMask;
+        rbPredictedInputs.set(f, remoteMask);
+      }
+      saveCombatState(SNAPSHOT_RING[f % RING_SIZE]);
+      const in1 = onlineRole === 'host' ? localMask : remoteMask;
+      const in2 = onlineRole === 'host' ? remoteMask : localMask;
+      stepCombatFrame(in1, in2, true);
+    }
+    rbPendingRemoteFrame = null;
+  }
+
+  function stepOnlineRollbackTick() {
+    rebuildPlayerInputs();
+    globalTime++;
+    SoundFX.setRainAmbience(
+      !!weatherSystem && weatherSystem.preset === 'rain' &&
+      ['VS', 'ROUND_INTRO', 'FIGHT', 'ROUND_END', 'POST_MATCH_BANNER'].includes(gameMode)
+    );
+
+    if (bannerTimer > 0) {
+      bannerTimer--;
+      if (imgBannerOutAt && bannerTimer === imgBannerOutAt) {
+        imgBanner.classList.remove('in', 'shake');
+        imgBanner.classList.add('out');
+      }
+      if (bannerTimer <= 0) {
+        hideBanners();
+        if (gameMode === 'ROUND_END') {
+          finishRoundTransition();
+        } else if (gameMode === 'POST_MATCH_BANNER' && postMatchCallback) {
+          const cb = postMatchCallback;
+          postMatchCallback = null;
+          cb();
+        }
+      }
+    }
+    if (p1BeastBannerTimer > 0) {
+      p1BeastBannerTimer--;
+      if (p1BeastBannerTimer <= 0) p1BeastBanner.classList.add('hidden');
+    }
+    if (p2BeastBannerTimer > 0) {
+      p2BeastBannerTimer--;
+      if (p2BeastBannerTimer <= 0) p2BeastBanner.classList.add('hidden');
+    }
+
+    processPendingRollback();
+
+    // Gentle frame-advantage pacing: avoid running >3 frames ahead of peer
+    const curFrame = simState.frame;
+    if (rbLastConfirmedRemoteFrame >= 0 && curFrame - (rbLastConfirmedRemoteFrame + INPUT_DELAY) > 3) {
+      keysJustPressed.clear();
+      if (GP) GP.clearJust();
+      return;
+    }
+
+    const targetInputFrame = curFrame + INPUT_DELAY;
+    const localMask = encodePlayerMask(PLAYER_INPUT[0]);
+    rbLocalInputs.set(targetInputFrame, localMask);
+
+    // Send redundant recent 4-frame input history + periodic checksum every 15 frames
+    const hist = [];
+    const startH = Math.max(0, targetInputFrame - 3);
+    for (let f = startH; f <= targetInputFrame; f++) {
+      hist.push(rbLocalInputs.get(f) ?? 0);
+    }
+    const packet = { f: targetInputFrame, h: hist };
+    if (curFrame > 0 && curFrame % 15 === 0) {
+      const checkSlot = SNAPSHOT_RING[(curFrame - 1) % RING_SIZE];
+      if (checkSlot && checkSlot.frame === curFrame - 1) {
+        packet.csf = checkSlot.frame;
+        packet.cs = checkSlot.checksum;
+      }
+    }
+    OnlineManager.sendBroadcast('input', packet);
+
+    const inLocalCur = rbLocalInputs.get(curFrame) ?? 0;
+    let inRemoteCur;
+    if (rbRemoteInputs.has(curFrame)) {
+      inRemoteCur = rbRemoteInputs.get(curFrame);
+    } else {
+      inRemoteCur = rbLastConfirmedRemoteMask;
+      rbPredictedInputs.set(curFrame, inRemoteCur);
+    }
+
+    saveCombatState(SNAPSHOT_RING[curFrame % RING_SIZE]);
+    const in1 = onlineRole === 'host' ? inLocalCur : inRemoteCur;
+    const in2 = onlineRole === 'host' ? inRemoteCur : inLocalCur;
+    stepCombatFrame(in1, in2, false);
+
+    keysJustPressed.clear();
+    if (GP) GP.clearJust();
+  }
+
   function stepSimulation() {
-    if (koSlowMoTimer > 0) koSlowMoTimer--;
+    if (onlineRole && (gameMode === 'ROUND_INTRO' || gameMode === 'FIGHT' || gameMode === 'ROUND_END')) {
+      stepOnlineRollbackTick();
+      return;
+    }
     if (isPaused) {
       keysJustPressed.clear();
       if (GP) GP.clearJust();
@@ -4704,53 +5471,10 @@
       }
     }
 
-    if (gameMode === 'ROUND_INTRO') {
-      introTimer--;
-      if (introTimer <= 0) {
-        introPhase = 0;
-        gameMode = 'FIGHT';
-        showBanner('FIGHT!', '', 150); // 2.5 seconds hold for FIGHT!
-        SoundFX.playRoundStart();
-      }
-    }
-
-
-    if (
-      gameMode === 'ROUND_INTRO' || gameMode === 'FIGHT' || gameMode === 'ROUND_END'
-    ) {
-      if (hitstopFrames > 0) {
-        hitstopFrames--;
-      } else {
-        if (gameMode === 'FIGHT' && !pendingKO) {
-          timerTicks++;
-          const ticksPerSec = SIM_HZ;
-          if (timerTicks >= ticksPerSec) {
-            timerTicks = 0;
-            roundTimer = Math.max(0, roundTimer - 1);
-            if (roundTimer === 0) handleTimeOver();
-          }
-        }
-        if (fighterFreeze > 0) {
-          fighterFreeze--;
-        } else {
-          if (gameMode === 'FIGHT') {
-            updateFighterInput(p1, p2);
-            updateFighterInput(p2, p1);
-          }
-          applyPhysics(p1);
-          applyPhysics(p2);
-          resolvePushbox();
-          if (pendingKO && gameMode === 'FIGHT') {
-            const { winner, loser } = pendingKO;
-            koSlowMoTimer = Math.max(koSlowMoTimer, 18);
-            const stillComboing = winner.state === 'finisher' || winner.state === 'drill_dive' || winner.state === 'drill_up';
-            if (!stillComboing) {
-              pendingKO = null;
-              handleKO(winner, loser);
-            }
-          }
-        }
-      }
+    if (gameMode === 'ROUND_INTRO' || gameMode === 'FIGHT' || gameMode === 'ROUND_END') {
+      const m1 = encodePlayerMask(PLAYER_INPUT[0]);
+      const m2 = encodePlayerMask(PLAYER_INPUT[1]);
+      stepCombatFrame(m1, m2, false);
     }
 
     keysJustPressed.clear();
