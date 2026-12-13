@@ -2539,6 +2539,22 @@ body.pad-active .kb-only { display: none; }
 @media (hover: none) and (pointer: coarse) {
   .pc-only { display: none !important; }
 }
+.mobile-only { display: none !important; }
+@media (hover: none) and (pointer: coarse), (max-width: 900px) {
+  .mobile-only { display: inline-block !important; }
+}
+.desktop-only { display: none !important; }
+body.desktop-app .desktop-only { display: inline-block !important; }
+.opt-toggle-btn {
+  cursor: pointer;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+.opt-toggle-btn:hover {
+  border-color: var(--accent-gold);
+  color: var(--accent-gold);
+}
 .arcade-btn.locked { opacity: 0.55; filter: grayscale(0.6); }
 .versus-note {
   margin: 4px 0 2px;

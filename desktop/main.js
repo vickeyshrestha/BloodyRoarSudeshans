@@ -1,7 +1,7 @@
 // Desktop (Windows / macOS) shell: serves the game folder from a private localhost server and opens it
 // in a native window. A real http origin (not file://) is needed for ES modules, fetch() of the 3D
 // stages and media range requests; a fixed port keeps localStorage (options, name) between launches.
-const { app, BrowserWindow, Menu, shell } = require('electron');
+const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -117,6 +117,7 @@ async function createWindow() {
     autoHideMenuBar: true,
     show: false,
     webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       sandbox: true,
       backgroundThrottling: false
@@ -162,4 +163,11 @@ if (!app.requestSingleInstanceLock()) {
     });
   });
   app.on('window-all-closed', () => app.quit());
+  ipcMain.on('app-exit', () => {
+    if (win && !win.isDestroyed()) win.close();
+    app.quit();
+  });
+  ipcMain.on('app-toggle-fullscreen', () => {
+    if (win && !win.isDestroyed()) win.setFullScreen(!win.isFullScreen());
+  });
 }

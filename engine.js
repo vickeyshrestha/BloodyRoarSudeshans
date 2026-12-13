@@ -262,10 +262,13 @@
   const btnModeOptions = document.getElementById('btn-mode-options');
   const btnModeCredits = document.getElementById('btn-mode-credits');
   const btnModeScores = document.getElementById('btn-mode-scores');
+  const btnModeExit = document.getElementById('btn-mode-exit');
   const btnOptionsBack = document.getElementById('btn-options-back');
   const optDifficulty = document.getElementById('opt-difficulty');
   const optTime = document.getElementById('opt-time');
   const optGore = document.getElementById('opt-gore');
+  const btnOptSfx = document.getElementById('btn-opt-sfx');
+  const btnOptFullscreen = document.getElementById('btn-opt-fullscreen');
   const linkAdmin = document.getElementById('link-admin');
   const adminUsernameInput = document.getElementById('admin-username');
   const adminPasswordInput = document.getElementById('admin-password');
@@ -293,8 +296,10 @@
   const btnBossMenu = document.getElementById('btn-boss-menu');
   const btnPause = document.getElementById('btn-pause');
   const btnPauseResume = document.getElementById('btn-pause-resume');
+  const btnPauseOptions = document.getElementById('btn-pause-options');
   const btnPauseRestart = document.getElementById('btn-pause-restart');
   const btnPauseMenu = document.getElementById('btn-pause-menu');
+  const btnPauseExit = document.getElementById('btn-pause-exit');
   const btnRematch = document.getElementById('btn-rematch');
   const btnChangeFighter = document.getElementById('btn-change-fighter');
   const victoryActionsDefault = document.getElementById('victory-actions-default');
@@ -411,12 +416,17 @@
       return;
     }
     if (isPaused) {
-      if (code === 'Escape') togglePause();
-      else padNavigateDom(code, pauseScreen);
+      if (optionsReturnToPause && !optionsScreen.classList.contains('hidden')) {
+        if (code === 'Escape') saveAndCloseOptions();
+        else padNavigateDom(code, optionsScreen);
+      } else {
+        if (code === 'Escape') togglePause();
+        else padNavigateDom(code, pauseScreen);
+      }
       return;
     }
     if (PAD_FIGHT_MODES.includes(gameMode) || gameMode === 'POST_MATCH_BANNER') return;
-    if (['TITLE', 'STORY', 'SELECT', 'STAGE_SELECT', 'VS', 'BOSS_INTRO'].includes(gameMode)) {
+    if (['TITLE', 'ARCADE_INTRO', 'STORY', 'SELECT', 'STAGE_SELECT', 'VS', 'BOSS_INTRO'].includes(gameMode)) {
       handleMenuKey(code);
       return;
     }
@@ -619,8 +629,9 @@
     });
   }
   updateVersusButton();
-  btnModeOptions.addEventListener('click', openOptions);
+  btnModeOptions.addEventListener('click', () => openOptions(false));
   btnOptionsBack.addEventListener('click', saveAndCloseOptions);
+  if (btnModeExit) btnModeExit.addEventListener('click', exitDesktopApp);
   btnModeCredits.addEventListener('click', openStandaloneCredits);
   btnModeScores.addEventListener('click', openLeaderboard);
   linkAdmin.addEventListener('click', (e) => {
@@ -664,13 +675,17 @@
   });
   btnPause.addEventListener('click', togglePause);
   btnPauseResume.addEventListener('click', togglePause);
+  if (btnPauseOptions) btnPauseOptions.addEventListener('click', () => openOptions(true));
   btnPauseRestart.addEventListener('click', () => {
     isPaused = false;
+    optionsReturnToPause = false;
     pauseScreen.classList.add('hidden');
+    optionsScreen.classList.add('hidden');
     nextStageIdx = currentStageIdx;
     startMatch(p1.data, p2.data);
   });
   btnPauseMenu.addEventListener('click', goToMenu);
+  if (btnPauseExit) btnPauseExit.addEventListener('click', exitDesktopApp);
   btnRematch.addEventListener('click', () => {
     SoundFX.playMenuConfirm();
     nextStageIdx = currentStageIdx;
@@ -691,15 +706,54 @@
     if (standaloneCredits) goToMenu();
     else goToSelect();
   });
-  btnMute.addEventListener('click', () => {
-    const muted = SoundFX.toggleMute();
-    btnMute.textContent = muted ? 'SFX: OFF' : 'SFX: ON';
-  });
+  function exitDesktopApp() {
+    SoundFX.playMenuConfirm();
+    if (window.DesktopBridge && window.DesktopBridge.exitApp) {
+      window.DesktopBridge.exitApp();
+    } else {
+      window.close();
+    }
+  }
+
+  function syncOptionButtons() {
+    const muted = SoundFX.isMuted();
+    if (btnMute) btnMute.textContent = muted ? 'SFX: OFF' : 'SFX: ON';
+    if (btnOptSfx) btnOptSfx.textContent = muted ? 'SFX: OFF' : 'SFX: ON';
+    const fs = document.body.classList.contains('is-fullscreen');
+    if (btnOptFullscreen) btnOptFullscreen.textContent = fs ? 'ON' : 'OFF';
+    if (btnFullscreen) btnFullscreen.textContent = fs ? 'EXIT FULL' : 'FULLSCREEN';
+  }
+
+  function toggleSfxState() {
+    SoundFX.toggleMute();
+    syncOptionButtons();
+  }
+
+  function toggleFullscreenState() {
+    if (window.DesktopBridge && window.DesktopBridge.toggleFullscreen) {
+      window.DesktopBridge.toggleFullscreen();
+      setTimeout(syncFullscreenClass, 80);
+      return;
+    }
+    const target = document.documentElement;
+    if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+      if (target.requestFullscreen) target.requestFullscreen().catch(() => {});
+      else if (target.webkitRequestFullscreen) target.webkitRequestFullscreen();
+    } else {
+      if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    }
+  }
+
+  btnMute.addEventListener('click', toggleSfxState);
+  if (btnOptSfx) btnOptSfx.addEventListener('click', toggleSfxState);
 
   // Fullscreen (browser API, or the desktop app's F11 / Alt+Enter window fullscreen, which the page only
   // sees as a screen-sized viewport) and the desktop app window: the game fills the screen / window
   // instead of sitting in the 1020 px web frame.
-  if (/Electron/i.test(navigator.userAgent)) document.body.classList.add('desktop-app');
+  if ((window.DesktopBridge && window.DesktopBridge.isDesktop) || /Electron/i.test(navigator.userAgent)) {
+    document.body.classList.add('desktop-app');
+  }
   function syncFullscreenClass() {
     const fs = !!(document.fullscreenElement || document.webkitFullscreenElement) ||
       (Math.abs(window.innerWidth - screen.width) < 2 && Math.abs(window.innerHeight - screen.height) < 2);
@@ -709,24 +763,15 @@
     const big = document.body.classList.contains('is-fullscreen') || document.body.classList.contains('desktop-app');
     const k = big && frame && window.innerWidth > 900 && window.innerHeight > 560 ? Math.max(1, frame.getBoundingClientRect().width / 1000) : 1;
     document.documentElement.style.setProperty('--ui-scale', k.toFixed(3));
+    syncOptionButtons();
   }
   document.addEventListener('fullscreenchange', syncFullscreenClass);
   document.addEventListener('webkitfullscreenchange', syncFullscreenClass);
   window.addEventListener('resize', syncFullscreenClass);
   syncFullscreenClass();
 
-  if (btnFullscreen) {
-    btnFullscreen.addEventListener('click', () => {
-      const target = document.documentElement;
-      if (!document.fullscreenElement) {
-        if (target.requestFullscreen) target.requestFullscreen().catch(() => {});
-        else if (target.webkitRequestFullscreen) target.webkitRequestFullscreen();
-      } else {
-        if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
-        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
-      }
-    });
-  }
+  if (btnFullscreen) btnFullscreen.addEventListener('click', toggleFullscreenState);
+  if (btnOptFullscreen) btnOptFullscreen.addEventListener('click', toggleFullscreenState);
 
   // Mobile Touch Controls Binding (8-way Sega Genesis D-Pad + TouchList sync)
   const touchControlsEl = document.getElementById('touch-controls');
@@ -1070,6 +1115,11 @@
   function togglePause() {
     if (gameMode !== 'FIGHT' && gameMode !== 'ROUND_INTRO' && gameMode !== 'ROUND_END') return;
     isPaused = !isPaused;
+    if (!isPaused) {
+      optionsReturnToPause = false;
+      optionsScreen.classList.add('hidden');
+      hudEl.classList.remove('hidden');
+    }
     const pk = pauseScreen.querySelector('.arcade-kicker');
     if (pk) pk.textContent = versusMode ? 'VERSUS PAUSED' : 'ARCADE PAUSED';
     pauseScreen.classList.toggle('hidden', !isPaused);
@@ -1082,6 +1132,7 @@
     SoundFX.startBGM();
     SoundFX.playMenuConfirm();
     isPaused = false;
+    optionsReturnToPause = false;
     standaloneCredits = false;
     versusMode = false;
     gameMode = 'MENU';
@@ -1192,14 +1243,22 @@
     await loadAdminScores();
   }
 
-  function openOptions() {
+  let optionsReturnToPause = false;
+  function openOptions(fromPause = false) {
     SoundFX.playMenuConfirm();
-    gameMode = 'OPTIONS';
+    optionsReturnToPause = !!fromPause;
     if (optDifficulty) optDifficulty.value = gameOptions.difficulty;
     if (optTime) optTime.value = String(gameOptions.matchTime);
     if (optGore) optGore.value = gameOptions.bloodGore ? 'on' : 'off';
-    hudEl.classList.add('hidden');
-    showOnlyScreen(optionsScreen);
+    syncOptionButtons();
+    if (optionsReturnToPause) {
+      pauseScreen.classList.add('hidden');
+      optionsScreen.classList.remove('hidden');
+    } else {
+      gameMode = 'OPTIONS';
+      hudEl.classList.add('hidden');
+      showOnlyScreen(optionsScreen);
+    }
   }
 
   function saveAndCloseOptions() {
@@ -1207,7 +1266,15 @@
     if (optTime) gameOptions.matchTime = Number(optTime.value) || 99;
     if (optGore) gameOptions.bloodGore = optGore.value === 'on';
     localStorage.setItem('br_options', JSON.stringify(gameOptions));
-    goToMenu();
+    if (optionsReturnToPause) {
+      optionsReturnToPause = false;
+      optionsScreen.classList.add('hidden');
+      pauseScreen.classList.remove('hidden');
+      hudEl.classList.remove('hidden');
+      SoundFX.playMenuSelect();
+    } else {
+      goToMenu();
+    }
   }
 
   function openStandaloneCredits() {
@@ -1589,6 +1656,7 @@
     arenaYaw = 0;
     camDrama.frames = 0;
     koSlowMoTimer = 0;
+    pendingKO = null;
     if (window.Stage3D && window.Stage3D.resetFence) window.Stage3D.resetFence();
     [p1, p2].forEach((f, idx) => {
       f.sideEvade = 0;
@@ -2527,6 +2595,7 @@
 
   let camDrama = { frames: 0, x: 480, zoom: 1.38 };
   let koSlowMoTimer = 0;
+  let pendingKO = null;
 
   function triggerCameraDrama(x, zoom = 1.38, frames = 50) {
     camDrama.x = x;
@@ -2642,6 +2711,7 @@
   function updateFighterInput(f, opponent) {
     if (f.sideEvade > 0) f.sideEvade--;
     if (f.sideBurst > 0) f.sideBurst--;
+    if (pendingKO && pendingKO.loser === f) return;
     if (f.drillInvuln > 0) f.drillInvuln--;
     // Final Boss (Vickey at Stage 10): the beast meter keeps refilling (~5 per second)
     if (f.isCPU && !versusMode && arcadeStage === ARCADE_FINAL && !f.isBeast && f.state !== 'ko') f.beastGauge = Math.min(100, f.beastGauge + 0.06);
@@ -3055,7 +3125,7 @@
     const impactX = Math.max(hurtbox.x, Math.min(hurtbox.x + hurtbox.w, hitbox.x + (attacker.facing === 1 ? hitbox.w * 0.75 : hitbox.w * 0.25)));
     const impactY = hitbox.y + hitbox.h * 0.5;
 
-    const defenderCanBlock = !juggling && (
+    const defenderCanBlock = !juggling && !(pendingKO && pendingKO.loser === defender) && (
       defender.state === 'block' ||
       (defender.holdingBack &&
         defender.y >= STAGE.groundY - 1 &&
@@ -3314,7 +3384,21 @@
       }
     }
     if (defender.health <= 0) {
-      handleKO(attacker, defender);
+      const isMidMultiFinisher = (spec.multi || spec.drill) && !spec.finisher &&
+        (attacker.state === 'finisher' || attacker.state === 'drill_dive' || attacker.state === 'drill_up');
+      if (isMidMultiFinisher) {
+        if (!pendingKO) {
+          pendingKO = { winner: attacker, loser: defender };
+          koSlowMoTimer = 180;
+          triggerCameraDrama(defender.x, 1.42, 120);
+        } else {
+          koSlowMoTimer = Math.max(koSlowMoTimer, 60);
+        }
+        updateHUD();
+      } else {
+        pendingKO = null;
+        handleKO(attacker, defender);
+      }
     }
   }
 
@@ -4637,7 +4721,7 @@
       if (hitstopFrames > 0) {
         hitstopFrames--;
       } else {
-        if (gameMode === 'FIGHT') {
+        if (gameMode === 'FIGHT' && !pendingKO) {
           timerTicks++;
           const ticksPerSec = SIM_HZ;
           if (timerTicks >= ticksPerSec) {
@@ -4656,6 +4740,15 @@
           applyPhysics(p1);
           applyPhysics(p2);
           resolvePushbox();
+          if (pendingKO && gameMode === 'FIGHT') {
+            const { winner, loser } = pendingKO;
+            koSlowMoTimer = Math.max(koSlowMoTimer, 18);
+            const stillComboing = winner.state === 'finisher' || winner.state === 'drill_dive' || winner.state === 'drill_up';
+            if (!stillComboing) {
+              pendingKO = null;
+              handleKO(winner, loser);
+            }
+          }
         }
       }
     }

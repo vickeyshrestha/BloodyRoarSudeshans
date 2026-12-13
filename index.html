@@ -209,6 +209,7 @@
             <button id="btn-mode-options" class="arcade-btn secondary">OPTIONS</button>
             <button id="btn-mode-credits" class="arcade-btn secondary">CREDITS</button>
             <button id="btn-mode-scores" class="arcade-btn secondary">ONLINE HIGH SCORES</button>
+            <button id="btn-mode-exit" class="arcade-btn secondary desktop-only">EXIT GAME</button>
           </div>
           <div class="admin-link-row">
             <a href="#" id="link-admin" class="admin-link">Admin</a>
@@ -291,6 +292,12 @@
               <option value="on" selected>ON (Mortal Kombat Style)</option>
               <option value="off">OFF</option>
             </select>
+
+            <label for="btn-opt-sfx">SOUND EFFECTS</label>
+            <button type="button" id="btn-opt-sfx" class="online-input opt-toggle-btn">SFX: ON</button>
+
+            <label for="btn-opt-fullscreen">FULLSCREEN</label>
+            <button type="button" id="btn-opt-fullscreen" class="online-input opt-toggle-btn">OFF</button>
           </div>
           <div class="online-footer">
             <button id="btn-options-back" class="arcade-btn primary">SAVE &amp; BACK</button>
@@ -480,8 +487,10 @@
           <p class="victory-subtitle">Press <kbd>P</kbd><span class="kb-only"> or <kbd>Esc</kbd></span> to resume</p>
           <div class="victory-actions" style="flex-wrap:wrap;">
             <button id="btn-pause-resume" class="arcade-btn primary">RESUME</button>
+            <button id="btn-pause-options" class="arcade-btn secondary">OPTIONS</button>
             <button id="btn-pause-restart" class="arcade-btn secondary">RESTART</button>
             <button id="btn-pause-menu" class="arcade-btn secondary">MAIN MENU</button>
+            <button id="btn-pause-exit" class="arcade-btn secondary desktop-only">EXIT GAME</button>
           </div>
         </div>
       </div>
@@ -489,8 +498,8 @@
       <!-- Top-right utility bar -->
       <div class="utility-bar">
         <button id="btn-pause" class="util-btn hidden" title="Pause Game (P / Esc)">PAUSE</button>
-        <button id="btn-fullscreen" class="util-btn" title="Toggle Fullscreen">FULLSCREEN</button>
-        <button id="btn-mute" class="util-btn" title="Toggle Sound">SFX: ON</button>
+        <button id="btn-fullscreen" class="util-btn mobile-only" title="Toggle Fullscreen">FULLSCREEN</button>
+        <button id="btn-mute" class="util-btn mobile-only" title="Toggle Sound">SFX: ON</button>
       </div>
     </div>
   </div>
