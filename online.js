@@ -149,7 +149,7 @@ const OnlineManager = (() => {
     const { error } = await sb.from('br_rooms').insert({
       code,
       host_name: hostName.slice(0, 20),
-      host_fighter: hostFighter,
+      host_fighter: hostFighter || 'pending',
       status: 'waiting',
       last_heartbeat: nowIso
     });
@@ -184,7 +184,7 @@ const OnlineManager = (() => {
       .from('br_rooms')
       .update({
         guest_name: guestName.slice(0, 20),
-        guest_fighter: guestFighter,
+        guest_fighter: guestFighter || 'pending',
         status: 'playing'
       })
       .eq('code', cleanCode);
