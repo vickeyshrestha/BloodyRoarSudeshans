@@ -112,12 +112,7 @@ const OnlineManager = (() => {
   async function listWaitingRooms() {
     const sb = getClient();
     if (!sb) return [];
-    const { data, error } = await sb
-      .from('br_rooms')
-      .select('code, host_name, host_fighter, status, last_heartbeat, created_at')
-      .eq('status', 'waiting')
-      .order('created_at', { ascending: false })
-      .limit(12);
+    const { data, error } = await sb.rpc('list_active_waiting_rooms');
     if (error) {
       console.warn('listWaitingRooms error:', error.message);
       return [];
@@ -158,12 +153,8 @@ const OnlineManager = (() => {
     hostedRoomCode = code;
     heartbeatTimer = setInterval(async () => {
       if (!hostedRoomCode) return;
-      await sb
-        .from('br_rooms')
-        .update({ last_heartbeat: new Date().toISOString() })
-        .eq('code', hostedRoomCode)
-        .eq('status', 'waiting');
-    }, 8000);
+      await sb.rpc('touch_room_heartbeat', { p_code: hostedRoomCode });
+    }, 10000);
     return code;
   }
 
