@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>Bloody Roar: Sudeshans</title>
-  <link rel="stylesheet" href="style.css?v=20261216d" />
+  <link rel="stylesheet" href="style.css?v=20261217a" />
 </head>
 <body>
   <!-- Launch sequence (intro.js): presents card -> SUDESHANS ROAR title -> press start -> main menu -->
@@ -14,6 +14,10 @@
     <div class="presents-screen">
       <div class="presents-logo">VICKEY ENTERTAINMENT</div>
       <div class="presents-sub">PRESENTS</div>
+    </div>
+    <div class="prologue-video-screen hidden">
+      <video id="intro-prologue-video" class="intro-prologue-video" src="assets/sudeshan_roar_prologue.mp4" playsinline preload="auto"></video>
+      <button id="btn-skip-prologue" class="skip-prologue-btn" type="button">SKIP &raquo;</button>
     </div>
     <div class="roar-screen has-art hidden">
       <div class="roar-art" role="img" aria-label="Sudeshans Roar: Fight for the Streets"></div>
@@ -551,10 +555,10 @@
   <script src="online.js?v=20261217c"></script>
   <script src="fighters.js?v=20261216n"></script>
   <script src="weather.js?v=20261209"></script>
-  <script src="intro.js?v=20261216a"></script>
+  <script src="intro.js?v=20261217a"></script>
   <script src="ai.js?v=20261216b"></script>
   <script src="gamepad.js?v=20261214a"></script>
-  <script src="engine.js?v=20261217e"></script>
+  <script src="engine.js?v=20261217f"></script>
   <script type="importmap">{ "imports": { "three": "./lib/three/three.module.min.js" } }</script>
   <script type="module" src="stage3d.js?v=20261217f"></script>
 </body>

@@ -769,7 +769,7 @@
     if (gameMode === 'TITLE' && (code === 'Enter' || code === 'Space')) {
       goToMenu();
     } else if (gameMode === 'ARCADE_INTRO' && (code === 'Enter' || code === 'Space')) {
-      goToStory();
+      goToSelect();
     } else if (gameMode === 'ARCADE_INTRO' && code === 'Escape') {
       goToMenu();
     } else if (gameMode === 'STORY' && (code === 'Enter' || code === 'Space')) {
@@ -850,7 +850,7 @@
     void arcadeIntroScreen.offsetWidth;
     arcadeIntroScreen.classList.add('intro-in');
   }
-  if (arcadeIntroScreen) arcadeIntroScreen.addEventListener('click', () => { if (gameMode === 'ARCADE_INTRO') goToStory(); });
+  if (arcadeIntroScreen) arcadeIntroScreen.addEventListener('click', () => { if (gameMode === 'ARCADE_INTRO') goToSelect(); });
 
   // 2-player VERSUS (PC only, needs at least one controller)
   const btnModeVersus = document.getElementById('btn-mode-versus');

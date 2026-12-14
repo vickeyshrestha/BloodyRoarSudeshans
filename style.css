@@ -2281,6 +2281,45 @@ kbd {
   100% { opacity: 0.15; transform: scale(1.02); }
 }
 
+.prologue-video-screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+  cursor: pointer;
+}
+.intro-prologue-video {
+  width: 100%;
+  height: 100%;
+  max-width: 100vw;
+  max-height: 100vh;
+  max-height: 100dvh;
+  object-fit: contain;
+  display: block;
+  background: #000;
+}
+.skip-prologue-btn {
+  position: absolute;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  z-index: 3;
+  background: rgba(12, 16, 28, 0.78);
+  color: #facc15;
+  border: 2px solid rgba(250, 204, 21, 0.6);
+  border-radius: 999px;
+  padding: 8px 18px;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+}
+.skip-prologue-btn:hover {
+  background: rgba(250, 204, 21, 0.2);
+  border-color: #facc15;
+}
+
 .roar-screen {
   position: absolute;
   inset: 0;
