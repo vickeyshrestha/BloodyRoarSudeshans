@@ -674,13 +674,13 @@ const BEAST_FINISHERS = {
   //  mdrill: Dinesh's Mole Burrow Drill (beast chain, 3rd strike a kick) - the Mandible Rush plan: launch,
   //          rocket forward spinning like a drill, 5 claw strikes on arrival (0.15 s freeze each, hit or
   //          guard), the 5th knocks them far back; lunge, brake, recover
-  mdrill: { su: 7, dash: 15, act: 36, rec: 12, hits: 5, tick: 7, range: 150, height: 190, top: 220, reachDash: 0,
+  mdrill: { su: 7, dash: 15, act: 36, rec: 12, hits: 5, tick: 7, range: 215, hold: 190, height: 190, top: 220, reachDash: 0,
             dmgTick: [2, 0.25], dmgFinal: [7, 0.7], launchVx: 24, launchVy: -6, launch: 45, stop: 0,
             freeze: 12, name: 'BURROW DRILL!', color: '#e8dcc0' },
   //  slap: Dinesh's Mole Hundred Palm Barrage (beast chain, any 3rd strike) - leans in and unleashes
   //        8 open-palm slaps (one per `tick`), each freezing both fighters 0.15 s (freeze 12 sim
   //        frames, hit or guard); the 8th, a double-palm thrust, knocks the opponent far back
-  slap: { su: 8, act: 56, rec: 16, hits: 8, tick: 7, drive: 1.1, range: 150, height: 200, top: 250, reachDash: 105,
+  slap: { su: 8, act: 56, rec: 16, hits: 8, tick: 7, drive: 1.1, range: 190, hold: 140, height: 200, top: 250, reachDash: 105,
           dmgTick: [1.5, 0.2], dmgFinal: [7, 0.7], launchVx: 20, launchVy: -6, launch: 45, stop: 0,
           freeze: 12, name: 'HUNDRED PALM BARRAGE!', color: '#ffe08a' },
   //  ascent: Sunil's Billaa Skyclaw Ascent (beast chain, any 3rd strike) - crouch (su), then 5 rising high
@@ -1566,11 +1566,11 @@ function drawSheetFighter(ctx, f, globalTime) {
           rot = Math.sin(zt * 0.9) * 4 * deg; ghosts = true;   // corkscrewing
         } else if (ph === 'strike') {
           const seg = Math.min(4, f.finSeg || 0);
-          img = pose(seg < 2 ? '_mdrill2' : '_mdrill3') || idle;
+          img = pose(seg < 4 ? '_mdrill2' : '_mdrill4') || idle;   // claws-first poses on every strike
           offsetX = Math.sin(((zt % cfg.tick) / cfg.tick) * Math.PI) * 10;
           rot = Math.sin(zt * 0.9) * 5 * deg; ghosts = true;
         } else if (ph === 'lunge') {
-          img = pose('_mdrill3') || idle;
+          img = pose('_mdrill4') || idle;
           ghosts = true;
         } else {
           img = pose('_mdrill4') || idle;

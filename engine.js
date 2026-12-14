@@ -2628,13 +2628,14 @@
         f.vx = f.facing * cfg.dash;
         if (f.zT % 3 === 0) spawnDust(f.x - f.facing * 30, STAGE.groundY);
         checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
-        if (f.hasHitThisAttack || gap < 100 || f.zT > 30) {
+        if (f.hasHitThisAttack || gap < (cfg.hold || 100) * getFighterScale(f) || f.zT > 30) {
           if (f.hasHitThisAttack) f.finHits++;
           f.zPhase = 'strike'; f.zT = 0;
         }
       } else if (ph === 'strike') {
         // stay glued to them (they're rocked back a little by each strike)
-        f.vx = (opponent.x - f.facing * 96 - f.x) * 0.5 + (opponent.vx || 0);
+        // (cfg.hold: a longer stand-off, so the claws - not the head - land on them)
+        f.vx = (opponent.x - f.facing * (cfg.hold || 96) * getFighterScale(f) - f.x) * 0.5 + (opponent.vx || 0);
         if (f.zT % cfg.tick === 0) {
           if (f.finSeg >= cfg.hits - 1) {
             f.zPhase = 'lunge'; f.zT = 0; f.vx = f.facing * 7;
@@ -2757,10 +2758,12 @@
       const fr = f.stateFrame;
       if (fr < cfg.su) {
         f.vx = f.finDash || 0;
+        if (cfg.hold && Math.abs(opponent.x - f.x) <= cfg.hold * getFighterScale(f)) f.vx = 0;   // already at arm's length
       } else if (fr < cfg.su + cfg.act) {
         const rel = fr - cfg.su;
         f.finSeg = Math.min(cfg.hits - 1, Math.floor(rel / cfg.tick));
-        f.vx = f.facing * cfg.drive;
+        // cfg.hold: stay at arm's length (the palms land, the body never walks into them)
+        f.vx = cfg.hold ? (opponent.x - f.facing * cfg.hold * getFighterScale(f) - f.x) * 0.4 + (opponent.vx || 0) : f.facing * cfg.drive;
         if (rel % cfg.tick === 0) {
           f.hasHitThisAttack = false;
           SoundFX.playFinisher('whiff');
@@ -5228,7 +5231,7 @@
   // ---- Tekken-style world camera ----
   let lastInFightClass = null;
   // Test hook (only with ?debug=1 in the URL)
-  if (/[?&]debug=1/.test(location.search)) window.__br = { get p1() { return p1; }, get p2() { return p2; }, get view() { return VIEW; }, get ladder() { return arcadeOpponents.map((f) => f.id); }, get stage() { return arcadeStage; }, get mode() { return gameMode; }, blockFx() { spawnBlockDust(p1.x + 34, p1.y - 130, -1); } };
+  if (/[?&]debug=1/.test(location.search)) window.__br = { get p1() { return p1; }, get p2() { return p2; }, get view() { return VIEW; }, get ladder() { return arcadeOpponents.map((f) => f.id); }, get stage() { return arcadeStage; }, get mode() { return gameMode; }, fin(k) { startFinisher(p1, p2, k); }, blockFx() { spawnBlockDust(p1.x + 34, p1.y - 130, -1); } };
   function isFightView() {
     return (
       !!p1 &&
