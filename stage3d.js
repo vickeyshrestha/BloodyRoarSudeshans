@@ -205,12 +205,11 @@ const STAGES = [
     hemi: ['#fffbe8', '#4d5a33', 1.1], sun: ['#fff0c8', 1.7, [0.4, 0.7, 0.2]], sunDisc: true,
     floor: { glb: 'floor_trail.glb', span: 110, ground: '#5b5a3c' }, edge: 'rocks',
     pano: { file: 'lost_valley', rot: 0.22, shift: -0.21, zoom: 4.9, sunU: 0.58 }, 
-    props: [
-      { file: 'trees.glb', scatter: [[-24.7, -79.4, 14.2, 0.45], [5.0, -64.4, 9.5, 3.19], [-64.8, -59.6, 9.6, 0.57], [-52.7, -74.4, 14.0, 5.95], [10.8, -62.2, 16.8, 0.29], [50.2, -69.7, 10.2, 0.74], [-44.7, -49.3, 14.1, 2.34], [6.7, -85.6, 9.5, 1.29], [25.3, -60.1, 11.5, 3.68], [-6.6, -69.0, 15.4, 4.39], [-35.8, -49.8, 13.2, 5.5], [32.1, -69.8, 16.8, 0.74], [-11.5, -37.0, 10.2, 3.07], [-64.5, -43.2, 15.1, 3.6], [52.6, -68.0, 14.6, 3.73], [11.2, -58.1, 15.7, 5.93], [-3.6, -43.5, 9.5, 4.41], [45.1, -70.1, 12.1, 4.2]] }
-    ],
+    props: [],
     npcs: [
-      // The T-rex alone, roaming the flat valley floor (clear of the hillside bump and the trees)
-      { type: 'trexScan', mode: 'roam', x: [-4, 28], z: [-42, -36], speed: 3.2, turn: 0.4, pause: [2.5, 6], look: 0.25, roar: true, roarAtPlayers: true },
+      // The T-rex roams the valley in front of the camera: when the arena turns it walks round (on an
+      // arc outside the arena) to stay in view, slightly right of centre
+      { type: 'trexScan', mode: 'roam', x: [-4, 28], z: [-42, -36], speed: 3.2, turn: 0.4, pause: [2.5, 6], look: 0.25, roar: true, roarAtPlayers: true, followView: { r: [36, 44], off: -0.3, spread: 0.22 } },
       // two velociraptors fighting it out on the left of the valley floor
       { type: 'velociraptor', mode: 'duel', duel: 'r1', side: 0, x: [-9, -1], z: [-31, -27] },
       { type: 'velociraptor', mode: 'duel', duel: 'r1', side: 1, x: [-9, -1], z: [-31, -27] }
@@ -3863,6 +3862,17 @@ function updateRoam(n, dt) {
   const R = n.roam || (n.roam = { state: 'pause', t: 0.5 + Math.random() * 2.5, v: 0, tx: 0, tz: 0, burst: 1, timeout: 0, seed: Math.random() * 6, face: !!c.roarAtPlayers });
   const walk = c.speed;
   let vGoal = 0;
+  // followView: the backdrop sector the camera faces (camera sits at arena yaw, looking through the origin)
+  let fvDiff = 0, fvAim = 0;
+  const fv = c.followView;
+  if (fv) {
+    fvAim = arenaYawShown + Math.PI + fv.off;
+    fvDiff = wrapA(fvAim - Math.atan2(o.position.x, o.position.z));
+    // the view has swung away: break off whatever it was doing (except a roar) and head round
+    if (!n.roaring && Math.abs(fvDiff) > 0.4 && (R.state === 'pause' || !R.follow)) {
+      R.state = 'pause'; R.t = 0; R.face = false; R.follow = true;
+    }
+  }
   if (n.roaring) {
     shakeAmt = Math.max(shakeAmt, 0.015);
   } else if (R.state === 'pause' && R.face) {
@@ -3884,7 +3894,16 @@ function updateRoam(n, dt) {
     const look = c.look ?? 0.2;
     o.rotation.y += Math.sin(n.t * (0.5 + look * 1.5) + R.seed) * dt * look;
     if (R.t <= 0) {
-      for (let i = 0; i < 6; i++) {
+      if (fv) {
+        // next stop on the arc toward the view sector (at most ~0.45 rad per leg, so it walks round
+        // the arena instead of through it); once there, short wanders inside the sector
+        const aNow = Math.atan2(o.position.x, o.position.z);
+        const far = Math.abs(fvDiff) > 0.4;
+        const a = far ? aNow + Math.max(-0.45, Math.min(0.45, fvDiff)) : fvAim + (Math.random() * 2 - 1) * fv.spread;
+        const rr = fv.r[0] + Math.random() * (fv.r[1] - fv.r[0]);
+        R.tx = Math.sin(a) * rr; R.tz = Math.cos(a) * rr;
+        R.follow = far;
+      } else for (let i = 0; i < 6; i++) {
         R.tx = c.x[0] + Math.random() * (c.x[1] - c.x[0]);
         R.tz = c.z[0] + Math.random() * (c.z[1] - c.z[0]);
         if (Math.hypot(R.tx - o.position.x, R.tz - o.position.z) > (c.x[1] - c.x[0]) * 0.3) break;
@@ -3905,9 +3924,14 @@ function updateRoam(n, dt) {
     R.timeout -= dt;
     if (dist < Math.max(0.8, walk * 0.35) || R.timeout <= 0) {
       R.state = 'pause';
+      if (fv && Math.abs(fvDiff) > 0.4) { R.t = 0; R.follow = true; }
+      else {
+      const arrived = fv && R.follow;   // just walked into view: turn to the fighters and roar
+      if (arrived) R.follow = false;
       R.t = c.pause[0] + Math.random() * (c.pause[1] - c.pause[0]);
-      if (c.roarAtPlayers && n.rig) { if (n.t - (R.lastRoar ?? -99) > 7 && Math.random() < 0.7) { R.face = true; R.faceT = 0; } }
+      if (c.roarAtPlayers && n.rig) { if (arrived || (n.t - (R.lastRoar ?? -99) > 7 && Math.random() < 0.7)) { R.face = true; R.faceT = 0; } }
       else if (c.roar && n.rig && Math.random() < 0.45) n.rig.nextRoar = Math.min(n.rig.nextRoar, 0.8);
+      }
     }
   }
   const acc = walk * 0.9;
@@ -3922,8 +3946,13 @@ function updateRoam(n, dt) {
     const d = Math.hypot(ex, ez), min = (n.def.size + m.def.size) * 0.32;
     if (d > 1e-3 && d < min) { const k = ((min - d) / d) * Math.min(1, dt * 3); o.position.x += ex * k; o.position.z += ez * k; }
   }
-  o.position.x = Math.max(c.x[0] - 2, Math.min(c.x[1] + 2, o.position.x));
-  o.position.z = Math.max(c.z[0] - 1, Math.min(c.z[1] + 1, o.position.z));
+  if (fv) {   // stays in the ring of valley floor round the arena
+    const rr = Math.hypot(o.position.x, o.position.z), cl = Math.max(fv.r[0] - 2, Math.min(fv.r[1] + 2, rr));
+    if (rr > 1e-3 && cl !== rr) { o.position.x *= cl / rr; o.position.z *= cl / rr; }
+  } else {
+    o.position.x = Math.max(c.x[0] - 2, Math.min(c.x[1] + 2, o.position.x));
+    o.position.z = Math.max(c.z[0] - 1, Math.min(c.z[1] + 1, o.position.z));
+  }
   n.moveK = R.v / walk;
   if (n.mixer && n.def.moveAnim) {
     const d = n.def;
@@ -4687,7 +4716,7 @@ window.Stage3D = {
     const t = head ? head.getWorldPosition(new THREE.Vector3()) : n.obj.position.clone().setY(10);
     const yaw = n.obj.rotation.y + ang;
     debugCam = [[t.x + Math.sin(yaw) * dist, t.y + dist * 0.12, t.z + Math.cos(yaw) * dist], t.toArray()];
-    return { roar: n.rig && +(n.rig.roar || 0).toFixed(2), face: n.roam && n.roam.face, head: t.toArray().map((v) => +v.toFixed(1)) };
+    return { st: n.roam && [n.roam.state, +n.roam.t.toFixed(2), +(n.roam.tx || 0).toFixed(1), +(n.roam.tz || 0).toFixed(1), +n.roam.v.toFixed(2), n.roam.follow, n.roaring], roar: n.rig && +(n.rig.roar || 0).toFixed(2), face: n.roam && n.roam.face, head: t.toArray().map((v) => +v.toFixed(1)) };
   },
   debugFence() { return fence ? fence.pieces.filter((q) => q.broken).length : -1; },
   debugSilhouettes(op) { if (op != null) SIL_UNIFORMS.uSilOpacity.value = op; const U = SIL_UNIFORMS; return { on: U.uSilOn.value.toArray(), f: U.uSilF.value.toArray().map((v) => +v.toFixed(2)), L: U.uSilL.value.toArray().map((v) => +v.toFixed(2)), fresh: silShadows.map((q) => q.fresh), floors: floorMats.map((m) => !!m.userData.silPatched) }; },
