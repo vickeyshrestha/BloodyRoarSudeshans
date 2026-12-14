@@ -275,6 +275,72 @@ let renderer = null;
 let scene = null;
 let camera = null;
 let skyMesh = null;
+
+// ---------------------------------------------------------------------------
+// Backdrop fog: on photo (pano) stages, distance fog fades geometry toward the backdrop pixel
+// that lies behind it (same projection as the sky dome) instead of a flat colour. The far ground
+// and the arena perimeter therefore dissolve into the 360° photo with no visible line or
+// brightness step, whichever way the camera orbits. One extra texture fetch, only where fogged.
+// ---------------------------------------------------------------------------
+const PANO_GLSL = /* glsl */ `
+  vec3 brPanoSample(sampler2D map, vec3 d, float rot, float shift, float zoom, float az) {
+    float rel = mod(atan(d.z, d.x) - az + 3.14159265, 6.28318531) - 3.14159265;
+    vec2 uv = vec2(fract((az + rel * zoom) * 0.15915494 + 0.5 + rot),
+                   clamp(asin(clamp(d.y, -1.0, 1.0)) * zoom * 0.31830989 + 0.5 + shift, 0.001, 0.999));
+    vec3 pc = texture2D(map, uv).rgb;
+    // zoomed out far enough, the photo's left/right edges meet on screen: soft mirrored join
+    if (uv.x < 0.08) pc = mix(texture2D(map, vec2(1.0 - uv.x, uv.y)).rgb, pc, smoothstep(0.0, 1.0, uv.x / 0.08));
+    return pc;
+  }`;
+const PANO_FOG = {};   // shared uniform objects (filled with the sky dome's own uniforms in makeSky)
+{
+  const C = THREE.ShaderChunk;
+  C.fog_pars_vertex += '\n#ifdef USE_FOG\n  varying vec3 vBrFogDir;\n#endif\n';
+  // view-space offset -> world direction (inverse view rotation): works for skinned / instanced / sprites
+  C.fog_vertex += '\n#ifdef USE_FOG\n  vBrFogDir = (vec4(mvPosition.xyz, 0.0) * viewMatrix).xyz;\n#endif\n';
+  C.fog_pars_fragment += `
+#ifdef USE_FOG
+  varying vec3 vBrFogDir;
+  uniform sampler2D brPfMap; uniform float brPfOn; uniform float brPfRot; uniform float brPfShift;
+  uniform float brPfZoom; uniform float brPfAz; uniform vec3 brPfTint; uniform vec2 brPfGround;
+  ${PANO_GLSL}
+#endif
+`;
+  C.fog_fragment = `
+#ifdef USE_FOG
+  #ifdef FOG_EXP2
+    float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
+  #else
+    float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
+  #endif
+  vec3 brFogC = fogColor;
+  if ( brPfOn > 0.5 ) {
+    // ground-level surfaces past the arena dissolve into the photo's own ground over a wide band
+    // (tall things - props, animals, fences - keep the ordinary distance fog)
+    float brGy = 1.0 - smoothstep( 0.6, 2.5, cameraPosition.y + vBrFogDir.y );
+    fogFactor = max( fogFactor, brGy * smoothstep( brPfGround.x, brPfGround.y, length( vBrFogDir ) ) );
+  }
+  if ( brPfOn > 0.5 && fogFactor > 0.002 )
+    brFogC = linearToOutputTexel( vec4( brPanoSample( brPfMap, normalize( vBrFogDir ), brPfRot, brPfShift, brPfZoom, brPfAz ) * brPfTint, 1.0 ) ).rgb;
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, brFogC, fogFactor );
+#endif
+`;
+  // every material picks up the shared uniforms (chained with any material-specific hook)
+  const addPanoFog = (sh) => { if (PANO_FOG.brPfMap) Object.assign(sh.uniforms, PANO_FOG); };
+  const proto = THREE.Material.prototype;
+  Object.defineProperty(proto, 'onBeforeCompile', {
+    configurable: true,
+    get() { return this._brObc || addPanoFog; },
+    set(fn) {
+      if (!fn || fn === addPanoFog) { this._brObc = null; return; }
+      if (fn._brWrapped) { this._brObc = fn; return; }
+      const w = function (sh, r) { fn.call(this, sh, r); addPanoFog(sh); };
+      w._brWrapped = true;
+      w.toString = () => fn.toString();   // keeps three's default program cache key per hook
+      this._brObc = w;
+    }
+  });
+}
 let hemi = null;
 let sun = null;
 let frameEl = null;
@@ -473,6 +539,7 @@ function makeSky() {
       uniform float sunSize; uniform float stars; uniform float time;
       uniform sampler2D pano; uniform float usePano; uniform float panoRot; uniform float panoShift; uniform float panoZoom; uniform float camAz; uniform vec3 panoTint;
       varying vec3 vDir;
+      ${PANO_GLSL}
       float h(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 45.164))) * 43758.5453); }
       void main() {
         vec3 d = normalize(vDir);
@@ -480,13 +547,8 @@ function makeSky() {
           // Equirectangular 360° photo. No mipmaps + linear filtering: no seam where u wraps
           // panoZoom > 1 zooms the photo out around the view centre (azimuth) and the horizon (elevation);
           // the wrap discontinuity lands directly behind the camera, never on screen
-          float rel = mod(atan(d.z, d.x) - camAz + 3.14159265, 6.28318531) - 3.14159265;
-          vec2 uv = vec2(fract((camAz + rel * panoZoom) * 0.15915494 + 0.5 + panoRot),
-                         clamp(asin(clamp(d.y, -1.0, 1.0)) * panoZoom * 0.31830989 + 0.5 + panoShift, 0.001, 0.999));
-          vec3 pc = texture2D(pano, uv).rgb;
-          // zoomed out far enough, the photo's left/right edges meet on screen: blend the seam over a soft
-          // band (mirrored right edge fading into the left edge, so both sides of the join match)
-          if (uv.x < 0.08) pc = mix(texture2D(pano, vec2(1.0 - uv.x, uv.y)).rgb, pc, smoothstep(0.0, 1.0, uv.x / 0.08));
+          // the wrap discontinuity lands directly behind the camera, never on screen
+          vec3 pc = brPanoSample(pano, d, panoRot, panoShift, panoZoom, camAz);
           gl_FragColor = vec4(pc * panoTint, 1.0);
           #include <colorspace_fragment>
           return;
@@ -505,6 +567,8 @@ function makeSky() {
         #include <colorspace_fragment>
       }`
   });
+  const U = mat.uniforms;
+  Object.assign(PANO_FOG, { brPfMap: U.pano, brPfOn: U.usePano, brPfRot: U.panoRot, brPfShift: U.panoShift, brPfZoom: U.panoZoom, brPfAz: U.camAz, brPfTint: U.panoTint, brPfGround: { value: new THREE.Vector2(45, 200) } });
   const m = new THREE.Mesh(new THREE.SphereGeometry(4000, 32, 16), mat);
   m.frustumCulled = false;
   m.renderOrder = -10;
@@ -1389,6 +1453,8 @@ function applyAtmosphere(st) {
   u.panoRot.value = st.pano ? st.pano.rot || 0 : 0;
   u.panoShift.value = st.pano ? st.pano.shift || 0 : 0;
   u.panoZoom.value = st.pano ? st.pano.zoom || 1 : 1;
+  // where the 3D ground starts / finishes melting into the photo (pano.fade overrides per stage)
+  PANO_FOG.brPfGround.value.fromArray(st.pano && st.pano.fade ? st.pano.fade : [45, 200]);
   u.panoTint.value.setRGB(1, 1, 1);
   u.top.value.set(st.sky[0]);
   u.horizon.value.set(st.sky[1]);
