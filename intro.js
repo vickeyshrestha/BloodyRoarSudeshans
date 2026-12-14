@@ -85,19 +85,17 @@
     }
   }
 
-  // Title music from the VICKEY ENTERTAINMENT card on (browsers hold it until the first tap / key;
-  // the desktop app autoplays)
+  // Title music plays ONLY once the Press Start ("SUDESHANS ROAR") screen appears
   const music = () => {
     if (phase === 'prologue' && prologueVideo && prologueVideo.muted) {
       prologueVideo.muted = false;
       return;
     }
-    if (hasFx && phase !== 'done' && phase !== 'prologue') {
+    if (hasFx && phase === 'title') {
       SoundFX.startBGM();
       SoundFX.resumeCurrentBGM();
     }
   };
-  if (hasFx) SoundFX.startBGM();
   window.addEventListener('pointerdown', music, { capture: true, passive: true });
   window.addEventListener('keydown', music, true);
   document.body.classList.add('intro-active');

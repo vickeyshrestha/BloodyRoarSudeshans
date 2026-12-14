@@ -469,6 +469,13 @@ const SoundFX = (() => {
       inBattle = false;
       setMusic('title');
     },
+    stopBGM() {
+      if (cur && cur.el) {
+        cur.el.pause();
+        cur = null;
+      }
+      fades.clear();
+    },
     // Character select (arcade and versus)
     startSelectBGM() {
       inBattle = false;
