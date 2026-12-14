@@ -155,7 +155,7 @@ const STAGES = [
     sky: ['#3d6fb0', '#ffd39a', '#5e7d9c'], fog: ['#e8c9a2', 140, 1000],
     hemi: ['#fff1d6', '#4b5a3a', 1.15], sun: ['#ffcf8a', 1.7, [0.6, 0.45, -0.6]], sunDisc: true,
     // palace terrace above the lake (like Manhattan's rooftop): the photo backdrop carries the water
-    floor: { proc: 'flagstone', elevated: true }, edge: 'hedge',
+    floor: { tex: 'floor_mossy', tile: [3.0, 2.4], bright: 1.25, elevated: true }, edge: 'hedge',
     pano: { file: 'schwerin', rot: 0.24, shift: -0.14, zoom: 4.2, sunU: 0.28 }, 
     props: [],
     npcs: [
@@ -168,7 +168,7 @@ const STAGES = [
     sky: ['#2b6fc2', '#bfe6ff', '#3d7fae'], fog: ['#b9dcf0', 180, 1300],
     hemi: ['#ffffff', '#2c5a6e', 1.1], sun: ['#fff4d8', 1.8, [-0.5, 0.75, -0.3]], sunDisc: true,
     // sea-view deck (like Manhattan's rooftop): the photo backdrop carries the ocean
-    floor: { proc: 'planks', elevated: true }, edge: 'posts',
+    floor: { tex: 'floor_beach', tile: [3.2, 3.1], elevated: true }, edge: 'posts',
     pano: { file: 'pacific_reef', rot: 0.05, shift: -0.06, zoom: 1.4, sunU: 0.18 }, 
     props: [],
     npcs: [],
@@ -179,7 +179,7 @@ const STAGES = [
     sky: ['#4a5d7a', '#c9d6e6', '#6d7b8c'], fog: ['#c3cedb', 60, 420],
     hemi: ['#e8f0ff', '#3f3a36', 1.1], sun: ['#ffffff', 1.4, [0.5, 0.6, 0.3]],
     // fortress rampart terrace (like Manhattan's rooftop): no 3D ground / trees, just the peaks photo
-    floor: { proc: 'stone', elevated: true }, edge: 'pillar',
+    floor: { tex: 'floor_snow', tile: [14.8, 19.3], elevated: true }, edge: 'pillar',
     pano: { file: 'frostfang_peaks', rot: 0.07, shift: -0.12, zoom: 4.2, sunU: 0.64 }, 
     props: [],
     lights: [['#ff9a4a', 1.6, [-WALL_X, 3.4, -1], 12, 'flicker'], ['#ff9a4a', 1.6, [WALL_X, 3.4, -1], 12, 'flicker']],
@@ -1595,6 +1595,63 @@ function makeWaterMesh(geo, cfg, st, ctx, displace) {
   return m;
 }
 
+// Scanned ground (photogrammetry baked top-down into seamless albedo / normal / ORM tiles), laid
+// at real-world scale. Anti-tiling: two offset samples per map, switched by low-frequency noise
+// (same offsets for every map, so the relief stays in register) plus a broad tone variation.
+const FLOOR_TEX = new URL('./assets/stages3d/floors/', import.meta.url).href;
+const scanFloorCache = new Map();
+function loadScanFloor(name) {
+  if (scanFloorCache.has(name)) return scanFloorCache.get(name);
+  const q = IS_MOBILE ? 'md' : 'hd';
+  const ld = new THREE.TextureLoader();
+  const get = (m) => ld.loadAsync(`${FLOOR_TEX}${name}_${m}_${q}.webp?v=${ASSET_V}`);
+  const pr = Promise.all([get('albedo'), get('normal'), get('orm')]);
+  scanFloorCache.set(name, pr);
+  pr.catch(() => scanFloorCache.delete(name));
+  return pr;
+}
+const NOTILE_GLSL = /* glsl */ `
+  float brNtHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float brNtNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(brNtHash(i), brNtHash(i + vec2(1, 0)), f.x), mix(brNtHash(i + vec2(0, 1)), brNtHash(i + vec2(1, 1)), f.x), f.y);
+  }
+  vec4 brNoTile(sampler2D s, vec2 x) {
+    float l = brNtNoise(x * 0.37) * 6.0;
+    float i = floor(l), f = fract(l);
+    vec2 oa = sin(vec2(3.0, 7.0) * i), ob = sin(vec2(3.0, 7.0) * (i + 1.0));
+    vec2 dx = dFdx(x), dy = dFdy(x);
+    return mix(textureGrad(s, x + oa, dx, dy), textureGrad(s, x + ob, dx, dy), smoothstep(0.25, 0.75, f));
+  }`;
+function scanFloorMaterial([albedo, normal, orm], repX, repY) {
+  const aniso = Math.min(IS_MOBILE ? 4 : 8, renderer.capabilities.getMaxAnisotropy());
+  for (const t of [albedo, normal, orm]) {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repX, repY);
+    t.anisotropy = aniso;
+    t.colorSpace = t === albedo ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.needsUpdate = true;
+  }
+  const common = { map: albedo, normalMap: normal, normalScale: new THREE.Vector2(1.15, 1.15), aoMap: orm, aoMapIntensity: 0.9 };
+  // mobile: Lambert still carries the normal + AO maps (the relief is the point of a scanned floor)
+  const m = LITE ? new THREE.MeshLambertMaterial(common)
+    : new THREE.MeshStandardMaterial({ ...common, roughnessMap: orm, roughness: 1, metalness: 0 });
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader
+      .replace('void main() {', NOTILE_GLSL + '\nvoid main() {')
+      .replace('#include <map_fragment>', `#ifdef USE_MAP
+        vec4 sampledDiffuseColor = brNoTile( map, vMapUv );
+        sampledDiffuseColor.rgb *= 0.86 + 0.28 * brNtNoise( vMapUv * 0.09 + 17.0 );
+        diffuseColor *= sampledDiffuseColor;
+      #endif`)
+      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv )', 'brNoTile( normalMap, vNormalMapUv )'))
+      .replace('#include <roughnessmap_fragment>', THREE.ShaderChunk.roughnessmap_fragment.replace('texture2D( roughnessMap, vRoughnessMapUv )', 'brNoTile( roughnessMap, vRoughnessMapUv )'))
+      .replace('#include <aomap_fragment>', THREE.ShaderChunk.aomap_fragment.replace('texture2D( aoMap, vAoMapUv )', 'brNoTile( aoMap, vAoMapUv )'));
+  };
+  m.customProgramCacheKey = () => 'scanfloor' + (LITE ? 'L' : 'S');
+  return m;
+}
+
 function buildPlatform(st, ctx) {
   const g = new THREE.Group();
   const f = st.floor;
@@ -1602,16 +1659,17 @@ function buildPlatform(st, ctx) {
   const W = 42;
   const D = f.elevated ? 38 : 36;
   const CZ = f.elevated ? -6 : -5;
-  if (f.proc) {
-    const tex = canvasTex(1024, PROC[f.proc], 1);
-    const rep = { helipad: [1, 1], grass: [4, 2], concrete: [4, 2], flagstone: [5, 4], stone: [5, 4] }[f.proc] || [2, 1];
-    tex.repeat.set(rep[0], rep[1]);
+  if (f.proc || f.tex) {
+    let topMat;
+    if (f.tex && ctx.scanFloor) { topMat = scanFloorMaterial(ctx.scanFloor, W / f.tile[0], D / f.tile[1]); if (f.bright) topMat.color.multiplyScalar(f.bright); }
+    else {
+      const tex = canvasTex(1024, PROC[f.proc || 'stone'], 1);
+      const rep = { helipad: [1, 1], grass: [4, 2], concrete: [4, 2], flagstone: [5, 4], stone: [5, 4] }[f.proc || 'stone'] || [2, 1];
+      tex.repeat.set(rep[0], rep[1]);
+      topMat = std({ map: tex, roughness: f.proc === 'neon' || f.proc === 'asphalt' ? 0.35 : f.proc === 'concrete' ? 0.6 : 0.85, metalness: 0.05, emissive: f.proc === 'neon' ? '#ffffff' : '#000000', emissiveMap: f.proc === 'neon' ? tex : null, emissiveIntensity: 0.55 });
+    }
     const side = std({ color: '#2b2b30', roughness: 0.9 });
-    const top = new THREE.Mesh(new THREE.BoxGeometry(W, f.elevated ? 0.6 : 0.3, D), [
-      side, side,
-      std({ map: tex, roughness: f.proc === 'neon' || f.proc === 'asphalt' ? 0.35 : f.proc === 'concrete' ? 0.6 : 0.85, metalness: 0.05, emissive: f.proc === 'neon' ? '#ffffff' : '#000000', emissiveMap: f.proc === 'neon' ? tex : null, emissiveIntensity: 0.55 }),
-      side, side, side
-    ]);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(W, f.elevated ? 0.6 : 0.3, D), [side, side, topMat, side, side, side]);
     top.position.set(0, -(f.elevated ? 0.3 : 0.15), CZ);
     top.receiveShadow = true;
     ctx.floorMats.push(top.material[2]);
@@ -2058,6 +2116,7 @@ async function buildStage(idx, token) {
   if (token !== loadToken) { Object.values(loaded).forEach((gl) => disposeTree(gl.scene)); return null; }
 
   if (panoP) { try { await panoP; } catch (e) { console.warn('[Stage3D] panorama failed', e); } }
+  if (st.floor.tex) { try { ctx.scanFloor = await loadScanFloor(st.floor.tex); } catch (e) { console.warn('[Stage3D] scan floor failed', e); } }
   if (token !== loadToken) { Object.values(loaded).forEach((gl) => disposeTree(gl.scene)); return null; }
   { const pf = buildPlatform(st, ctx); pf.userData.cat = 'platform'; group.add(pf); }
   if (st.water) group.add(buildWater(st.water, st, ctx));
