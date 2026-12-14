@@ -443,7 +443,7 @@
     'comboDisplayTimer', 'hitstunFrames', 'knockdownFrames', 'launchFrames', 'blockRecoil',
     'holdingBack', 'holdingDown', 'chainStep', 'beeChain', 'beeChainTimer', 'beeQueued',
     'drillHits', 'drillInvuln', 'finKind', 'finSeg', 'finHits', 'finTick', 'finDash', 'finLand',
-    'slamLanded', 'slamFrame', 'zT', 'zPhase', 'airAtk', 'airVx', 'drillGrind', 'drillTick', 'lastSideDir', 'prevSideBtn', 'sidewalking', 'ascLand', 'ascBlocked', 'wallBounce', 'juggle',
+    'slamLanded', 'slamFrame', 'zT', 'zPhase', 'airAtk', 'airVx', 'drillGrind', 'drillTick', 'lastSideDir', 'prevSideBtn', 'sidewalking', 'ascLand', 'ascBlocked', 'volleyAir', 'volleyLand', 'wallBounce', 'juggle',
     'prevInputMask', 'isCPU', 'aiCooldown', 'aiAction', 'aiReactionTimer', 'aiSideFrames'
   ];
 
@@ -2513,6 +2513,8 @@
     } else if (kind === 'volley') {
       f.vx = 0;
       f.finDash = 0;
+      f.volleyAir = false;
+      f.volleyLand = 0;
       SoundFX.playFinisher('gundraw');
     } else {
       // kick / rise: dash through the startup so the move opens right on top of the opponent
@@ -2707,10 +2709,26 @@
       const fr = f.stateFrame;
       const shotAt = cfg.su + (cfg.hits - 1) * cfg.tick;
       if (fr < cfg.su) {
-        f.vx = fr < cfg.su * 0.6 ? -f.facing * cfg.back : f.vx * 0.6;
+        // crouch, then a backward hop of a few steps (drawing the pistols in the air), land, settle
+        if (fr < cfg.hopAt) f.vx = 0;
+        else if (fr === cfg.hopAt) {
+          f.vx = -f.facing * cfg.back;
+          f.vy = cfg.hopVy;
+          f.volleyAir = true;
+          if (!simResimulating) { spawnDust(f.x, STAGE.groundY); SoundFX.playFinisher('hop'); }
+        } else if (f.volleyAir) {
+          f.vx = -f.facing * cfg.back;
+          if (f.y >= STAGE.groundY && f.vy >= 0) {
+            f.volleyAir = false;
+            f.volleyLand = fr;
+            f.vx = -f.facing * cfg.back * 0.4;
+            if (!simResimulating) { spawnDust(f.x, STAGE.groundY); spawnDust(f.x + f.facing * 20, STAGE.groundY); }
+          }
+        } else f.vx *= 0.6;
       } else if (fr < cfg.su + cfg.act) {
         const rel = fr - cfg.su;
         const seg = Math.min(cfg.hits - 1, Math.floor(rel / cfg.tick));
+        f.volleyAir = false;
         const k = seg === cfg.hits - 1 ? fr - shotAt : rel % cfg.tick;
         const at = seg === cfg.hits - 1 ? cfg.finalAt : cfg.hitAt;
         f.finSeg = seg;

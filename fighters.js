@@ -658,11 +658,11 @@ const BEAST_FINISHERS = {
            climbVy: [-3.4, -3.0, -3.2, -3.2, -3.4, -4.6], guardVy: -2.0, land: 14,
            dmgTick: [2, 0.25], dmgFinal: [7, 0.7], launchVx: 22, launchVy: -9, launch: 55, stop: 0,
            freeze: 16, name: 'WHIRLWIND RUSH!', color: '#ffe066' },
-  //  volley: Sarin's Gunslinger Rooster High Roller (beast chain, any 3rd strike) - steps back a couple
-  //          of feet drawing both pistols, a 7-shot alternating volley (one shot per `tick`, fired
+  //  volley: Sarin's Gunslinger Rooster High Roller (beast chain, any 3rd strike) - hops a few steps
+  //          back (hopAt / hopVy / back px per frame) drawing both pistols, lands, a 7-shot alternating volley (one shot per `tick`, fired
   //          `hitAt` in), then a held aim and one heavy shot (`finalAt` in). Every shot that connects
   //          or is guarded freezes both fighters 0.2 s; the last blasts them far back. Re-holster
-  volley: { su: 16, act: 70, rec: 26, hits: 8, tick: 8, hitAt: 2, finalAt: 6, back: 3.4, range: 430, height: 150, top: 205, reachDash: 0,
+  volley: { su: 46, hopAt: 4, hopVy: -7, act: 70, rec: 26, hits: 8, tick: 8, hitAt: 2, finalAt: 6, back: 6.2, range: 430, height: 150, top: 205, reachDash: 0,
             dmgTick: [1.5, 0.2], dmgFinal: [8, 0.8], launchVx: 26, launchVy: -7, launch: 60, stop: 0,
             freeze: 16, name: 'HIGH ROLLER!', color: '#ffd36b' },
   //  zane: Nirbhaya's Ant Mandible Rush (beast chain, any 3rd strike) - launches into a rocket dash,
@@ -1626,9 +1626,17 @@ function drawSheetFighter(ctx, f, globalTime) {
         // High Roller: draw + step back -> 7 shots (aim pose between, firing pose with recoil on the
         // shot) -> aim focus -> heavy blast -> holster
         if (fr < cfg.su) {
-          const p = fr / cfg.su;
-          img = pose('_gun1') || idle;
-          offsetX = -6 * p; rot = -2 * deg * p;
+          if (fr < cfg.hopAt) {
+            img = pose('_gun1') || idle;                          // crouch to spring
+            sy = 1 - 0.06 * (fr / cfg.hopAt);
+          } else if (f.volleyAir) {
+            img = pose('_jump') || pose('_gun1') || idle;         // backward hop
+            rot = -6 * deg;
+          } else {
+            const p = Math.min(1, (fr - (f.volleyLand || fr)) / 6);
+            img = pose('_gun1') || idle;                          // landed: draw both pistols
+            sy = 1 - 0.07 * (1 - p); rot = -2 * deg * p;
+          }
         } else if (fr < cfg.su + cfg.act) {
           const rel = fr - cfg.su;
           const seg = Math.min(cfg.hits - 1, Math.floor(rel / cfg.tick));
