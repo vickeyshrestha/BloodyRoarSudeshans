@@ -2559,7 +2559,8 @@
       else if (fr > 160) endFinisher(f);
       return;
     }
-    if (kind === 'zane') {
+    if (kind === 'zane' || kind === 'mdrill') {
+      // (also Dinesh's Mole Burrow Drill: same plan, the body spinning like a drill)
       // Mandible Rush (Nirbhaya's Ant), phase-driven so the strikes always start on arrival:
       // launch -> dash (rocket forward) -> strike x5 (one per `tick`) -> lunge -> brake -> recover
       if (f.stateFrame === 1) { f.zPhase = 'launch'; f.zT = 0; }
@@ -2591,7 +2592,7 @@
           } else {
             f.finSeg++;
             f.hasHitThisAttack = false;
-            SoundFX.playFinisher('whiff');
+            SoundFX.playFinisher(kind === 'mdrill' ? 'spin' : 'whiff');
           }
         }
         if (f.zPhase === 'strike' && !f.hasHitThisAttack) {
@@ -3152,7 +3153,7 @@
       const kind = fighter.finKind || fighter.data.beastFinisher;
       const cfg = BEAST_FINISHERS[kind];
       // Hurricane Kick: the 4th rotation is the finisher kick whatever connected before it
-      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' || kind === 'btiger' ? (fighter.finSeg || 0) >= 2 : kind === 'screw' || kind === 'blaze' || kind === 'beak' ? (fighter.finSeg || 0) >= 4 : kind === 'slap' ? (fighter.finSeg || 0) >= 7 : kind === 'zane' || kind === 'kungfu' || kind === 'ascent' ? (fighter.finSeg || 0) >= 4 : kind === 'whirl' ? (fighter.finSeg || 0) >= 5 : kind === 'volley' ? (fighter.finSeg || 0) >= 7 : (fighter.finHits || 0) >= cfg.hits - 1;
+      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' || kind === 'btiger' ? (fighter.finSeg || 0) >= 2 : kind === 'screw' || kind === 'blaze' || kind === 'beak' ? (fighter.finSeg || 0) >= 4 : kind === 'slap' ? (fighter.finSeg || 0) >= 7 : kind === 'zane' || kind === 'mdrill' || kind === 'kungfu' || kind === 'ascent' ? (fighter.finSeg || 0) >= 4 : kind === 'whirl' ? (fighter.finSeg || 0) >= 5 : kind === 'volley' ? (fighter.finSeg || 0) >= 7 : (fighter.finHits || 0) >= cfg.hits - 1;
       const d = final ? cfg.dmgFinal : cfg.dmgTick;
       let damage = Math.max(2, Math.round((d[0] + pwr * d[1]) * formMult));
       if (cfg.split) {
@@ -3183,7 +3184,8 @@
         blaze: kind === 'blaze',
         beak: kind === 'beak',
         slap: kind === 'slap',
-        zane: kind === 'zane',
+        zane: kind === 'zane' || kind === 'mdrill',
+        mdrill: kind === 'mdrill',
         kungfu: kind === 'kungfu',
         ascent: kind === 'ascent' || kind === 'whirl',
         whirl: kind === 'whirl',
@@ -3653,7 +3655,7 @@
         if (!f.slamLanded || f.slamFrame > cfg.act) return null;
       } else if (fk === 'beak') {
         if (f.beakPhase !== 'dive' && f.beakPhase !== 'peck') return null;
-      } else if (fk === 'zane') {
+      } else if (fk === 'zane' || fk === 'mdrill') {
         if (f.zPhase !== 'dash' && f.zPhase !== 'strike') return null;
       } else if (fk === 'hishou') {
         // flight + planted chest kicks stay live past `act`; nothing once he pushes off
@@ -3889,7 +3891,8 @@
         // rush strikes 1-4: rocked back a little each, stunned for the next one
         defender.hitstunFrames = Math.max(defender.hitstunFrames, 26);
         defender.vx = attacker.facing * 2.6;
-        spawnHitSparks(impactX, impactY, '#cfd8ff', 10);
+        spawnHitSparks(impactX, impactY, spec.mdrill ? '#f2e6c8' : '#cfd8ff', 10);
+        if (spec.mdrill) spawnHitSparks(impactX, impactY, '#ffffff', 5);   // claw sparks + wind
         shakeFrames = Math.max(shakeFrames, 8);
         shakeIntensity = Math.max(shakeIntensity, 3);
       } else if (spec.volley && !spec.launch) {

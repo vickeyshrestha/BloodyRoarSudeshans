@@ -404,11 +404,10 @@ const SoundFX = (() => {
         playTone(1350 + i * 120, 420, 0.035, 'square', 0.1, i * 0.045);
       }
     } else if (beastId === 'dinesh') {
-      // Ganesha: Resonant spiritual horn + deep elephant trumpet
-      const dur = 0.52 * scale;
-      playTone(130, 195, dur, 'sawtooth', 0.18 * scale, 0);
-      playTone(260, 480, dur * 0.7, 'triangle', 0.16 * scale, 0.06);
-      playTone(480, 340, dur * 0.45, 'sawtooth', 0.14 * scale, dur * 0.5);
+      // Mole: quick high squeaks + a snuffling huff
+      const n = shortCall ? 2 : 3;
+      for (let i = 0; i < n; i++) playTone(1500 + i * 220, 2300 + i * 160, 0.07, 'triangle', 0.14 * scale, i * 0.09);
+      playNoiseBurst(0.12 * scale, 1200, 0.12 * scale, 'bandpass', n * 0.09);
     } else if (beastId === 'sumit') {
       // Mouse: Sharp high-pitched rodent squeaks
       const squeaks = shortCall ? 2 : 3;
@@ -790,7 +789,7 @@ const SoundFX = (() => {
       if (!muted) {
         const key = beastId || 'munna';
         // per-beast transformation call (null = synthesized only)
-        const TRANSFORM_VOICE = { krishna: 'assets/sfx/rooster_crow.mp3', sumit: 'assets/sfx/mouse_transform.mp3', vickey: 'assets/sfx/cat_transform.mp3', adheesh: 'assets/sfx/elephant_transform.mp3', suwas: 'assets/sfx/monkey_transform.mp3', sunil: 'assets/sfx/sunil_transform.mp3', beemal: 'assets/sfx/beemal_transform.mp3', sarin: 'assets/sfx/sarin_transform.mp3', sunmaya: 'assets/sfx/bee_transform.mp3', ibu: 'assets/sfx/hippo_transform.mp3' };
+        const TRANSFORM_VOICE = { krishna: 'assets/sfx/rooster_crow.mp3', sumit: 'assets/sfx/mouse_transform.mp3', vickey: 'assets/sfx/cat_transform.mp3', adheesh: 'assets/sfx/elephant_transform.mp3', suwas: 'assets/sfx/monkey_transform.mp3', sunil: 'assets/sfx/sunil_transform.mp3', beemal: 'assets/sfx/beemal_transform.mp3', sarin: 'assets/sfx/sarin_transform.mp3', dinesh: 'assets/sfx/dinesh_mole_transform.mp3', sunmaya: 'assets/sfx/bee_transform.mp3', ibu: 'assets/sfx/hippo_transform.mp3' };
         const src = key in TRANSFORM_VOICE ? TRANSFORM_VOICE[key] : `assets/beast_${key}.wav`;
         if (src && !beastTransformVoices[key]) {
           const v = new Audio(src);

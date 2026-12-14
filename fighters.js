@@ -63,19 +63,20 @@ const FIGHTERS = [
   {
     id: 'dinesh',
     name: 'Dinesh Sapkota',
-    beastName: 'Ganesha',
-    // 14-pose photo sheet for the human form (baseline roster height); Ganesha form unchanged -
-    // beastScale keeps it exactly as big as before (old 1.06 x 1.06)
+    beastName: 'Mole',
+    // 14-pose photo sheet for the human form (baseline roster height)
     humanSheet: true,
-    beastScale: 1.1236,
-    // Sacred White Elephant: 14-pose beast sheet + 8 palm-barrage poses. Beast chain (confirmed contact):
-    // any 3rd strike fires the 8-hit Hundred Palm Barrage (0.15 s freeze per slap, hit or guard; the
-    // 8th double-palm thrust knocks them far across the stage)
+    // Mole: photoreal 14-pose beast sheet + 8 special poses. Beast branching chain (confirmed contact;
+    // crouching strikes never count): a 3rd strike that is a PUNCH fires the 8-hit Hundred Palm Barrage,
+    // a KICK fires the 5-hit Burrow Drill (a spinning claw rush). Every hit or guarded hit freezes both
+    // fighters 0.15 s; the last one knocks the opponent far back
     beastSheet: true,
+    beastChain: { window: 60, punch: 'slap', kick: 'mdrill' },
     beastFinisher: 'slap',
-    beastExtra: ['_jump_punch', '_jump_kick', '_hit', '_slap1', '_slap2', '_slap3', '_slap4', '_slap5', '_slap6', '_slap7', '_slap8'],
+    slap4: true,   // 4-pose palm barrage (prep / slaps 1-2 / 3-5 / 6-8)
+    beastExtra: ['_jump_punch', '_jump_kick', '_hit', '_slap1', '_slap2', '_slap3', '_slap4', '_mdrill1', '_mdrill2', '_mdrill3', '_mdrill4'],
     portraitSrc: 'assets/Dinesh.jpg',
-    desc: 'Sacred white-elephant warrior in golden armor: his Ganesha chains end in an 8-hit Hundred Palm Barrage.',
+    desc: 'Burly brawler who awakens as a clawed Mole: a 3rd-punch chain unleashes the Hundred Palm Barrage, a 3rd kick the spinning Burrow Drill.',
     stats: { speed: 6, power: 8, range: 7, health: 115, jumpForce: -13.0, scale: 1.0 },
     palette: {
       skin: '#ab7452',
@@ -423,7 +424,7 @@ function getFighterById(id) {
 // Actions: '' (idle), '_punch', '_kick' for both 'human' and 'beast' forms
 const SPRITE_CACHE = {};
 const SPRITE_BITMAPS = new WeakMap();
-const SPRITE_VERSION = '24';
+const SPRITE_VERSION = '25';
 
 // Pre-decoded ImageBitmaps are kept only for the two fighters in the current match plus shared
 // (non-fighter) sprites. Decoding all ~440 sprites up front pins ~285 MB of pixels, which gets the
@@ -670,7 +671,13 @@ const BEAST_FINISHERS = {
   zane: { su: 6, dash: 15, act: 36, rec: 12, hits: 5, tick: 7, range: 135, height: 210, top: 250, reachDash: 0,
           dmgTick: [2, 0.25], dmgFinal: [7, 0.7], launchVx: 22, launchVy: -5, launch: 40, stop: 0,
           freeze: 12, name: 'MANDIBLE RUSH!', color: '#9fb4ff' },
-  //  slap: Dinesh's Ganesha Hundred Palm Barrage (beast chain, any 3rd strike) - leans in and unleashes
+  //  mdrill: Dinesh's Mole Burrow Drill (beast chain, 3rd strike a kick) - the Mandible Rush plan: launch,
+  //          rocket forward spinning like a drill, 5 claw strikes on arrival (0.15 s freeze each, hit or
+  //          guard), the 5th knocks them far back; lunge, brake, recover
+  mdrill: { su: 7, dash: 15, act: 36, rec: 12, hits: 5, tick: 7, range: 150, height: 190, top: 220, reachDash: 0,
+            dmgTick: [2, 0.25], dmgFinal: [7, 0.7], launchVx: 24, launchVy: -6, launch: 45, stop: 0,
+            freeze: 12, name: 'BURROW DRILL!', color: '#e8dcc0' },
+  //  slap: Dinesh's Mole Hundred Palm Barrage (beast chain, any 3rd strike) - leans in and unleashes
   //        8 open-palm slaps (one per `tick`), each freezing both fighters 0.15 s (freeze 12 sim
   //        frames, hit or guard); the 8th, a double-palm thrust, knocks the opponent far back
   slap: { su: 8, act: 56, rec: 16, hits: 8, tick: 7, drive: 1.1, range: 150, height: 200, top: 250, reachDash: 105,
@@ -1547,6 +1554,28 @@ function drawSheetFighter(ctx, f, globalTime) {
           img = p < 0.55 ? pose('_tatsu4') || idle : idle;
           offsetX = 10 * (1 - p);
         }
+      } else if (kindF === 'mdrill') {
+        // Burrow Drill: prep -> spinning dash -> strikes 1-2 (spin) / 3-5 (rush) -> lunge -> brake/recover
+        const ph = f.zPhase || 'launch', zt = f.zT || 0;
+        pivotY = 0.45;
+        if (ph === 'launch') {
+          img = pose('_mdrill1') || idle;
+          sy = 1 - 0.06 * Math.min(1, zt / cfg.su); rot = 4 * deg;
+        } else if (ph === 'dash') {
+          img = pose('_mdrill2') || idle;
+          rot = Math.sin(zt * 0.9) * 4 * deg; ghosts = true;   // corkscrewing
+        } else if (ph === 'strike') {
+          const seg = Math.min(4, f.finSeg || 0);
+          img = pose(seg < 2 ? '_mdrill2' : '_mdrill3') || idle;
+          offsetX = Math.sin(((zt % cfg.tick) / cfg.tick) * Math.PI) * 10;
+          rot = Math.sin(zt * 0.9) * 5 * deg; ghosts = true;
+        } else if (ph === 'lunge') {
+          img = pose('_mdrill3') || idle;
+          ghosts = true;
+        } else {
+          img = pose('_mdrill4') || idle;
+          if (ph === 'brake') rot = -3 * deg * (1 - zt / 12);
+        }
       } else if (kindF === 'zane') {
         // Mandible Rush phases (engine): launch -> dash -> strikes 1-2 / 3 / rush 4 / finisher 5 -> lunge -> brake -> recover
         const ph = f.zPhase || 'launch', zt = f.zT || 0;
@@ -1672,13 +1701,14 @@ function drawSheetFighter(ctx, f, globalTime) {
         } else if (fr < cfg.su + cfg.act) {
           const rel = fr - cfg.su;
           const seg = Math.min(7, Math.floor(rel / cfg.tick));
-          img = pose(['_slap2', '_slap3', '_slap4', '_slap4', '_slap5', '_slap5', '_slap6', '_slap7'][seg]) || idle;
+          img = pose(f.data.slap4 ? ['_slap2', '_slap2', '_slap3', '_slap3', '_slap3', '_slap4', '_slap4', '_slap4'][seg]
+                               : ['_slap2', '_slap3', '_slap4', '_slap4', '_slap5', '_slap5', '_slap6', '_slap7'][seg]) || idle;
           const k = (rel % cfg.tick) / cfg.tick;
           offsetX = Math.sin(k * Math.PI) * (seg >= 6 ? 14 : 7);    // each slap drives the shoulder in
           rot = (seg >= 6 ? 3 : Math.sin(rel * 1.7) * 1.5) * deg;
           ghosts = seg >= 2;
         } else {
-          img = pose('_slap8') || idle;
+          img = pose(f.data.slap4 ? '_slap1' : '_slap8') || idle;
           offsetX = 8 * Math.max(0, 1 - (fr - cfg.su - cfg.act) / cfg.rec);
         }
       } else if (kindF === 'beak') {
