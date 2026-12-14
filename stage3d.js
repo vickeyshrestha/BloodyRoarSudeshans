@@ -258,7 +258,7 @@ const STAGES = [
     sky: ['#5b6f86', '#d5d9d2', '#6f7564'], fog: ['#c4c8bd', 60, 380],
     hemi: ['#f4f6ff', '#4a4430', 1.15], sun: ['#fff1d8', 1.3, [0.5, 0.7, 0.3]],
     floor: { proc: 'grass', ground: '#536b30' }, edge: 'rocks',
-    pano: { file: 'cliffside_village', rot: 0.12, shift: -0.15, zoom: 3.5, sunU: 0.57, ground: false }, 
+    pano: { file: 'cliffside_village', rot: 0.12, shift: -0.24, zoom: 7.0, sunU: 0.57, ground: false }, 
     props: [],
     npcs: [
       // Just the road roller working the village green: drums roll, the front frame steers
