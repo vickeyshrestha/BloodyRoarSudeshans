@@ -154,7 +154,7 @@ const STAGES = [
     hemi: ['#fff1d6', '#4b5a3a', 1.15], sun: ['#ffcf8a', 1.7, [0.6, 0.45, -0.6]], sunDisc: true,
     floor: { proc: 'grass' }, edge: 'hedge',
     water: { y: -0.35, color: '#3f6f8f', from: -10, ring: true },   // the lake surrounds the lawn
-    pano: { file: 'schwerin', rot: 0.62, shift: -0.15, zoom: 1.8, zoomY: 3.2, sunU: 0.28 }, 
+    pano: { file: 'schwerin', rot: 0.24, shift: -0.245, zoom: 5.6, sunU: 0.28 }, 
     props: [],
     npcs: [
       { type: 'furnaceBull', mode: 'roam', x: [-14, 14], z: [-24, -19], speed: 1.5, turn: 0.5, pause: [2.5, 6], look: 0.2 }
@@ -458,7 +458,6 @@ function makeSky() {
       panoRot: { value: 0 },
       panoShift: { value: 0 },
       panoZoom: { value: 1 },
-      panoZoomY: { value: 1 },
       camAz: { value: 0 },
       panoTint: { value: new THREE.Color(1, 1, 1) }
     },
@@ -473,7 +472,7 @@ function makeSky() {
     fragmentShader: /* glsl */ `
       uniform vec3 top; uniform vec3 horizon; uniform vec3 bottom; uniform vec3 sunDir; uniform vec3 sunColor;
       uniform float sunSize; uniform float stars; uniform float time;
-      uniform sampler2D pano; uniform float usePano; uniform float panoRot; uniform float panoShift; uniform float panoZoom; uniform float panoZoomY; uniform float camAz; uniform vec3 panoTint;
+      uniform sampler2D pano; uniform float usePano; uniform float panoRot; uniform float panoShift; uniform float panoZoom; uniform float camAz; uniform vec3 panoTint;
       varying vec3 vDir;
       float h(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 45.164))) * 43758.5453); }
       void main() {
@@ -484,7 +483,7 @@ function makeSky() {
           // the wrap discontinuity lands directly behind the camera, never on screen
           float rel = mod(atan(d.z, d.x) - camAz + 3.14159265, 6.28318531) - 3.14159265;
           vec2 uv = vec2(fract((camAz + rel * panoZoom) * 0.15915494 + 0.5 + panoRot),
-                         clamp(asin(clamp(d.y, -1.0, 1.0)) * panoZoomY * 0.31830989 + 0.5 + panoShift, 0.001, 0.999));
+                         clamp(asin(clamp(d.y, -1.0, 1.0)) * panoZoom * 0.31830989 + 0.5 + panoShift, 0.001, 0.999));
           vec3 pc = texture2D(pano, uv).rgb;
           // zoomed out far enough, the photo's left/right edges meet on screen: blend the seam over a soft
           // band (mirrored right edge fading into the left edge, so both sides of the join match)
@@ -1391,7 +1390,6 @@ function applyAtmosphere(st) {
   u.panoRot.value = st.pano ? st.pano.rot || 0 : 0;
   u.panoShift.value = st.pano ? st.pano.shift || 0 : 0;
   u.panoZoom.value = st.pano ? st.pano.zoom || 1 : 1;
-  u.panoZoomY.value = st.pano ? (st.pano.zoomY || st.pano.zoom || 1) : 1;
   u.panoTint.value.setRGB(1, 1, 1);
   u.top.value.set(st.sky[0]);
   u.horizon.value.set(st.sky[1]);
