@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>Bloody Roar: Sudeshans</title>
-  <link rel="stylesheet" href="style.css?v=20261214r" />
+  <link rel="stylesheet" href="style.css?v=20261214s" />
 </head>
 <body>
   <!-- Launch sequence (intro.js): presents card -> SUDESHANS ROAR title -> press start -> main menu -->
@@ -517,6 +517,12 @@
               <div class="credit-block"><span class="credit-role">SPECIAL THANKS</span><span class="credit-name">Vickey Shrestha (for carrying the whole studio)</span></div>
               <div class="credit-footer">No beasts were harmed in the making of this game.<br/>Except the CPU. The CPU definitely cried.</div>
             </div>
+            <!-- shown once the roll has finished (the credits play once, then this card stays) -->
+            <div id="credits-thanks" class="credits-thanks hidden">
+              <div class="thanks-kicker">VICKEY ENTERTAINMENT</div>
+              <div class="thanks-title">THANKS FOR<br/>PLAYING!</div>
+              <div class="thanks-sub">See you in the next fight, champion.</div>
+            </div>
           </div>
           <div class="credits-actions">
             <button id="btn-credits-rematch" class="arcade-btn primary">REMATCH</button>
@@ -553,13 +559,13 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="audio.js?v=20261217b"></script>
   <script src="online.js?v=20261217c"></script>
-  <script src="fighters.js?v=20261214r"></script>
+  <script src="fighters.js?v=20261214s"></script>
   <script src="weather.js?v=20261209"></script>
   <script src="intro.js?v=20261217b"></script>
-  <script src="ai.js?v=20261216b"></script>
+  <script src="ai.js?v=20261214s"></script>
   <script src="gamepad.js?v=20261214a"></script>
-  <script src="engine.js?v=20261214r"></script>
+  <script src="engine.js?v=20261214s"></script>
   <script type="importmap">{ "imports": { "three": "./lib/three/three.module.min.js" } }</script>
-  <script type="module" src="stage3d.js?v=20261214r"></script>
+  <script type="module" src="stage3d.js?v=20261214s"></script>
 </body>
 </html>

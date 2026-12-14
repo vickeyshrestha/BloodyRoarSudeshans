@@ -441,7 +441,7 @@
     'comboDisplayTimer', 'hitstunFrames', 'knockdownFrames', 'launchFrames', 'blockRecoil',
     'holdingBack', 'holdingDown', 'chainStep', 'beeChain', 'beeChainTimer', 'beeQueued',
     'drillHits', 'drillInvuln', 'finKind', 'finSeg', 'finHits', 'finTick', 'finDash', 'finLand',
-    'slamLanded', 'slamFrame', 'zT', 'zPhase', 'airVx', 'drillGrind', 'drillTick', 'lastSideDir', 'prevSideBtn', 'sidewalking', 'ascLand', 'ascBlocked', 'wallBounce', 'juggle',
+    'slamLanded', 'slamFrame', 'zT', 'zPhase', 'airAtk', 'airVx', 'drillGrind', 'drillTick', 'lastSideDir', 'prevSideBtn', 'sidewalking', 'ascLand', 'ascBlocked', 'wallBounce', 'juggle',
     'prevInputMask', 'isCPU', 'aiCooldown', 'aiAction', 'aiReactionTimer', 'aiSideFrames'
   ];
 
@@ -1561,6 +1561,24 @@
     }
   }
 
+  // Credits roll once; when it ends, the "Thanks for playing" card fades in and stays
+  const creditsRollEl = document.getElementById('credits-roll');
+  const creditsThanksEl = document.getElementById('credits-thanks');
+  function restartCreditsRoll() {
+    if (creditsThanksEl) creditsThanksEl.classList.add('hidden');
+    if (!creditsRollEl) return;
+    creditsRollEl.style.visibility = '';
+    creditsRollEl.style.animation = 'none';
+    void creditsRollEl.offsetWidth;
+    creditsRollEl.style.animation = '';
+  }
+  if (creditsRollEl) {
+    creditsRollEl.addEventListener('animationend', () => {
+      creditsRollEl.style.visibility = 'hidden';
+      if (creditsThanksEl) creditsThanksEl.classList.remove('hidden');
+    });
+  }
+
   function openStandaloneCredits() {
     SoundFX.playMenuConfirm();
     standaloneCredits = true;
@@ -1568,10 +1586,7 @@
     document.getElementById('credits-winner-title').textContent = 'CREDITS';
     btnCreditsRematch.textContent = 'MAIN MENU';
     btnCreditsChange.textContent = 'BACK';
-    const roll = document.getElementById('credits-roll');
-    roll.style.animation = 'none';
-    void roll.offsetWidth;
-    roll.style.animation = '';
+    restartCreditsRoll();
     hudEl.classList.add('hidden');
     showOnlyScreen(creditsCutscene);
   }
@@ -2397,6 +2412,8 @@
   // (invulnerable), a short anticipation hang at the apex, then a spinning diagonal dive that
   // grinds through the opponent for several hits before a heavy finisher and a back-flip bounce.
   const DRILL = { up: 20, hang: 4, speed: 17, hits: 4, tick: 5, land: 22, window: 36 };
+  // 3-hit chains (every fighter): each next hit must follow within 2 s (80 Hz sim), else it counts as hit 1
+  const CHAIN_WINDOW = 160;
   function isBee(f) {
     return !!(f && f.isBeast && f.data.drillTalon);
   }
@@ -2454,6 +2471,7 @@
   }
   function endFinisher(f) {
     tornadoes.forEach((t) => { if (t.owner === f && !t.released) t.released = performance.now(); });
+    f.noGravity = false;   // (Soaring Kick hovers while planted on the chest)
     f.state = 'idle';
     f.stateFrame = 0;
     f.vx = 0;
@@ -2818,13 +2836,27 @@
           shakeFrames = Math.max(shakeFrames, 18);
           shakeIntensity = Math.max(shakeIntensity, 11);
           SoundFX.playFinisher('slam');
-        } else if (f.stateFrame > 90) {
+        } else if (f.stateFrame > 200) {
           endFinisher(f);
         }
         return;
       }
       f.slamFrame++;
-      if (!f.hasHitThisAttack && f.slamFrame <= cfg.act) checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+      if (!f.hasHitThisAttack && f.slamFrame <= cfg.act) {
+        checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+        if (f.hasHitThisAttack) f.finHits++;
+      }
+      // connected (hit or guard) and slams left: belly-bounce up off them and crash down again
+      if (f.hasHitThisAttack && f.finHits < cfg.hits && f.slamFrame >= 7 && opponent.state !== 'ko') {
+        f.slamLanded = false;
+        f.hasHitThisAttack = false;
+        f.finSeg = f.finHits;
+        f.vy = cfg.bounceVy;
+        f.vx = f.facing * Math.max(0.8, Math.min(3, (Math.abs(opponent.x - f.x) - 40) / 22));
+        spawnDust(f.x, STAGE.groundY);
+        SoundFX.playFinisher('hop');
+        return;
+      }
       if (f.slamFrame >= cfg.act + cfg.rec) endFinisher(f);
       return;
     }
@@ -2840,15 +2872,44 @@
         spawnDust(f.x - f.facing * 22, STAGE.groundY);
         SoundFX.playFinisher('spin');
       }
-      if (fr >= cfg.su && !f.hasHitThisAttack && f.y < STAGE.groundY) {
+      if (f.finSeg === 1) {
+        // planted on the chest: hover so the extended heel sits on their sternum, re-kicking every `tick`
+        const sA = getFighterScale(f), sD = getFighterScale(opponent);
+        const tx = opponent.x - f.facing * (182 * sA - 30 * sD);
+        const ty = Math.min(STAGE.groundY - 20, opponent.y - (172 * sD - 105 * sA));
+        f.x += (tx - f.x) * 0.45;
+        f.y += (ty - f.y) * 0.45;
+        f.vx = 0; f.vy = 0;
+        const since = fr - f.finTick;
+        if (since >= cfg.tick) {
+          if (f.finHits >= cfg.hits || opponent.state === 'ko' || since > cfg.tick + 10) {
+            // done (or they slipped away): push off the chest and drop
+            f.finSeg = 2; f.noGravity = false;
+            f.vx = -f.facing * 2.6; f.vy = -3.5;
+          } else {
+            if (since === cfg.tick) { f.hasHitThisAttack = false; SoundFX.playFinisher('whiff'); }
+            if (!f.hasHitThisAttack) {
+              checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+              if (f.hasHitThisAttack) { f.finHits++; f.finTick = fr; }
+            }
+          }
+        }
+        return;
+      }
+      if (fr >= cfg.su && f.finSeg === 0 && !f.hasHitThisAttack && f.y < STAGE.groundY) {
         checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
-        if (f.hasHitThisAttack) { f.vx = -f.facing * 2.6; f.vy = Math.min(f.vy, -3.5); }
+        if (f.hasHitThisAttack) {
+          f.finHits++;
+          f.finTick = fr;
+          if (f.finHits < cfg.hits && opponent.state !== 'ko') { f.finSeg = 1; f.noGravity = true; f.vx = 0; f.vy = 0; }
+          else { f.finSeg = 2; f.vx = -f.facing * 2.6; f.vy = Math.min(f.vy, -3.5); }
+        }
       }
       if (fr > cfg.su + 2 && f.y >= STAGE.groundY) {
         f.vx *= 0.5;
         f.finLand = (f.finLand || 0) + 1;
         if (f.finLand >= cfg.rec) endFinisher(f);
-      } else if (fr > 140) endFinisher(f);
+      } else if (fr > 220) { f.noGravity = false; endFinisher(f); }
       return;
     }
     if (kind === 'rise' || kind === 'tornado') {
@@ -2956,6 +3017,7 @@
     }
     f.state = type;
     f.stateFrame = 0;
+    f.airAtk = !grounded;   // a jump attack keeps its overhead properties until it ends (even after landing)
     f.hasHitThisAttack = false;
     f.comboQueued = false;
     f.beeQueued = null;
@@ -3043,15 +3105,22 @@
       // Hurricane Kick: the 4th rotation is the finisher kick whatever connected before it
       const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' || kind === 'btiger' ? (fighter.finSeg || 0) >= 2 : kind === 'screw' || kind === 'beak' ? (fighter.finSeg || 0) >= 4 : kind === 'slap' ? (fighter.finSeg || 0) >= 7 : kind === 'zane' || kind === 'kungfu' || kind === 'ascent' ? (fighter.finSeg || 0) >= 4 : (fighter.finHits || 0) >= cfg.hits - 1;
       const d = final ? cfg.dmgFinal : cfg.dmgTick;
+      let damage = Math.max(2, Math.round((d[0] + pwr * d[1]) * formMult));
+      if (cfg.split) {
+        // a single big hit split over `hits` connecting strikes: the shares always add up to the old total
+        const total = Math.max(2, Math.round((cfg.dmgFinal[0] + pwr * cfg.dmgFinal[1]) * formMult));
+        const i = Math.min(cfg.hits - 1, fighter.finHits || 0);
+        damage = Math.round((total * (i + 1)) / cfg.hits) - Math.round((total * i) / cfg.hits);
+      }
       return {
         startup: cfg.su,
         active: cfg.act,
         recovery: cfg.rec,
-        damage: Math.max(2, Math.round((d[0] + pwr * d[1]) * formMult)),
+        damage,
         range: cfg.range,
         height: cfg.height,
-        knockback: final ? 6 : 3,
-        hitstun: final ? 40 : 20,
+        knockback: final ? 6 : cfg.tickKb != null ? cfg.tickKb : 3,
+        hitstun: final ? 40 : cfg.holdStun || 20,
         heavy: final,
         finisher: final,
         multi: cfg.hits > 1,
@@ -3230,7 +3299,7 @@
       updateFinisher(f, opponent);
       return;
     }
-    if (f.beeChainTimer > 0 && !/punch|kick/.test(f.state)) {
+    if (f.beeChainTimer > 0) {
       f.beeChainTimer--;
       if (f.beeChainTimer <= 0) f.beeChain = 0;
     }
@@ -3301,8 +3370,6 @@
       const total = spec.startup + spec.active + spec.recovery;
       if (f.stateFrame >= total && chainType(f)) {
         if (!f.hasHitThisAttack) f.beeChain = 0;   // whiffed into empty air: the chain is broken
-        const brW = f.isBeast ? f.data.beastChain : f.data.humanChain;
-        f.beeChainTimer = (brW && brW.window) || DRILL.window;
         const grounded = f.y >= STAGE.groundY;
         if (f.beeQueued) {
           beginAttack(f, f.beeQueued, grounded, opponent);
@@ -3536,6 +3603,9 @@
         if (f.beakPhase !== 'dive' && f.beakPhase !== 'peck') return null;
       } else if (fk === 'zane') {
         if (f.zPhase !== 'dash' && f.zPhase !== 'strike') return null;
+      } else if (fk === 'hishou') {
+        // flight + planted chest kicks stay live past `act`; nothing once he pushes off
+        if (f.stateFrame < cfg.su || f.finSeg === 2 || (f.finSeg === 0 && f.stateFrame >= cfg.su + cfg.act)) return null;
       } else if (f.stateFrame < cfg.su || f.stateFrame >= cfg.su + cfg.act) return null;
       // reaches a little behind the hips (spinning body / sprawling bulk) and far ahead
       const back = 30 * s, w = cfg.range * s + back, h = cfg.height * s;
@@ -3565,6 +3635,9 @@
     const isAir = f.y < STAGE.groundY - 1;
     let y = isAir ? f.y - 110 * s : f.y - 166 * s;
     if (f.state === 'kick') y = isAir ? f.y - 95 * s : f.y - 142 * s;
+    // Jump kick: the extended leg reaches below the feet, so it comes down on a crouching head
+    if (f.airAtk && f.state === 'kick') return { x, y: f.y - 95 * s, w, h: Math.max(h, 95 * s + 34) };
+    if (f.airAtk && f.state === 'punch') return { x, y: f.y - 110 * s, w, h: Math.max(h, 110 * s + 10) };
     else if (f.state === 'low_punch') y = f.y - 90 * s;
     else if (f.state === 'low_kick') y = f.y - 56 * s;
     return { x, y, w, h };
@@ -3589,9 +3662,12 @@
       defender.state === 'low_kick';
     const attackerGrounded = attacker.y >= STAGE.groundY - 1;
 
-    // Rock-Paper-Scissors: standing mid punch/kick whiffs over crouching opponents
+    // Rock-Paper-Scissors: crouch beats standing strikes, the jump kick beats crouch.
+    // Low strikes can't reach an opponent in the air (jumping over a crouch attack is the counter)
+    if (/^low_/.test(attacker.state) && !juggling && defender.y < STAGE.groundY - 24) return;
+    // standing mid punch/kick whiffs over crouching opponents (a jump attack never does)
     if (
-      attackerGrounded &&
+      attackerGrounded && !attacker.airAtk &&
       (attacker.state === 'punch' || attacker.state === 'kick') &&
       defenderCrouching
     ) {
@@ -3607,11 +3683,14 @@
     // standing and jump strikes count toward the 3-hit special; crouching strikes never do
     if (chainType(attacker) && /^(punch|kick)$/.test(attacker.state)) {
       attacker.beeChain = Math.min(2, (attacker.beeChain || 0) + 1);
+      attacker.beeChainTimer = CHAIN_WINDOW;   // the next hit must be thrown within 2 s, or it counts as hit 1 again
     }
     const impactX = Math.max(hurtbox.x, Math.min(hurtbox.x + hurtbox.w, hitbox.x + (attacker.facing === 1 ? hitbox.w * 0.75 : hitbox.w * 0.25)));
     const impactY = hitbox.y + hitbox.h * 0.5;
 
-    const defenderCanBlock = !juggling && !(pendingKO && pendingKO.loser === defender) && (
+    // Jump attacks are overheads: a crouching guard can't stop them (hold back STANDING to block)
+    const overheadVsCrouch = !!attacker.airAtk && (defenderCrouching || defender.holdingDown);
+    const defenderCanBlock = !juggling && !overheadVsCrouch && !(pendingKO && pendingKO.loser === defender) && (
       defender.state === 'block' ||
       (defender.holdingBack &&
         defender.y >= STAGE.groundY - 1 &&
@@ -3655,9 +3734,19 @@
       defender.noGravity = false;
       defender.state = 'hitstun';
       defender.hitstunFrames = spec.hitstun;
+      // jump-in on a crouching fighter: big advantage, the attacker lands and recovers well before them
+      if (attacker.airAtk && defenderCrouching) defender.hitstunFrames += 22;
       defender.hitFlash = 6;
       defender.vx = attacker.facing * spec.knockback;
       if (spec.heavy) defender.vy = -2.4;
+      // Rock-Paper-Scissors: a jump KICK crashing onto a crouch always wins - knocked flat
+      if (attacker.airAtk && attacker.state === 'kick' && defenderCrouching) {
+        defender.state = 'knockdown';
+        defender.knockdownFrames = 56;
+        defender.vx = attacker.facing * 3.4;
+        defender.vy = -3;
+        spawnFloatingText(defender.x, defender.y - 175, 'COUNTER!', '#ffd23f');
+      }
 
       attacker.comboCount++;
       attacker.comboDisplayTimer = 75;
@@ -4089,10 +4178,7 @@
           p1.state = 'victory';
           document.getElementById('credits-winner-title').textContent =
             `${p1.data.name.toUpperCase()} WINS!`;
-          const roll = document.getElementById('credits-roll');
-          roll.style.animation = 'none';
-          void roll.offsetWidth;
-          roll.style.animation = '';
+          restartCreditsRoll();
           showOnlyScreen(creditsCutscene);
         };
       } else {

@@ -1713,7 +1713,42 @@ kbd {
   flex-direction: column;
   gap: 14px;
   text-align: center;
-  animation: scrollCredits 18s linear infinite;
+  animation: scrollCredits 18s linear 1 forwards;   /* plays once, then the Thanks card */
+}
+
+.credits-thanks {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  animation: thanksIn 0.9s ease-out both;
+}
+.credits-thanks.hidden { display: none; }
+.thanks-kicker {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.22em;
+  color: var(--accent-gold);
+}
+.thanks-title {
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 1.05;
+  color: #fff;
+  text-shadow: 3px 3px 0 #000, 0 0 22px rgba(255, 196, 64, 0.55);
+}
+.thanks-sub {
+  font-size: 13px;
+  font-style: italic;
+  color: var(--text-muted);
+}
+@keyframes thanksIn {
+  0% { opacity: 0; transform: scale(0.86); }
+  100% { opacity: 1; transform: scale(1); }
 }
 
 .credit-block {

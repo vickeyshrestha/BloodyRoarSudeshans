@@ -152,8 +152,8 @@ const STAGES = [
     id: 'swanlake', fence: 'cc0_iron', name: 'SWAN LAKE CITADEL', tag: 'Schwerin • Golden Hour',
     sky: ['#3d6fb0', '#ffd39a', '#5e7d9c'], fog: ['#e8c9a2', 140, 1000],
     hemi: ['#fff1d6', '#4b5a3a', 1.15], sun: ['#ffcf8a', 1.7, [0.6, 0.45, -0.6]], sunDisc: true,
-    floor: { proc: 'grass' }, edge: 'hedge',
-    water: { y: -0.35, color: '#3f6f8f', from: -10, ring: true },   // the lake surrounds the lawn
+    // palace terrace above the lake (like Manhattan's rooftop): the photo backdrop carries the water
+    floor: { proc: 'flagstone', elevated: true }, edge: 'hedge',
     pano: { file: 'schwerin', rot: 0.24, shift: -0.14, zoom: 4.2, sunU: 0.28 }, 
     props: [],
     npcs: [
@@ -165,8 +165,8 @@ const STAGES = [
     id: 'tidebreaker', fence: 'trench_wood', name: 'TIDEBREAKER ISLE', tag: 'Pacific Reef • Open Sea',
     sky: ['#2b6fc2', '#bfe6ff', '#3d7fae'], fog: ['#b9dcf0', 180, 1300],
     hemi: ['#ffffff', '#2c5a6e', 1.1], sun: ['#fff4d8', 1.8, [-0.5, 0.75, -0.3]], sunDisc: true,
-    floor: { glb: 'floor_mud.glb', cliff: '#4a3d30' }, edge: 'posts',   // London's fight floor
-    water: { y: -0.55, color: '#1f7fa3', from: 60 },
+    // sea-view deck (like Manhattan's rooftop): the photo backdrop carries the ocean
+    floor: { proc: 'planks', elevated: true }, edge: 'posts',
     pano: { file: 'pacific_reef', rot: 0.05, shift: -0.06, zoom: 1.4, sunU: 0.18 }, 
     props: [],
     npcs: [],
@@ -176,11 +176,10 @@ const STAGES = [
     id: 'ironhold', fence: 'concrete', name: 'IRONHOLD SUMMIT', tag: 'Frostfang Peaks • Fortress',
     sky: ['#4a5d7a', '#c9d6e6', '#6d7b8c'], fog: ['#c3cedb', 60, 420],
     hemi: ['#e8f0ff', '#3f3a36', 1.1], sun: ['#ffffff', 1.4, [0.5, 0.6, 0.3]],
-    floor: { glb: 'floor_rock.glb', ground: '#5d5953' }, edge: 'pillar',
+    // fortress rampart terrace (like Manhattan's rooftop): no 3D ground / trees, just the peaks photo
+    floor: { proc: 'stone', elevated: true }, edge: 'pillar',
     pano: { file: 'frostfang_peaks', rot: 0.07, shift: -0.12, zoom: 4.2, sunU: 0.64 }, 
-    props: [
-      { file: 'trees.glb', scatter: [[-66.8, -71.2, 9.0, 0.74], [-61.7, -45.5, 8.8, 1.56], [-15.3, -36.8, 8.5, 2.82], [6.9, -35.8, 12.9, 5.43], [-31.0, -75.1, 10.2, 5.55], [64.1, -97.3, 9.1, 1.46], [-37.3, -69.3, 11.5, 1.65], [-69.4, -74.8, 10.2, 3.56], [63.4, -52.0, 11.1, 3.88], [24.7, -105.5, 13.4, 4.9]] }
-    ],
+    props: [],
     lights: [['#ff9a4a', 1.6, [-WALL_X, 3.4, -1], 12, 'flicker'], ['#ff9a4a', 1.6, [WALL_X, 3.4, -1], 12, 'flicker']],
     npcs: [],
     weather: ['snow', 'snow', 'sunny'], accent: '#cfe3ff'
@@ -1537,7 +1536,8 @@ function buildPlatform(st, ctx) {
   const CZ = f.elevated ? -6 : -5;
   if (f.proc) {
     const tex = canvasTex(1024, PROC[f.proc], 1);
-    tex.repeat.set(f.proc === 'helipad' ? 1 : f.proc === 'grass' || f.proc === 'concrete' ? 4 : 2, f.proc === 'grass' || f.proc === 'concrete' ? 2 : 1);
+    const rep = { helipad: [1, 1], grass: [4, 2], concrete: [4, 2], flagstone: [5, 4], stone: [5, 4] }[f.proc] || [2, 1];
+    tex.repeat.set(rep[0], rep[1]);
     const side = std({ color: '#2b2b30', roughness: 0.9 });
     const top = new THREE.Mesh(new THREE.BoxGeometry(W, f.elevated ? 0.6 : 0.3, D), [
       side, side,

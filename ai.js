@@ -75,7 +75,8 @@
       wasAir: false, landT: 0,
       wasStun: false, streak: 0, streakT: 0,
       beastWanted: false,
-      habit: { attacks: 0, blocks: 0, jumps: 0 }
+      airKick: false,                        // a jump-in in flight: kick on the way down
+      habit: { attacks: 0, blocks: 0, jumps: 0, lows: 0 }
     };
   }
 
@@ -110,13 +111,21 @@
     const gap = frames(T.attackGapMs) * (cpu.isBeast ? 0.6 : 1);
     const footsieR = Math.max(theirKickR + 22, 150) + (playerBeast ? 60 : 0);
     const go = (state, dur) => { m.state = state; m.t = 0; m.dur = dur; m.holdT = 0; };
+    // jump (forward = 1, straight up = 0) and kick on the descent
+    const jumpKick = (fwd) => { out.up = true; if (fwd) walk(1); m.airKick = true; m.string.length = 0; m.recover = Math.max(m.recover, 10); };
 
     // ---- habits (slow decay) ----
     const h = m.habit;
     for (const k in h) h[k] *= 0.9985;
     if (isAttack(player.state) && player.stateFrame === 1) h.attacks += 1;
     if (player.state === 'block') h.blocks += 0.05;
+    const pGround = player.y >= STAGE.groundY - 1;
+    const pCrouch = pGround && (player.state === 'crouch' || player.state === 'low_punch' || player.state === 'low_kick');
+    if ((player.state === 'low_punch' || player.state === 'low_kick') && player.stateFrame === 1) h.lows += 1;
+    if (player.state === 'crouch') h.lows += 0.02;
     const spammy = Math.min(1, h.attacks / 12) * T.adapt;
+    // Crouch-turtle / crouch-kick spam: the jump kick is the counter (crouch = rock, jump kick = paper)
+    const lowy = Math.min(1, h.lows / 5) * (0.5 + 0.5 * T.adapt);
     const turtly = Math.min(1, h.blocks / 6) * T.adapt;
 
     // ---- player swing tracking (one id per swing) ----
@@ -180,6 +189,7 @@
         const r = Math.random();
         const sideC = T.sidestepChance + spammy * 0.15;
         const blockC = T.blockChance + spammy * 0.12 + (playerBeast ? 0.22 : 0) + (m.state === S.DEFEND ? 0.25 : 0);
+        if (/^low_/.test(player.state) && (dist <= kickHit || (dist >= 230 && dist <= 330)) && Math.random() < 0.35 + 0.5 * lowy) { jumpKick(dist <= kickHit ? 0 : 1); return out; }
         if (r < sideC) { side(randi(12, 18)); return out; }
         if (r < sideC + blockC) { go(S.DEFEND, randi(20, 34)); m.guardUntil = m.swing; }
       }
@@ -200,7 +210,31 @@
       if (player.state === 'hitstun' || player.state === 'knockdown') m.confirm = true;
       else if (player.state === 'block') m.blocked = true;
     }
+    // ---- jump kick in flight: strike on the way down so the heel lands on a crouching head ----
+    if (!grounded && m.airKick && cpu.state === 'jump') {
+      // fire low on the descent (feet ~185 px up): the active frames sweep down through a crouching head
+      if (cpu.vy > 0.5 && cpu.y >= STAGE.groundY - 185 && dist < kickHit + 46) { m.airKick = false; m.airKickOut = true; out.kick = true; return out; }
+      return out;
+    }
+    if (grounded) m.airKick = false;
+    // landed a jump kick: press the advantage with a follow-up string
+    if (grounded && m.airKickOut && !isAttack(cpu.state)) {
+      m.airKickOut = false;
+      if (player.state === 'hitstun') { m.recover = 0; go(S.PUNISH, 30); }
+    }
     if (busy) return out;
+
+    // ---- counter the crouch: jump kick from landing range, or a straight-up jump kick point-blank ----
+    if (pCrouch && grounded && player.state !== 'knockdown') {
+      const urge = (0.025 + 0.07 * lowy + 0.03 * T.aggressionWeight) * (cpu.isBeast ? 1.3 : 1);
+      // a forward jump travels ~290 px: from 230-330 px it comes down right on top of them;
+      // inside kick reach jump straight up; in between, walk into a jump-kick range first
+      if (dist >= 230 && dist <= 330 && Math.random() < urge * 1.6) { jumpKick(1); return out; }
+      if (dist <= kickHit && Math.random() < urge * 2.5) { jumpKick(0); return out; }
+      // inside their low-kick reach: stand and guard the sweep (standing guard stops lows), then jump on it
+      if (dist <= spec(player, 'low_kick').range + 24 && (pAtk || lowy > 0.3) && Math.random() < 0.55 + 0.4 * lowy) { walk(-1); return out; }
+      if (dist > kickHit && dist < 230 && Math.random() < 0.5 * lowy) { walk(-1); return out; }   // make room for the jump-in
+    }
 
     // ---- the state machine ----
     const canAttack = m.recover <= 0;
@@ -237,6 +271,7 @@
       go(beast ? S.BEAST : S.PRESSURE, 140);
     };
     const press = (move) => {
+      if (pCrouch && grounded && (move === 'punch' || move === 'kick')) move = move === 'kick' ? 'low_kick' : 'low_punch';
       if (move === 'low_punch' || move === 'low_kick') out.down = true;
       if (move === 'punch' || move === 'low_punch') out.punch = true; else out.kick = true;
       m.recover = Math.max(m.recover, 6);
@@ -269,7 +304,7 @@
         if (dist > punchHit) {
           walk(1);
           // Jump-in from just outside kick range, or a mid-range S poke
-          if (grounded && canAttack && dist > kickR && dist < kickR + 150 && Math.random() < 0.02 + (turtly > 0.4 ? 0.02 : 0)) { out.up = true; m.string = ['kick']; m.nextT = 14; m.state = S.PRESSURE; m.t = 0; m.dur = 90; }
+          if (grounded && canAttack && dist > kickR && dist < kickR + 150 && Math.random() < 0.02 + (turtly > 0.4 ? 0.02 : 0)) { out.up = true; m.airKick = true; go(S.PRESSURE, 90); }
           else if (canAttack && dist < kickHit && dist > punchHit + 10 && Math.random() < 0.06) { press('kick'); m.recover = Math.round(gap * 0.8); }
         } else if (canAttack) startString(false);
         if (m.t > m.dur) go(S.NEUTRAL, randi(30, 60));
@@ -281,7 +316,7 @@
         if (m.string.length) { runString(); break; }
         if (dist > punchHit) {
           walk(1);
-          if (grounded && canAttack && dist > kickR && dist < kickR + 140 && Math.random() < 0.04) { out.up = true; m.string = ['kick']; m.nextT = 14; }
+          if (grounded && canAttack && dist > kickR && dist < kickR + 140 && Math.random() < 0.04) { out.up = true; m.airKick = true; }
         } else if (canAttack) startString(true);
         break;
       }

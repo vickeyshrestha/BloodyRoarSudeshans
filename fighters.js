@@ -548,10 +548,14 @@ const SHEET_FLOOR_Y = 487;
 //  kick: Sumit's Mouse spinning crescent kick - multi-hit, long reach, forward drive, big launch
 //  slam: Ibu's Hippo Full-Body Slam - hop + lunge, crashes down; one huge hit + ground shockwave
 const BEAST_FINISHERS = {
-  kick: { su: 7, act: 12, rec: 18, hits: 3, tick: 4, drive: 4.2, range: 140, height: 170, top: 176,
+  //  kick: Sumit's Crescent Kick - 3 spinning kicks, each connecting / guarded kick freezes both 0.2 s
+  kick: { su: 7, act: 18, rec: 18, hits: 3, tick: 6, drive: 3.4, freeze: 16, holdStun: 30, tickKb: 2, range: 140, height: 170, top: 176,
           dmgTick: [3, 0.3], dmgFinal: [8, 0.8], launchVx: 16, launchVy: -8, launch: 70, stop: 8,
           name: 'CRESCENT KICK!', color: '#c58bff' },
-  slam: { su: 13, act: 9, rec: 26, hits: 1, tick: 99, hop: -6.4, drive: 8.5, range: 168, height: 130, top: 120,
+  //  slam: Ibu's Body Slam - hop and crash, then 2 belly-bounces that crash down again (3 hits, the
+  //        original single hit's damage split across them, 0.2 s freeze each); the 3rd sends them skidding
+  slam: { su: 13, act: 9, rec: 26, hits: 3, split: true, bounceVy: -4.6, tick: 99, hop: -6.4, drive: 8.5, range: 168, height: 130, top: 120,
+          freeze: 16, holdStun: 42, tickKb: 1.2,
           dmgTick: [0, 0], dmgFinal: [13, 1.1], launchVx: 34, launchVy: -7, launch: 140, stop: 8,
           name: 'BODY SLAM!', color: '#ff9a3c' },
   //  rise: Munna's Bengal Tiger Rising Scrape Up - spiralling leap, ascending claw flurry, launches
@@ -561,7 +565,9 @@ const BEAST_FINISHERS = {
           name: 'RISING SCRAPE UP!', color: '#ff8a1e' },
   //  trunk: Adheesh's Elephant Trunk Throw - heavy wind-up, the trunk whips out far beyond his fists,
   //         one crushing hit that hurls the opponent a set distance across the stage
-  trunk: { su: 9, act: 7, rec: 18, hits: 1, tick: 99, drive: 5, range: 196, height: 96, top: 186, reachDash: 150,
+  //         now 3 whip lashes (damage split, 0.2 s freeze each); the 3rd lash is the throw
+  trunk: { su: 9, act: 27, rec: 18, hits: 3, split: true, tick: 9, drive: 1.6, range: 196, height: 96, top: 186, reachDash: 150,
+           freeze: 16, holdStun: 30, tickKb: 2.4,
            dmgTick: [0, 0], dmgFinal: [12, 1.0], launchVx: 22, launchVy: -6, launch: 48, stop: 7,
            name: 'TRUNK THROW!', color: '#cfd6dc', voice: true },
   //  tatsu: Vickey's Hurricane Kick (human chain, 3rd input a kick) - small hop, 3 spinning kicks that
@@ -638,7 +644,10 @@ const BEAST_FINISHERS = {
              name: 'TORNADO CLAW!', color: '#d8e6ff' },
   //  hishou: Vickey's Black Panther Soaring Kick (beast chain, 3rd input a kick) - springs off the
   //          floor into a fast diagonal straight-legged flying kick; one heavy hit, big launch
-  hishou: { su: 6, act: 30, rec: 12, hits: 1, tick: 99, hop: -6.2, drive: 12, range: 170, height: 130, top: 190, reachDash: 160,
+  //          The flying heel lands on the opponent's CHEST and stays planted there for 4 kicks (damage
+  //          of the old single hit split across them, 0.2 s freeze each); the 4th launches them
+  hishou: { su: 6, act: 30, rec: 12, hits: 4, split: true, tick: 11, hop: -6.2, drive: 12, range: 170, height: 130, top: 190, reachDash: 160,
+            freeze: 16, holdStun: 32, tickKb: 1.4,
             dmgTick: [0, 0], dmgFinal: [12, 1.0], launchVx: 32, launchVy: -8, launch: 90, stop: 8,
             name: 'SOARING KICK!', color: '#9fd0ff' }
 };
@@ -1625,6 +1634,14 @@ function drawSheetFighter(ctx, f, globalTime) {
           const p = fr / cfg.su;
           img = pose('_hishou1') || idle;
           sy = 1 - 0.05 * p; offsetX = -4 * p;
+        } else if (f.finSeg === 1) {
+          // planted on the chest: heel drives in, snaps back to the chamber, drives in again
+          const k = Math.min(1, (fr - (f.finTick || fr)) / cfg.tick);
+          const rechamber = k > 0.5 && f.finHits < cfg.hits;
+          img = rechamber ? pose('_hishou2') || idle : pose('_hishou3') || idle;
+          offsetX = rechamber ? -10 * Math.sin(((k - 0.5) / 0.5) * Math.PI * 0.5) : 6 * (1 - Math.min(1, k * 3));
+          rot = (rechamber ? -3 : 2) * deg;
+          ghosts = !rechamber && k < 0.2;
         } else if (airborne) {
           img = f.hasHitThisAttack || (f.vy || 0) > 0 ? pose('_hishou3') || idle : pose('_hishou2') || idle;
           rot = Math.max(-4, Math.min(6, (f.vy || 0) * 0.5)) * deg;
@@ -1639,13 +1656,16 @@ function drawSheetFighter(ctx, f, globalTime) {
           img = idle;
           offsetX = -12 * p; rot = -5 * deg * p; sy = 1 - 0.04 * p; sx = 1 + 0.02 * p;
         } else if (fr < cfg.su + cfg.act) {
-          // the whip: lunge forward, body stretched along the throw
-          const p = (fr - cfg.su) / cfg.act;
-          img = special;
-          offsetX = 8 + 10 * Math.min(1, p * 2);
-          sx = 1.04; sy = 0.98;
-          rot = 2 * deg;
-          ghosts = p < 0.6;
+          // three whip lashes: each lunges the trunk out along the throw, then draws it back for the next
+          const rel = fr - cfg.su;
+          const k = (rel % cfg.tick) / cfg.tick;
+          const last = rel >= cfg.tick * (cfg.hits - 1);
+          const out = last ? Math.min(1, k * 2) : Math.sin(k * Math.PI);
+          img = out > 0.25 || last ? special : idle;
+          offsetX = -6 + 24 * out;
+          sx = 1 + 0.04 * out; sy = 1 - 0.02 * out;
+          rot = (-3 + 5 * out) * deg;
+          ghosts = out > 0.6;
         } else {
           const p = Math.min(1, (fr - cfg.su - cfg.act) / cfg.rec);
           img = p < 0.55 ? special : idle;
