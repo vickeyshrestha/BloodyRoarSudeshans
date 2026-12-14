@@ -4,6 +4,9 @@
 const SoundFX = (() => {
   let ctx = null;
   let muted = false;
+  // Music-only switch (Options > MUSIC): silences the BGM while every other sound keeps playing
+  let musicOff = false;
+  try { musicOff = localStorage.getItem('br_music_off') === '1'; } catch {}
   // Music: see MusicPlayer below
   const roundSounds = {};
   let fightVoice = null;
@@ -53,7 +56,7 @@ const SoundFX = (() => {
     }
     el.__priming = false;
     if (el.__src !== url) { el.__src = url; el.src = url; }
-    el.muted = muted;
+    el.muted = muted || musicOff;
     return el;
   }
   function setVol(el, v) { if (volumeWorks) el.volume = Math.max(0, Math.min(1, v)); }
@@ -63,7 +66,7 @@ const SoundFX = (() => {
     startTicker();
   }
   function playEl(el) {
-    if (muted) return;
+    if (muted || musicOff) return;
     const p = el.play();
     if (p && p.catch) p.catch(() => {});   // blocked until the first gesture: resumeCurrentBGM retries
   }
@@ -100,7 +103,7 @@ const SoundFX = (() => {
   function setMusic(key) {
     wantKey = key;
     if (cur && cur.key === key) {
-      if (!muted && cur.el.paused) playEl(cur.el);
+      if (!muted && !musicOff && cur.el.paused) playEl(cur.el);
       return;
     }
     if (cur) fadeTo(cur.el, 0, SWITCH_OUT, true);
@@ -130,7 +133,7 @@ const SoundFX = (() => {
           if (!el.__priming) return;           // claimed meanwhile: leave it alone
           el.__priming = false;
           el.pause();
-          el.muted = muted;
+          el.muted = muted || musicOff;
         };
         const p = el.play();
         if (p && p.then) p.then(done, done); else done();
@@ -473,6 +476,24 @@ const SoundFX = (() => {
     isMuted() {
       return muted;
     },
+    isMusicOn() {
+      return !musicOff;
+    },
+    // Music on / off on its own (sound effects and voices unaffected); remembered between visits
+    setMusicOn(on) {
+      musicOff = !on;
+      try { localStorage.setItem('br_music_off', musicOff ? '1' : '0'); } catch {}
+      poolEls().forEach((el) => { if (!el.__priming) el.muted = muted || musicOff; });
+      if (musicOff) {
+        if (cur) cur.el.pause();
+        for (const el of fades.keys()) el.pause();
+        fades.clear();
+      } else if (!muted) {
+        const k = wantKey;
+        if (cur && cur.key === k) { setVol(cur.el, MUSIC_VOL); if (!volumeWorks) cur.el.volume = 1; playEl(cur.el); } else setMusic(k);
+      }
+      return !musicOff;
+    },
     debugMusic(seek) {
       if (cur && seek != null) cur.el.currentTime = seek >= 0 ? seek : cur.el.duration + seek;
       return { want: wantKey, key: cur && cur.key, t: cur ? +cur.el.currentTime.toFixed(1) : null, dur: cur ? +(cur.el.duration || 0).toFixed(1) : null, vol: cur ? +cur.el.volume.toFixed(2) : null, paused: cur ? cur.el.paused : null, playing: pool.filter((a) => !a.paused && !a.muted).map((a) => (a.__src || '').split('/').pop().split('?')[0] + '@' + a.volume.toFixed(2)) };
@@ -503,7 +524,7 @@ const SoundFX = (() => {
     setRainAmbience() {},
     resumeCurrentBGM() {
       unlockPool();
-      if (muted) return;
+      if (muted || musicOff) return;
       if (!cur || cur.key !== wantKey) setMusic(wantKey);
       else if (cur.el.paused) playEl(cur.el);
     },
@@ -525,7 +546,7 @@ const SoundFX = (() => {
     },
     toggleMute() {
       muted = !muted;
-      poolEls().forEach((el) => { if (!el.__priming) el.muted = muted; });
+      poolEls().forEach((el) => { if (!el.__priming) el.muted = muted || musicOff; });
       if (muted) { if (cur) cur.el.pause(); }
       else setMusic(wantKey);
       Object.values(roundSounds).forEach((s) => {

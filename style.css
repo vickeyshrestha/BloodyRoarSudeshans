@@ -1149,7 +1149,13 @@ body {
 .menu-buttons {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+}
+
+/* 7+ mode buttons: a little slimmer so the whole menu fits the 16:9 frame */
+#menu-screen .menu-buttons .arcade-btn {
+  padding-top: 9px;
+  padding-bottom: 9px;
 }
 
 .options-card {

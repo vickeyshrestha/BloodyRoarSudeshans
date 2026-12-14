@@ -287,6 +287,7 @@
   const optTime = document.getElementById('opt-time');
   const optGore = document.getElementById('opt-gore');
   const btnOptSfx = document.getElementById('btn-opt-sfx');
+  const btnOptMusic = document.getElementById('btn-opt-music');
   const btnOptFullscreen = document.getElementById('btn-opt-fullscreen');
   const linkAdmin = document.getElementById('link-admin');
   const adminUsernameInput = document.getElementById('admin-username');
@@ -640,6 +641,8 @@
   // one pad -> P1 = keyboard, P2 = the pad. VERSUS cannot start without at least one controller.
   const GP = window.GamepadInput && window.GamepadInput.enabled ? window.GamepadInput : null;
   let versusMode = false;
+  // PRACTICE: pick a fighter + a CPU dummy that never moves; beast bar starts full, no timer
+  let practiceMode = false;
   let versusSelectPhase = 1; // 1 = P1 picking, 2 = P2 picking
   let versusP1Data = null;
   const PLAYER_INPUT = [{ held: new Set(), just: new Set() }, { held: new Set(), just: new Set() }];
@@ -831,6 +834,7 @@
   });
   btnModeArcade.addEventListener('click', () => {
     versusMode = false;
+    practiceMode = false;
     goToArcadeIntro();
   });
   if (btnModeOnline) btnModeOnline.addEventListener('click', openOnlineLobby);
@@ -870,6 +874,7 @@
   }
   function startVersusSelect() {
     versusMode = true;
+    practiceMode = false;
     versusSelectPhase = 1;
     versusP1Data = null;
     goToSelect();
@@ -898,6 +903,15 @@
   }
   updateVersusButton();
   btnModeOptions.addEventListener('click', () => openOptions(false));
+  const btnModePractice = document.getElementById('btn-mode-practice');
+  function startPracticeSelect() {
+    versusMode = false;
+    practiceMode = true;
+    versusSelectPhase = 1;
+    versusP1Data = null;
+    goToSelect();
+  }
+  if (btnModePractice) btnModePractice.addEventListener('click', startPracticeSelect);
   btnOptionsBack.addEventListener('click', saveAndCloseOptions);
   if (btnModeExit) btnModeExit.addEventListener('click', exitDesktopApp);
   btnModeCredits.addEventListener('click', openStandaloneCredits);
@@ -962,6 +976,7 @@
   btnChangeFighter.addEventListener('click', () => {
     SoundFX.playMenuSelect();
     if (versusMode) startVersusSelect();
+    else if (practiceMode) startPracticeSelect();
     else goToMenu();
   });
   btnCreditsRematch.addEventListener('click', () => {
@@ -994,6 +1009,7 @@
     const muted = SoundFX.isMuted();
     if (btnMute) btnMute.textContent = muted ? 'SFX: OFF' : 'SFX: ON';
     if (btnOptSfx) btnOptSfx.textContent = muted ? 'SFX: OFF' : 'SFX: ON';
+    if (btnOptMusic) btnOptMusic.textContent = SoundFX.isMusicOn() ? 'MUSIC: ON' : 'MUSIC: OFF';
     const fs = document.body.classList.contains('is-fullscreen');
     if (btnOptFullscreen) btnOptFullscreen.textContent = fs ? 'ON' : 'OFF';
     if (btnFullscreen) btnFullscreen.textContent = fs ? 'EXIT FULL' : 'FULLSCREEN';
@@ -1022,6 +1038,11 @@
 
   btnMute.addEventListener('click', toggleSfxState);
   if (btnOptSfx) btnOptSfx.addEventListener('click', toggleSfxState);
+  if (btnOptMusic) btnOptMusic.addEventListener('click', () => {
+    SoundFX.setMusicOn(!SoundFX.isMusicOn());
+    SoundFX.playMenuSelect();
+    syncOptionButtons();
+  });
 
   // Fullscreen (browser API, or the desktop app's F11 / Alt+Enter window fullscreen, which the page only
   // sees as a screen-sized viewport) and the desktop app window: the game fills the screen / window
@@ -1283,7 +1304,9 @@
   function updateSelectHeader() {
     const h = selectScreen.querySelector('.select-header h2');
     if (h) {
-      h.textContent = !versusMode
+      h.textContent = practiceMode
+        ? (versusSelectPhase === 1 ? 'PRACTICE \u2022 SELECT YOUR FIGHTER' : 'PRACTICE \u2022 SELECT CPU OPPONENT')
+        : !versusMode
         ? 'SELECT YOUR FIGHTER'
         : versusSelectPhase === 1 ? 'PLAYER 1 \u2022 SELECT YOUR FIGHTER' : 'PLAYER 2 \u2022 SELECT YOUR FIGHTER';
     }
@@ -1296,7 +1319,7 @@
 
   function updateSelectUI() {
     const cards = rosterGrid.querySelectorAll('.fighter-card');
-    const p1Pick = versusMode && versusSelectPhase === 2 && versusP1Data ? FIGHTERS.indexOf(versusP1Data) : -1;
+    const p1Pick = (versusMode || practiceMode) && versusSelectPhase === 2 && versusP1Data ? FIGHTERS.indexOf(versusP1Data) : -1;
     cards.forEach((card, i) => {
       card.classList.toggle('selected', i === selectedIndex);
       card.classList.toggle('p1-pick', i === p1Pick);
@@ -1318,7 +1341,7 @@
       startMatchFromSelect();
       return;
     } else if (code === 'Escape') {
-      if (versusMode && versusSelectPhase === 2) {
+      if ((versusMode || practiceMode) && versusSelectPhase === 2) {
         versusSelectPhase = 1;
         SoundFX.playMenuSelect();
         updateSelectHeader();
@@ -1398,7 +1421,7 @@
     }
     if (btnPauseRestart) btnPauseRestart.classList.toggle('hidden', !!onlineRole);
     const pk = pauseScreen.querySelector('.arcade-kicker');
-    if (pk) pk.textContent = onlineRole ? 'ONLINE MATCH PAUSED' : versusMode ? 'VERSUS PAUSED' : 'ARCADE PAUSED';
+    if (pk) pk.textContent = onlineRole ? 'ONLINE MATCH PAUSED' : practiceMode ? 'PRACTICE PAUSED' : versusMode ? 'VERSUS PAUSED' : 'ARCADE PAUSED';
     pauseScreen.classList.toggle('hidden', !isPaused);
     SoundFX.playMenuSelect();
     if (!fromRemote && onlineRole && typeof OnlineManager !== 'undefined') {
@@ -1420,6 +1443,7 @@
     optionsReturnToPause = false;
     standaloneCredits = false;
     versusMode = false;
+    practiceMode = false;
     gameMode = 'MENU';
     hudEl.classList.add('hidden');
     showOnlyScreen(menuScreen);
@@ -1721,6 +1745,7 @@
   function openOnlineLobby() {
     cleanupOnlineSession();
     versusMode = false;
+    practiceMode = false;
     SoundFX.playMenuConfirm();
     gameMode = 'ONLINE_LOBBY';
     hudEl.classList.add('hidden');
@@ -1905,6 +1930,7 @@
     nextStageIdx = stageIdx;
     arcadeStage = 0;
     versusMode = false;
+    practiceMode = false;
     resetRollbackState(onlineMatchSeed);
     startMatch(hostF, guestF, weather);
   }
@@ -1978,6 +2004,27 @@
         onConfirm: (idx) => {
           nextStageIdx = idx;
           arcadeStage = 0;
+          startMatch(p1Data, p2Data);
+        },
+        onBack: () => goToSelect()
+      });
+      return;
+    }
+    if (practiceMode) {
+      if (versusSelectPhase === 1) {
+        versusP1Data = FIGHTERS[selectedIndex];
+        versusSelectPhase = 2;
+        updateSelectHeader();
+        return;
+      }
+      const p1Data = versusP1Data;
+      const p2Data = FIGHTERS[selectedIndex];
+      openStageSelect({
+        kicker: 'PRACTICE \u2022 CHOOSE THE ARENA',
+        onConfirm: (idx) => {
+          nextStageIdx = idx;
+          arcadeStage = 0;
+          liveMatchScore = 0;
           startMatch(p1Data, p2Data);
         },
         onBack: () => goToSelect()
@@ -2220,11 +2267,13 @@
         arcadeStage === ARCADE_FINAL ? 'FINAL STAGE • CLASS BOSS' : `STAGE ${arcadeStage} OF ${ARCADE_FINAL}`;
       vsStageBadge.textContent += ` • ${stageName(currentStageIdx)}`;
       if (versusMode) vsStageBadge.textContent = `VERSUS • PLAYER 1 vs PLAYER 2 • ${stageName(currentStageIdx)}`;
+      if (practiceMode) vsStageBadge.textContent = `PRACTICE • ${stageName(currentStageIdx)}`;
     }
     document.getElementById('vs-p1-name').textContent = (versusMode ? 'P1 ' : '') + f1Data.name.toUpperCase();
     document.getElementById('vs-p1-beast').textContent = `BEAST: ${f1Data.beastName.toUpperCase()}`;
     document.getElementById('vs-p2-name').textContent =
       versusMode ? `P2 ${f2Data.name.toUpperCase()}`
+      : practiceMode ? `CPU DUMMY: ${f2Data.name.toUpperCase()}`
       : arcadeStage === ARCADE_FINAL ? `BOSS: ${f2Data.name.toUpperCase()}` : f2Data.name.toUpperCase();
     document.getElementById('vs-p2-beast').textContent = `BEAST: ${f2Data.beastName.toUpperCase()}`;
     const vsP1Canvas = document.getElementById('vs-p1-canvas');
@@ -2259,7 +2308,7 @@
       f.facing = idx === 0 ? 1 : -1;
       f.health = f.maxHealth;
       f.trailHealth = f.maxHealth;
-      f.beastGauge = 0;
+      f.beastGauge = practiceMode && idx === 0 ? 100 : 0; // practice: beast bar full (drains as usual)
       f.isBeast = false;
       f.state = 'idle';
       f.stateFrame = 0;
@@ -2317,7 +2366,7 @@
 
     const roundTitle =
       roundNumber === 1 ? 'ROUND 1' : roundNumber === 2 ? 'ROUND 2' : 'FINAL ROUND';
-    const subTitle = versusMode ? 'VERSUS' : arcadeStage === ARCADE_FINAL ? 'FINAL STAGE' : `STAGE ${arcadeStage}`;
+    const subTitle = practiceMode ? 'PRACTICE' : versusMode ? 'VERSUS' : arcadeStage === ARCADE_FINAL ? 'FINAL STAGE' : `STAGE ${arcadeStage}`;
     showBanner(roundTitle, subTitle, SIM_HZ * 2);
     SoundFX.playRoundAnnounce(roundNumber);
   }
@@ -3480,6 +3529,8 @@
       punch = just.has('KeyA');
       kick = just.has('KeyS');
       transform = just.has('KeyX');
+    } else if (practiceMode) {
+      // practice dummy: stands still, never attacks, blocks or transforms
     } else {
       const ai = computeCPUInput(f, opponent);
       left = ai.left;
@@ -4224,6 +4275,17 @@
   function finishRoundTransition() {
     if (onlineRole) { finishOnlineRound(); return; }
     if (versusMode) { finishVersusRound(); return; }
+    if (practiceMode) {
+      // the dummy is back on its feet with full health; the beast bar starts full again
+      gameMode = 'POST_MATCH_BANNER';
+      showBanner('PRACTICE', 'DUMMY RESET', 120);
+      postMatchCallback = () => {
+        p1.roundsWon = 0;
+        p2.roundsWon = 0;
+        startRound();
+      };
+      return;
+    }
     if (p1.roundsWon >= 2 || p2.roundsWon >= 2) {
       const p1Won = p1.roundsWon >= 2;
 
@@ -4679,7 +4741,7 @@
 
       const stageBadge = document.getElementById('stage-badge');
       if (stageBadge) {
-        stageBadge.textContent = versusMode ? 'VERSUS' : arcadeStage === ARCADE_FINAL ? 'FINAL STAGE' : `STAGE ${arcadeStage}`;
+        stageBadge.textContent = practiceMode ? 'PRACTICE' : versusMode ? 'VERSUS' : arcadeStage === ARCADE_FINAL ? 'FINAL STAGE' : `STAGE ${arcadeStage}`;
         stageBadge.classList.toggle('boss', arcadeStage === ARCADE_FINAL);
       }
     }
@@ -4687,8 +4749,8 @@
     if (lastHudTimer !== roundTimer) {
       lastHudTimer = roundTimer;
       const timerBox = document.getElementById('timer-box');
-      timerBox.textContent = String(roundTimer).padStart(2, '0');
-      timerBox.classList.toggle('urgent', roundTimer <= 15);
+      timerBox.textContent = practiceMode ? '\u221e' : String(roundTimer).padStart(2, '0');
+      timerBox.classList.toggle('urgent', !practiceMode && roundTimer <= 15);
     }
 
     if (hudScoreBox && lastHudScore !== liveMatchScore) {
@@ -5422,7 +5484,7 @@
         if (hitstopFrames > 0) {
           hitstopFrames--;
         } else {
-          if (gameMode === 'FIGHT' && !pendingKO) {
+          if (gameMode === 'FIGHT' && !pendingKO && !practiceMode) {
             timerTicks++;
             if (timerTicks >= SIM_HZ) {
               timerTicks = 0;

@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>Bloody Roar: Sudeshans</title>
-  <link rel="stylesheet" href="style.css?v=20261218b" />
+  <link rel="stylesheet" href="style.css?v=20261218c" />
 </head>
 <body>
   <!-- Launch sequence (intro.js): presents card -> SUDESHANS ROAR title -> press start -> main menu -->
@@ -212,6 +212,7 @@
             <button id="btn-mode-online" class="arcade-btn primary">ONLINE MULTIPLAYER (EXPERIMENTAL)</button>
             <button id="btn-mode-versus" class="arcade-btn primary pc-only">VERSUS (2 PLAYERS)</button>
             <div id="versus-note" class="versus-note pc-only"></div>
+            <button id="btn-mode-practice" class="arcade-btn primary">PRACTICE MODE</button>
             <button id="btn-mode-options" class="arcade-btn secondary">OPTIONS</button>
             <button id="btn-mode-credits" class="arcade-btn secondary">CREDITS</button>
             <button id="btn-mode-scores" class="arcade-btn secondary">ONLINE HIGH SCORES</button>
@@ -331,6 +332,9 @@
               <option value="on" selected>ON (Mortal Kombat Style)</option>
               <option value="off">OFF</option>
             </select>
+
+            <label for="btn-opt-music">MUSIC (BGM)</label>
+            <button type="button" id="btn-opt-music" class="online-input opt-toggle-btn">MUSIC: ON</button>
 
             <label for="btn-opt-sfx">SOUND EFFECTS</label>
             <button type="button" id="btn-opt-sfx" class="online-input opt-toggle-btn">SFX: ON</button>
@@ -558,14 +562,14 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="audio.js?v=20261218e"></script>
+  <script src="audio.js?v=20261218f"></script>
   <script src="online.js?v=20261217c"></script>
   <script src="fighters.js?v=20261218h"></script>
   <script src="weather.js?v=20261209"></script>
   <script src="intro.js?v=20261218a"></script>
   <script src="ai.js?v=20261214s"></script>
   <script src="gamepad.js?v=20261214a"></script>
-  <script src="engine.js?v=20261218e"></script>
+  <script src="engine.js?v=20261218f"></script>
   <script type="importmap">{ "imports": { "three": "./lib/three/three.module.min.js" } }</script>
   <script type="module" src="stage3d.js?v=20261218b"></script>
 </body>
