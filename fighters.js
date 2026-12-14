@@ -587,7 +587,56 @@ const SHEET_ATTACK = {
   kick: [10, 8, 14],
   low_kick: [8, 8, 13]
 };
+// Visible reach (world px ahead of the fighter's x, at its draw scale) of each sheet pose's fist / foot:
+// [punch, kick, low_punch, low_kick]. Measured from the sprites (alpha bbox + the strike lunge); the engine
+// stretches a normal strike's hitbox out to this so a strike that visibly lands, lands. (0: a beast chain
+// fighter whose standing strikes use its _strike poses - keeps the default reach)
+const SHEET_REACH = {"munna":{"human":[132,168,126,150],"beast":[0,0,153,194]},"nirbhaya":{"human":[122,165,117,156],"beast":[163,192,153,185]},"dinesh":{"human":[131,163,128,161],"beast":[160,182,148,198]},"sumit":{"human":[134,177,127,163],"beast":[0,0,137,178]},"vickey":{"human":[133,167,125,165],"beast":[151,187,154,191]},"adheesh":{"human":[143,199,139,176],"beast":[184,193,162,203]},"krishna":{"human":[133,168,127,158],"beast":[137,181,135,152]},"sunil":{"human":[131,170,101,166],"beast":[153,185,135,192]},"beemal":{"human":[130,173,129,168],"beast":[114,171,129,179]},"suwas":{"human":[136,174,132,157],"beast":[168,195,146,183]},"sunmaya":{"human":[129,158,127,168],"beast":[163,163,131,177]},"ibu":{"human":[139,179,127,167],"beast":[0,0,106,201]},"sarin":{"human":[135,176,128,164],"beast":[154,187,141,170]}};
 const SHEET_FLOOR_Y = 487;
+const MDRILL_LIFT = 88;   // Burrow Drill: the drilling mole flies this high, claws level with the chest
+
+// Airstream trailing behind a fast-moving body (local sprite space: facing +x, feet at y 0).
+// Wispy white streaks of different lengths stream backwards; `spiral` adds a twisting vortex
+// (Burrow Drill). Drawn behind the sprite.
+function drawWindTrail(ctx, w, h, wind, gt) {
+  ctx.save();
+  ctx.lineCap = 'round';
+  const n = 10, L = w * (0.95 + 0.55 * wind.k);
+  for (let i = 0; i < n; i++) {
+    const fy = wind.y0 + (wind.y1 - wind.y0) * (i / (n - 1));
+    const y = -h * fy;
+    const ph = (gt * 0.07 + i * 0.381) % 1;                 // streaks flow backwards and fade
+    const x0 = -w * wind.back - ph * L * 0.45;
+    const len = L * (0.35 + 0.45 * ((i * 0.618) % 1)) * (1 - ph * 0.4);
+    const a = Math.min(0.9, 0.55 + 0.35 * wind.k) * Math.sin(Math.PI * Math.min(1, ph * 1.25 + 0.05));
+    if (a <= 0.02) continue;
+    const g = ctx.createLinearGradient(x0, 0, x0 - len, 0);
+    g.addColorStop(0, `rgba(240,248,255,${a.toFixed(3)})`);
+    g.addColorStop(1, 'rgba(240,248,255,0)');
+    ctx.strokeStyle = g;
+    ctx.lineWidth = 2.2 + (i % 3) * 1.5;
+    const wave = Math.sin(gt * 0.25 + i * 1.9) * 5;
+    ctx.beginPath();
+    ctx.moveTo(x0, y);
+    ctx.quadraticCurveTo(x0 - len * 0.5, y + wave, x0 - len, y - wave * 0.4);
+    ctx.stroke();
+  }
+  if (wind.spiral) {
+    // twisting vortex: offset elliptical rings drifting back along the body axis
+    const cy = -h * (wind.y0 + wind.y1) / 2, ry = h * (wind.y1 - wind.y0) * 0.55;
+    for (let j = 0; j < 4; j++) {
+      const ph = (gt * 0.09 + j / 4) % 1;
+      const cx = -w * wind.back - ph * L * 0.8;
+      const a = 0.7 * (1 - ph);
+      ctx.strokeStyle = `rgba(235,245,255,${a.toFixed(3)})`;
+      ctx.lineWidth = 3 - ph * 1.5;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 9 + ph * 10, ry * (0.75 + ph * 0.35), 0, -Math.PI * 0.5 + gt * 0.4 + j, Math.PI * 0.9 + gt * 0.4 + j);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
 // Beast 3-hit chain finishers (3rd attack thrown inside the chain window), frame data in sim frames.
 //  kick: Sumit's Mouse spinning crescent kick - multi-hit, long reach, forward drive, big launch
 //  slam: Ibu's Hippo Full-Body Slam - hop + lunge, crashes down; one huge hit + ground shockwave
@@ -1285,6 +1334,8 @@ function drawSpriteFighter(
   ctx.scale(sx, sy);
   if (skewX) ctx.transform(1, 0, skewX, 1, 0, 0);
 
+  if (fx && fx.wind) drawWindTrail(ctx, drawW, drawH, fx.wind, globalTime);
+
   // Bee wing buzz: a translucent beating blur behind her back, flapping with rate-scaled speed
   if (bee) {
     const ph = globalTime * 1.9 * bee.rate;
@@ -1390,6 +1441,7 @@ function drawSheetFighter(ctx, f, globalTime) {
   let lowSprite = false;
   let pivotY = 0;          // rotate about a point this far up the body (0 = the feet)
   let ghosts = false;      // golden afterimages along the recent path
+  let wind = null;         // airstream streaks trailing behind the body: { y0, y1, back, k, spiral }
   let drill = false;       // spinning drill-energy at the talons
   let wingRate = 1;        // Bee wing-buzz speed
   const coat = f.data.sheetCoat === true ? 1 : Number(f.data.sheetCoat) || 0;   // sway strength
@@ -1563,14 +1615,22 @@ function drawSheetFighter(ctx, f, globalTime) {
           sy = 1 - 0.06 * Math.min(1, zt / cfg.su); rot = 4 * deg;
         } else if (ph === 'dash') {
           img = pose('_mdrill2') || idle;
+          // rises off the floor as he rockets in, so the claws arrive at chest height
+          offsetY = -MDRILL_LIFT * Math.min(1, zt / 6);
           rot = Math.sin(zt * 0.9) * 4 * deg; ghosts = true;   // corkscrewing
+          wind = { y0: 0.22, y1: 0.78, back: 0.18, k: 1, spiral: true };
         } else if (ph === 'strike') {
           const seg = Math.min(4, f.finSeg || 0);
           img = pose(seg < 4 ? '_mdrill2' : '_mdrill4') || idle;   // claws-first poses on every strike
           offsetX = Math.sin(((zt % cfg.tick) / cfg.tick) * Math.PI) * 10;
+          if (seg < 4) {
+            offsetY = -MDRILL_LIFT + Math.sin(zt * 0.9) * 3;     // drilling into the chest
+            wind = { y0: 0.22, y1: 0.78, back: 0.18, k: 0.8, spiral: true };
+          } else wind = { y0: 0.3, y1: 0.7, back: 0.2, k: 0.5 };
           rot = Math.sin(zt * 0.9) * 5 * deg; ghosts = true;
         } else if (ph === 'lunge') {
           img = pose('_mdrill4') || idle;
+          wind = { y0: 0.3, y1: 0.7, back: 0.2, k: 0.6 };
           ghosts = true;
         } else {
           img = pose('_mdrill4') || idle;
@@ -1882,10 +1942,12 @@ function drawSheetFighter(ctx, f, globalTime) {
           offsetX = rechamber ? -10 * Math.sin(((k - 0.5) / 0.5) * Math.PI * 0.5) : 6 * (1 - Math.min(1, k * 3));
           rot = (rechamber ? -3 : 2) * deg;
           ghosts = !rechamber && k < 0.2;
+          wind = { y0: 0.3, y1: 0.75, back: 0.22, k: 0.55 };
         } else if (airborne) {
           img = f.hasHitThisAttack || (f.vy || 0) > 0 ? pose('_hishou3') || idle : pose('_hishou2') || idle;
           rot = Math.max(-4, Math.min(6, (f.vy || 0) * 0.5)) * deg;
           ghosts = !f.hasHitThisAttack;
+          wind = { y0: 0.25, y1: 0.8, back: 0.2, k: 1 };     // slipstream behind the flying kick
         } else {
           img = pose('_hishou4') || idle;
         }
@@ -2053,6 +2115,7 @@ function drawSheetFighter(ctx, f, globalTime) {
   const rel = (img.naturalHeight || 1) / (idle.naturalHeight || 1);
   const fxOpts = { offsetX, offsetY, rot, sx, sy, skewX, alpha, tint, tintAlpha, pivotY };
   if (beast && f.data.drillTalon) fxOpts.wings = { rate: wingRate, drill };
+  if (wind) fxOpts.wind = wind;
   if (ghosts && f.__trail) {
     const fin = BEAST_FINISHERS[finKindOf(f)];
     fxOpts.trail = { pts: f.__trail, color: fin && !f.data.drillTalon ? fin.color : '#ffd23f' };

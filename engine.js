@@ -3213,6 +3213,17 @@
     }
   }
 
+  // Normal strikes reach as far as the fist / foot is drawn (SHEET_REACH, measured from the sprites);
+  // the hitbox starts 20 px (x scale) ahead of the body, so the range is the rest of that reach
+  const REACH_IDX = { punch: 0, kick: 1, low_punch: 2, low_kick: 3 };
+  function strikeRange(fighter, type, base) {
+    if (typeof SHEET_REACH === 'undefined' || fighter.airAtk) return base;
+    const r = SHEET_REACH[fighter.data.id];
+    const v = r && r[fighter.isBeast ? 'beast' : 'human'];
+    if (!v || !v[REACH_IDX[type]]) return base;
+    return Math.max(base, v[REACH_IDX[type]] - 20 * getFighterScale(fighter));
+  }
+
   function getAttackSpec(fighter, type) {
     const pwr = fighter.data.stats.power;
     const rng = fighter.data.stats.range;
@@ -3290,7 +3301,7 @@
         active: 6,
         recovery: 10,
         damage: Math.max(1, Math.round((5 + pwr * 0.55) * formMult)),
-        range: 64 + rng * 4.5,
+        range: strikeRange(fighter, 'punch', 64 + rng * 4.5),
         height: 54,
         knockback: 4.5,
         hitstun: 16,
@@ -3303,7 +3314,7 @@
         active: 5,
         recovery: 8,
         damage: Math.max(1, Math.round((4 + pwr * 0.45) * formMult)),
-        range: 60 + rng * 4.2,
+        range: strikeRange(fighter, 'low_punch', 60 + rng * 4.2),
         height: 44,
         knockback: 3.5,
         hitstun: 14,
@@ -3316,7 +3327,7 @@
         active: 8,
         recovery: 13,
         damage: Math.max(2, Math.round((8 + pwr * 0.85) * formMult)),
-        range: 86 + rng * 5.4,
+        range: strikeRange(fighter, 'low_kick', 86 + rng * 5.4),
         height: 48,
         knockback: fighter.data.id === 'munna' ? 9.5 : 7.5,
         hitstun: 22,
@@ -3328,7 +3339,7 @@
       active: 8,
       recovery: 14,
       damage: Math.max(2, Math.round((9 + pwr * 0.95) * formMult)),
-      range: 82 + rng * 5.2,
+      range: strikeRange(fighter, 'kick', 82 + rng * 5.2),
       height: 64,
       knockback: fighter.data.id === 'munna' ? 10.5 : 8.0,
       hitstun: 24,
