@@ -168,7 +168,12 @@ const SoundFX = (() => {
     sunmaya_death: 'assets/sfx/sunmaya_death.mp3',
     fall: 'assets/sfx/fall_impact.mp3',
     beemal_blaze: 'assets/sfx/beemal_blaze_voice.wav',
-    sarin_gun: 'assets/sfx/sarin_gunshot.mp3'
+    sarin_gun: 'assets/sfx/sarin_gunshot.mp3',
+    vickey_tatsu_kick12: 'assets/sfx/vickey_tatsu_kick12.wav',
+    vickey_tatsu_kick3: 'assets/sfx/vickey_tatsu_kick3.wav',
+    vickey_tatsu_final: 'assets/sfx/vickey_tatsu_final.wav',
+    vickey_shoryu: 'assets/sfx/vickey_shoryu_voice.wav',
+    vickey_death: 'assets/sfx/vickey_ko_voice.wav'
   };
   // Fighters whose synthesized kiai / grunts are pitched up to a female register
   const FEMALE_VOICES = new Set(['sunmaya']);
@@ -785,7 +790,7 @@ const SoundFX = (() => {
       if (!muted) {
         const key = beastId || 'munna';
         // per-beast transformation call (null = synthesized only)
-        const TRANSFORM_VOICE = { krishna: 'assets/sfx/rooster_crow.mp3', sumit: 'assets/sfx/mouse_transform.mp3', vickey: 'assets/sfx/cat_transform.mp3', adheesh: 'assets/sfx/elephant_transform.mp3', suwas: 'assets/sfx/monkey_transform.mp3', sunil: 'assets/sfx/sunil_transform.mp3', beemal: 'assets/sfx/beemal_transform.mp3', sarin: 'assets/sfx/rooster_crow.mp3', sunmaya: 'assets/sfx/bee_transform.mp3', ibu: 'assets/sfx/hippo_transform.mp3' };
+        const TRANSFORM_VOICE = { krishna: 'assets/sfx/rooster_crow.mp3', sumit: 'assets/sfx/mouse_transform.mp3', vickey: 'assets/sfx/cat_transform.mp3', adheesh: 'assets/sfx/elephant_transform.mp3', suwas: 'assets/sfx/monkey_transform.mp3', sunil: 'assets/sfx/sunil_transform.mp3', beemal: 'assets/sfx/beemal_transform.mp3', sarin: 'assets/sfx/sarin_transform.mp3', sunmaya: 'assets/sfx/bee_transform.mp3', ibu: 'assets/sfx/hippo_transform.mp3' };
         const src = key in TRANSFORM_VOICE ? TRANSFORM_VOICE[key] : `assets/beast_${key}.wav`;
         if (src && !beastTransformVoices[key]) {
           const v = new Audio(src);
@@ -880,7 +885,7 @@ const SoundFX = (() => {
     // KO call only on a real knockout; a time-over just gets the low impact thud
     playKO(voice = true, loserId = '') {
       // the knocked-out fighter's death cry: her own for Sunmaya, otherwise one of two at random
-      if (!muted && voice && !(loserId === 'sunmaya' && playSample('sunmaya_death', 1.15))) {
+      if (!muted && voice && !(loserId === 'sunmaya' && playSample('sunmaya_death', 1.15)) && !(loserId === 'vickey' && playSample('vickey_death', 1.15))) {
         playSample(Math.random() < 0.5 ? 'death' : 'death2', 1.1);
       }
       if (!muted && (!voice || playSample('ko', 1.25))) {

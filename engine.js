@@ -2447,7 +2447,8 @@
       f.finDash = f.facing * Math.max(0, Math.min(18, (Math.abs(opponent.x - f.x) - cfg.reachDash) / cfg.su));
       f.drillInvuln = cfg.su + 4;
       f.finLand = 0;
-      SoundFX.playAttackVoice(f.data.id, false, true);   // explosive shout
+      // explosive shout (Vickey: his own Rising Dragon cry)
+      if (!(f.data.id === 'vickey' && SoundFX.playClip('vickey_shoryu', 1.1))) SoundFX.playAttackVoice(f.data.id, false, true);
       SoundFX.playFinisher('impact');
       spawnFloatingText(f.x, f.y - 210, cfg.name, cfg.color);
       return;
@@ -2471,7 +2472,7 @@
       f.finLand = 0;
     }
     if (kind !== 'volley') SoundFX.playFinisher(kind === 'slam' ? 'hop' : 'spin');
-    SoundFX.playAttackVoice(f.data.id, true, true);
+    if (!(kind === 'tatsu' && f.data.id === 'vickey')) SoundFX.playAttackVoice(f.data.id, true, true);   // (his kick voices play per kick)
     spawnFloatingText(f.x, f.y - 210, cfg.name, cfg.color);
   }
   function endFinisher(f) {
@@ -2507,6 +2508,9 @@
           // Each rotation springs him a little higher (climbs ~18 / 24 / 30 / 36 px)
           f.vy = (cfg.climbVy || [-4.1, -4.9, -5.6, -6.4])[seg];
           SoundFX.playFinisher('spin');
+          // Vickey's own kiai per kick: the last kick has its own shout, the one before it another,
+          // every earlier kick the short one
+          if (f.data.id === 'vickey') SoundFX.playClip(seg >= 3 ? 'vickey_tatsu_final' : seg === 2 ? 'vickey_tatsu_kick3' : 'vickey_tatsu_kick12', 1.1);
           shockwaves.push({ x: f.x + f.facing * 30, y: f.y - 120, r: 14, maxR: 92, color: '#e8fbff', alpha: 0.7 });
           f.hasHitThisAttack = false;
         }
@@ -4016,8 +4020,7 @@
       shakeIntensity = Math.max(shakeIntensity, spec.launch ? 11 : 3);
       if (defender.state !== 'block') {
         // set alight: the burn lingers through the knockback and the knockdown recovery
-        defender.burnT = Math.max(defender.burnT || 0, spec.launch ? 300 : 160);
-        if (live && S3.fireFx) S3.fireFx('burn', defender === p1 ? 0 : 1, 0, 0, defender.burnT / 80);
+        defender.burnT = Math.max(defender.burnT || 0, spec.launch ? 220 : 120);
         if (spec.launch) shockwaves.push({ x: defender.x, y: defender.y - 120, r: 12, maxR: 160, color: '#ff7a1a', alpha: 0.95 });
       }
     }
@@ -5241,14 +5244,21 @@
   }
   // A ring-out body falling past the floor edge / into water is cut at that line (drops out of sight)
   function drawClippedFighter(c, f, time) {
-    if (f.clipY == null) { drawLitFighter(c, f, time); return; }
+    if (f.clipY == null) { drawLitFighter(c, f, time); drawBurnOver(c, f, time); return; }
     if (f.y - 400 > f.clipY) return;
     c.save();
     c.beginPath();
     c.rect(-1e5, -1e5, 2e5, 1e5 + f.clipY);
     c.clip();
     drawLitFighter(c, f, time);
+    drawBurnOver(c, f, time);
     c.restore();
+  }
+  // Blazing Ascent burn: drawn straight onto the scene AFTER the lit sprite, so the flames never go
+  // through the sprite's lighting / rim / silhouette-shadow passes (drawFighter skips it in there)
+  function drawBurnOver(c, f, time) {
+    const S3 = stage3d();
+    if (f.burnT > 0 && S3 && S3.getLighting && S3.getLighting()) drawBurning(c, f, time);
   }
 
   function drawLitFighter(c, f, time) {

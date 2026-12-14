@@ -423,7 +423,7 @@ function getFighterById(id) {
 // Actions: '' (idle), '_punch', '_kick' for both 'human' and 'beast' forms
 const SPRITE_CACHE = {};
 const SPRITE_BITMAPS = new WeakMap();
-const SPRITE_VERSION = '23';
+const SPRITE_VERSION = '24';
 
 // Pre-decoded ImageBitmaps are kept only for the two fighters in the current match plus shared
 // (non-fighter) sprites. Decoding all ~440 sprites up front pins ~285 MB of pixels, which gets the
@@ -921,64 +921,64 @@ function computePose(state, timer, isBeast) {
 
 function drawFighter(ctx, f, globalTime) {
   drawFighterBody(ctx, f, globalTime);
-  if (f.burnT > 0) drawBurning(ctx, f, globalTime);
+  if (f.burnT > 0 && !f.__noGroundShadow) drawBurning(ctx, f, globalTime);
 }
 
 // Lingering burn (Blazing Ascent): flame tongues licking up the body, embers and a heat-smoke trail,
 // drawn over the fighter (the 3D stage adds the volumetric flames behind)
 function drawBurning(ctx, f, globalTime) {
-  const k = Math.min(1, f.burnT / 60);
+  // Set alight (Blazing Ascent): a LIGHT overlay that never touches the sprite itself - a few small
+  // licks of flame and embers on the lower body plus thin smoke drifting up, fading out with burnT
+  const k = Math.min(1, f.burnT / 60) * 0.85;
   const down = f.state === 'ko' || f.state === 'knockdown';
+  const airborne = down && Math.abs(f.vy || 0) > 0.3;   // tumbling through the air: keep it to smoke + embers
   const sc = (f.data.stats && f.data.stats.scale) || 1;
-  const H = (down ? 60 : 225) * sc, W = (down ? 190 : 84) * sc;
+  const H = (down ? 50 : 200) * sc, W = (down ? 150 : 60) * sc;
   const x0 = f.x, y0 = f.y, t = globalTime * 0.016;
   ctx.save();
-  // heat smoke (normal blending) rising off the shoulders
-  for (let i = 0; i < 5; i++) {
-    const ph = (t * 0.6 + i / 5) % 1;
-    const sx = x0 + Math.sin(i * 2.3 + t * 1.3) * W * 0.3 + ph * 18 * Math.sin(i);
-    const sy = y0 - H * (0.75 + ph * 0.7);
-    ctx.globalAlpha = 0.22 * k * (1 - ph);
-    ctx.fillStyle = '#2b2522';
-    ctx.beginPath(); ctx.arc(sx, sy, 10 + ph * 26, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.globalCompositeOperation = 'lighter';
-  // body glow
-  const g = ctx.createRadialGradient(x0, y0 - H * 0.5, 4, x0, y0 - H * 0.5, Math.max(W, H) * 0.75);
-  g.addColorStop(0, `rgba(255,140,40,${0.32 * k})`);
-  g.addColorStop(1, 'rgba(255,60,10,0)');
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = g;
-  ctx.fillRect(x0 - W * 1.2, y0 - H * 1.3, W * 2.4, H * 1.5);
-  // flame tongues
-  for (let i = 0; i < 9; i++) {
-    const seed = i * 12.9898;
-    const ph = (t * (1.4 + (i % 3) * 0.35) + (Math.sin(seed) * 0.5 + 0.5)) % 1;
-    const fx = x0 + (Math.sin(seed * 1.7) * 0.5) * W;
-    const fy = y0 - (down ? (i * 0.31) % 0.2 : 0.15 + ((i * 0.137) % 0.8)) * H;
-    const fh = (26 + 30 * (1 - ph)) * sc, fw = (9 + 6 * (1 - ph)) * sc;
-    const yy = fy - ph * 34 * sc;
-    const lg = ctx.createLinearGradient(fx, yy, fx, yy - fh);
-    lg.addColorStop(0, `rgba(255,200,90,${0.75 * k * (1 - ph)})`);
-    lg.addColorStop(0.5, `rgba(255,110,20,${0.55 * k * (1 - ph)})`);
-    lg.addColorStop(1, 'rgba(200,30,0,0)');
-    ctx.fillStyle = lg;
-    const sway = Math.sin(globalTime * 0.35 + seed) * 5;
+  // thin smoke
+  for (let i = 0; i < 4; i++) {
+    const ph = (t * 0.5 + i / 4) % 1;
+    ctx.globalAlpha = 0.3 * k * (1 - ph);
+    ctx.fillStyle = '#6a6460';
     ctx.beginPath();
-    ctx.moveTo(fx - fw, yy);
-    ctx.quadraticCurveTo(fx - fw * 0.6 + sway, yy - fh * 0.55, fx + sway * 1.6, yy - fh);
-    ctx.quadraticCurveTo(fx + fw * 0.6 + sway, yy - fh * 0.55, fx + fw, yy);
-    ctx.closePath();
+    ctx.arc(x0 + Math.sin(i * 2.3 + t) * W * 0.3, y0 - H * (0.6 + ph * 0.8), (10 + ph * 20) * sc, 0, Math.PI * 2);
     ctx.fill();
   }
-  // embers
+  ctx.globalAlpha = 1;   // (the smoke loop leaves it low)
+  if (!airborne) {
+    // soft teardrop licks (rounded base, curling tip), additive so they glow; a hot core inside each
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 6; i++) {
+      const seed = i * 12.9898;
+      const ph = (t * (1.3 + (i % 3) * 0.3) + i * 0.37) % 1;
+      const life = Math.sin(ph * Math.PI);                       // grows, then dies back
+      const fx = x0 + ((i % 3) - 1) * 0.42 * W + Math.sin(seed) * 0.12 * W;
+      const fy = y0 - (down ? 0.35 : 0.04 + ((i * 0.19) % 0.5)) * H;
+      const fh = (20 + 30 * life) * sc, fw = (6 + 5 * life) * sc;
+      const yy = fy - ph * 14 * sc;
+      const sway = Math.sin(globalTime * 0.3 + seed) * 4 * sc;
+      for (const [m, c0, c1] of [[1, '255,150,40', '230,60,10'], [0.5, '255,240,170', '255,170,60']]) {
+        const h = fh * m, w = fw * m;
+        const lg = ctx.createLinearGradient(fx, yy, fx, yy - h);
+        lg.addColorStop(0, `rgba(${c0},${0.7 * k * life})`);
+        lg.addColorStop(0.55, `rgba(${c1},${0.45 * k * life})`);
+        lg.addColorStop(1, `rgba(${c1},0)`);
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.arc(fx, yy - w, w, 0, Math.PI);                         // rounded base
+        ctx.bezierCurveTo(fx - w * 0.9, yy - h * 0.55, fx + sway * 0.4 - w * 0.2, yy - h * 0.75, fx + sway, yy - h);
+        ctx.bezierCurveTo(fx + sway * 0.4 + w * 0.3, yy - h * 0.7, fx + w * 0.9, yy - h * 0.5, fx + w, yy - w);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+  }
   ctx.fillStyle = '#ffc266';
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 6; i++) {
     const ph = (t * 0.9 + i * 0.173) % 1;
-    ctx.globalAlpha = k * (1 - ph);
-    const ex = x0 + Math.sin(i * 4.1 + ph * 6) * W * 0.6;
-    const ey = y0 - H * (0.2 + ph * 1.1);
-    ctx.fillRect(ex, ey, 2.5, 2.5);
+    ctx.globalAlpha = k * (1 - ph) * 0.8;
+    ctx.fillRect(x0 + Math.sin(i * 4.1 + ph * 6) * W * 0.5, y0 - H * (0.25 + ph * 0.9), 3, 3);
   }
   ctx.restore();
 }
@@ -2011,11 +2011,6 @@ function drawSheetFighter(ctx, f, globalTime) {
   }
   if (f.state !== 'ko' && f.state !== 'knockdown') f.__sheetKoLand = 0;
 
-  // set alight (Blazing Ascent): a flickering orange-red glow over the body
-  if (f.burnT > 0 && !tint) {
-    tint = '#ff5a14';
-    tintAlpha = Math.min(1, f.burnT / 60) * (0.2 + 0.08 * Math.sin(globalTime * 1.7));
-  }
   // Every pose shares the sheet's pixel scale: size relative to the idle pose
   const rel = (img.naturalHeight || 1) / (idle.naturalHeight || 1);
   const fxOpts = { offsetX, offsetY, rot, sx, sy, skewX, alpha, tint, tintAlpha, pivotY };
