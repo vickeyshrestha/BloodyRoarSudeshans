@@ -434,6 +434,7 @@
   }
 
   const FIGHTER_SCALAR_KEYS = [
+    'burnT',
     'x', 'y', 'vx', 'vy', 'facing', 'noGravity', 'sideEvade', 'sideBurst', 'sideMode', 'pendingJump',
     'guardSlide', 'ringOut', 'fenceHit', 'heavyWallKO', 'outFall', 'outWater', 'splashed', 'clipY',
     'maxHealth', 'health', 'trailHealth', 'beastGauge', 'beastDrainRate', 'isBeast',
@@ -2764,11 +2765,20 @@
       if (f.stateFrame > 220) endFinisher(f);
       return;
     }
-    if (kind === 'screw') {
-      // Screw Upper (Suwas's Monkey): coil, spring into a spinning uppercut, hang inside the cyclone
-      // for 5 hits (one per `tick`, each re-armed), then drop and recover
+    if (kind === 'screw' || kind === 'blaze') {
+      // Screw Upper (Suwas's Monkey) / Blazing Ascent (Beemal): coil, spring into a spinning
+      // uppercut, hang in the rise for 5 hits (one per `tick`, each re-armed), then drop and recover
       const fr = f.stateFrame;
       const hitEnd = cfg.su + cfg.act;
+      const blaze = kind === 'blaze';
+      const S3 = window.Stage3D;
+      const fi = f === p1 ? 0 : 1;
+      if (blaze && fr === 1) {
+        // the fist ignites: flame roar + his battle cry, fire coiling round him
+        SoundFX.playFinisher('ignite');
+        SoundFX.playClip('beemal_blaze', 1);
+        if (S3 && S3.isActive() && S3.fireFx) S3.fireFx('pillar', fi, 0, 0, (cfg.su + cfg.act + 10) / 80);
+      }
       if (fr < cfg.su) {
         f.vx = f.finDash || 0;
       } else if (fr < hitEnd) {
@@ -2776,7 +2786,7 @@
           f.vy = cfg.leap;
           spawnDust(f.x, STAGE.groundY);
           spawnDust(f.x + f.facing * 20, STAGE.groundY);
-          SoundFX.playFinisher('cyclone');
+          if (!blaze) SoundFX.playFinisher('cyclone');
         }
         f.vx = f.facing * cfg.drive;
         // hang in the vortex: cancel gravity (physics adds it back) and bleed off the rise
@@ -2786,7 +2796,7 @@
         f.finSeg = seg;
         if (rel % cfg.tick === 0) {
           f.hasHitThisAttack = false;
-          SoundFX.playFinisher('spin');
+          SoundFX.playFinisher(blaze ? 'whiff' : 'spin');
         }
         if (!f.hasHitThisAttack) {
           checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
@@ -3002,17 +3012,18 @@
       // checkAttackHit, never here. Two connected strikes + this 3rd input = the finisher; whiffs
       // reset it, so swinging at air can never bank a raw finisher.
       f.beeChainTimer = 0;
-      if ((f.beeChain || 0) >= 2) {
+      const br = ct === 'human' ? f.data.humanChain : ct === 'branch' ? f.data.beastChain : null;
+      // branching chain: the 3rd input decides the finisher (kick vs punch); a branch left empty
+      // (Beemal's human kick) means that 3rd strike is just a normal strike and the chain restarts
+      const brKind = br ? (/kick/.test(type) ? br.kick : br.punch) : null;
+      if ((f.beeChain || 0) >= 2 && (!br || brKind)) {
         f.beeChain = 0;
         if (ct === 'drill') startDrillTalon(f, opponent);
-        else if (ct === 'human' || ct === 'branch') {
-          // branching chain: the 3rd input decides the finisher (kick vs punch)
-          const br = ct === 'human' ? f.data.humanChain : f.data.beastChain;
-          startFinisher(f, opponent, /kick/.test(type) ? br.kick : br.punch);
-        }
+        else if (br) startFinisher(f, opponent, brKind);
         else startFinisher(f, opponent);
         return;
       }
+      if ((f.beeChain || 0) >= 2) f.beeChain = 0;
       f.chainStep = (f.beeChain || 0) + 1;   // 1 -> strike_1 pose, 2 -> strike_2 pose
     }
     f.state = type;
@@ -3103,7 +3114,7 @@
       const kind = fighter.finKind || fighter.data.beastFinisher;
       const cfg = BEAST_FINISHERS[kind];
       // Hurricane Kick: the 4th rotation is the finisher kick whatever connected before it
-      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' || kind === 'btiger' ? (fighter.finSeg || 0) >= 2 : kind === 'screw' || kind === 'beak' ? (fighter.finSeg || 0) >= 4 : kind === 'slap' ? (fighter.finSeg || 0) >= 7 : kind === 'zane' || kind === 'kungfu' || kind === 'ascent' ? (fighter.finSeg || 0) >= 4 : (fighter.finHits || 0) >= cfg.hits - 1;
+      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' || kind === 'btiger' ? (fighter.finSeg || 0) >= 2 : kind === 'screw' || kind === 'blaze' || kind === 'beak' ? (fighter.finSeg || 0) >= 4 : kind === 'slap' ? (fighter.finSeg || 0) >= 7 : kind === 'zane' || kind === 'kungfu' || kind === 'ascent' ? (fighter.finSeg || 0) >= 4 : (fighter.finHits || 0) >= cfg.hits - 1;
       const d = final ? cfg.dmgFinal : cfg.dmgTick;
       let damage = Math.max(2, Math.round((d[0] + pwr * d[1]) * formMult));
       if (cfg.split) {
@@ -3131,6 +3142,7 @@
         tatsuStep: fighter.finSeg || 0,
         tiger: kind === 'tiger' || kind === 'btiger',
         screw: kind === 'screw',
+        blaze: kind === 'blaze',
         beak: kind === 'beak',
         slap: kind === 'slap',
         zane: kind === 'zane',
@@ -3724,6 +3736,10 @@
         defender.guardSlide = attacker.facing * (spec.launch ? 8 : 1.6);
         SoundFX.playFinisher(spec.launch ? 'thunder' : 'slap');
       }
+      if (spec.blaze) {
+        spawnHitSparks(impactX, impactY, '#ffb347', 10);
+        defender.guardSlide = attacker.facing * (spec.launch ? 7 : 2.2);
+      }
       if (spec.screw) {
         tornadoes.push({ x: impactX, y: STAGE.groundY, small: true, born: performance.now() });
         spawnHitSparks(impactX, impactY, '#d8f6ff', 8);
@@ -3846,16 +3862,16 @@
         spawnHitSparks(impactX, impactY, '#ffcf6b', 10);
         shakeFrames = Math.max(shakeFrames, 10);
         shakeIntensity = Math.max(shakeIntensity, 3);
-      } else if (spec.screw && !spec.launch) {
-        // Screw Upper hits 1-4: the cyclone carries them higher with every hit, kept over its eye
-        const lift = BEAST_FINISHERS.screw.juggleVy[Math.min(3, spec.tatsuStep)];
+      } else if ((spec.screw || spec.blaze) && !spec.launch) {
+        // Screw Upper / Blazing Ascent hits 1-4: carried higher with every hit, kept over the riser
+        const lift = BEAST_FINISHERS[spec.kind].juggleVy[Math.min(3, spec.tatsuStep)];
         defender.state = 'knockdown';
         defender.knockdownFrames = 110;
         defender.launchFrames = Math.max(defender.launchFrames || 0, 30);
         defender.juggle = 3;
         defender.vy = spec.tatsuStep === 0 ? lift : Math.min(defender.vy, 0) + lift;
         defender.vx = attacker.facing * 1.4;
-        spawnHitSparks(impactX, impactY, '#d8f6ff', 12);
+        spawnHitSparks(impactX, impactY, spec.blaze ? '#ffb347' : '#d8f6ff', 12);
         shakeFrames = Math.max(shakeFrames, 12);
         shakeIntensity = Math.max(shakeIntensity, 4);
       } else if (spec.tatsu && !spec.launch) {
@@ -3936,6 +3952,22 @@
       shockwaves.push({ x: defender.x, y: defender.y - 110, r: 12, maxR: 140, color: '#ffe08a', alpha: 0.95 });
       shakeFrames = Math.max(shakeFrames, 18);
       shakeIntensity = Math.max(shakeIntensity, 11);
+    }
+    if (spec.blaze && attacker.hasHitThisAttack) {
+      // every strike (hit or guard): fire-burst impact, flame blast at the fist, orange floor flash
+      const S3 = window.Stage3D;
+      const live = S3 && S3.isActive();
+      SoundFX.playFinisher(spec.launch ? 'fireblast' : 'fireburst');
+      if (live && S3.fireFx) S3.fireFx('burst', 0, impactX, impactY, 0, spec.launch ? 2.2 : 1);
+      if (live && S3.flash) S3.flash(impactX, impactY, '#ff7a1a', spec.launch ? 1.4 : 0.6);
+      shakeFrames = Math.max(shakeFrames, spec.launch ? 22 : 8);
+      shakeIntensity = Math.max(shakeIntensity, spec.launch ? 11 : 3);
+      if (defender.state !== 'block') {
+        // set alight: the burn lingers through the knockback and the knockdown recovery
+        defender.burnT = Math.max(defender.burnT || 0, spec.launch ? 300 : 160);
+        if (live && S3.fireFx) S3.fireFx('burn', defender === p1 ? 0 : 1, 0, 0, defender.burnT / 80);
+        if (spec.launch) shockwaves.push({ x: defender.x, y: defender.y - 120, r: 12, maxR: 160, color: '#ff7a1a', alpha: 0.95 });
+      }
     }
     if (spec.screw && spec.launch) {
       const tw = tornadoes.find((t) => t.owner === attacker && !t.released);
@@ -4387,6 +4419,7 @@
     }
 
     if (f.hitFlash > 0) f.hitFlash--;
+    if (f.burnT > 0) f.burnT--;
     if (f.blockRecoil > 0) f.blockRecoil--;
     if (f.comboDisplayTimer > 0) {
       f.comboDisplayTimer--;

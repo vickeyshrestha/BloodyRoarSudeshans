@@ -461,6 +461,8 @@ function init() {
   scene.add(horizonMesh);
   dustPts = makeDust();
   scene.add(dustPts);
+  firePts = makeDust(FIRE_MAX);
+  scene.add(firePts);
   // Hit flashes light up the arena (one permanent light: no shader recompiles)
   flashLight = new THREE.PointLight(0xffffff, 0, 9, 1.6);
   flashLight.position.set(0, 1.4, 0.6);
@@ -1340,12 +1342,12 @@ function configureHorizon(st) {
 const DUST_MAX = 480;
 let dustPts = null;
 const dustList = [];
-function makeDust() {
+function makeDust(max = DUST_MAX) {
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(DUST_MAX * 3), 3));
-  geo.setAttribute('aAlpha', new THREE.BufferAttribute(new Float32Array(DUST_MAX), 1));
-  geo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(DUST_MAX), 1));
-  geo.setAttribute('aTint', new THREE.BufferAttribute(new Float32Array(DUST_MAX * 3), 3));
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(max * 3), 3));
+  geo.setAttribute('aAlpha', new THREE.BufferAttribute(new Float32Array(max), 1));
+  geo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(max), 1));
+  geo.setAttribute('aTint', new THREE.BufferAttribute(new Float32Array(max * 3), 3));
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending,
     uniforms: { uScale: { value: 400 } },
@@ -1408,6 +1410,110 @@ function spawnGuardDust(xPx, yPx, away) {
       life: 0, max: 0.14 + Math.random() * 0.12, size: 0.16 + Math.random() * 0.12, grow: 0, tint: [1.2, 1.2, 1.25], a0: 1 });
   }
 }
+// ---------------------------------------------------------------------------
+// 3D fire (additive, pooled): flame pillar spiralling round a rising fighter, impact bursts and a
+// lingering body burn that follows a fighter (arena-local 2D position from setFighters)
+// ---------------------------------------------------------------------------
+const FIRE_MAX = IS_MOBILE ? 520 : 1100;
+let firePts = null;
+const fireList = [];
+const fireEmitters = [];
+const FIRE_RAMP = [[0, [1, 0.96, 0.78]], [0.18, [1, 0.72, 0.22]], [0.5, [1, 0.38, 0.06]], [0.82, [0.62, 0.1, 0.02]], [1, [0.25, 0.04, 0.01]]];
+function fireColor(k, out) {
+  let i = 1;
+  while (i < FIRE_RAMP.length - 1 && k > FIRE_RAMP[i][0]) i++;
+  const [k0, a] = FIRE_RAMP[i - 1], [k1, b] = FIRE_RAMP[i], t = Math.max(0, Math.min(1, (k - k0) / (k1 - k0)));
+  out[0] = a[0] + (b[0] - a[0]) * t; out[1] = a[1] + (b[1] - a[1]) * t; out[2] = a[2] + (b[2] - a[2]) * t;
+}
+// arena-local (lx, ly, lz) metres -> a particle in world space
+function addFlame(lx, ly, lz, lvx, vy, lvz, o) {
+  if (!firePts) return;
+  if (fireList.length >= FIRE_MAX) fireList.shift();
+  const p = arenaToWorld(lx, lz), v = arenaToWorld(lvx, lvz);
+  fireList.push({ x: p.x, y: ly, z: p.z, vx: v.x, vy, vz: v.z, life: 0, max: o.max, size: o.size, grow: o.grow || 0, a0: o.a0 ?? 0.9,
+    buoy: o.buoy ?? 2.4, ember: !!o.ember, swirl: o.swirl || 0, cx: o.cx, cz: o.cz, tint: [1, 1, 1] });
+}
+function updateFire(dt) {
+  if (!firePts) return;
+  // emitters
+  for (let i = fireEmitters.length - 1; i >= 0; i--) {
+    const e = fireEmitters[i];
+    e.t += dt;
+    const st = fighterState[e.fi];
+    if (e.t >= e.ttl || !st || !st.on) { fireEmitters.splice(i, 1); continue; }
+    const fade = Math.min(1, (e.ttl - e.t) / 0.5);
+    e.acc += dt * e.rate * fade * (IS_MOBILE ? 0.6 : 1);
+    while (e.acc >= 1) {
+      e.acc -= 1;
+      const r = Math.random();
+      if (e.kind === 'pillar') {
+        // helix of flame round the rising body: tangential spin + buoyant climb
+        const a = e.t * 11 + Math.random() * 6.283, rad = 0.32 + Math.random() * 0.3;
+        const lx = st.x + Math.cos(a) * rad, lz = Math.sin(a) * rad * 0.8;
+        const y = st.y + Math.random() * st.h * 1.05;
+        const tan = 2.6 + Math.random() * 1.6;
+        addFlame(lx, y, lz, -Math.sin(a) * tan, 1.8 + Math.random() * 2.6, Math.cos(a) * tan * 0.8,
+          { max: 0.45 + Math.random() * 0.5, size: 0.22 + Math.random() * 0.26, grow: -0.12, buoy: 3.2, swirl: 5.5, cx: st.x, cz: 0 });
+        if (r < 0.18) addFlame(lx, y, lz, (Math.random() - 0.5) * 3, 2 + Math.random() * 3, (Math.random() - 0.5) * 3,
+          { max: 0.9 + Math.random() * 0.8, size: 0.035, ember: true, buoy: 1.2, a0: 1 });
+      } else {
+        // burning body: tongues of flame over the whole figure, embers drifting up
+        const lx = st.x + (Math.random() - 0.5) * (st.ko ? st.h * 0.9 : 0.55);
+        const y = st.y + (st.ko ? Math.random() * 0.35 : Math.random() * st.h * 0.95);
+        const lz = (Math.random() - 0.5) * 0.4;
+        if (r < 0.22) addFlame(lx, y, lz, (Math.random() - 0.5) * 1.2, 1 + Math.random() * 2, (Math.random() - 0.5) * 1.2,
+          { max: 1 + Math.random() * 1.2, size: 0.03, ember: true, buoy: 1.1, a0: 1 });
+        else addFlame(lx, y, lz, (Math.random() - 0.5) * 0.5, 0.6 + Math.random() * 1.3, (Math.random() - 0.5) * 0.5,
+          { max: 0.35 + Math.random() * 0.4, size: 0.13 + Math.random() * 0.16, grow: -0.1, buoy: 3, a0: 0.75 * fade + 0.15 });
+      }
+    }
+  }
+  const geo = firePts.geometry;
+  const pos = geo.attributes.position.array, al = geo.attributes.aAlpha.array, sz = geo.attributes.aSize.array, tn = geo.attributes.aTint.array;
+  let n = 0;
+  const drag = Math.exp(-2.2 * dt);
+  for (let i = 0; i < fireList.length; i++) {
+    const d = fireList[i];
+    d.life += dt;
+    if (d.life >= d.max) continue;
+    d.vx *= drag; d.vz *= drag; d.vy = d.vy * drag + d.buoy * dt;
+    if (d.swirl && d.cx !== undefined) {   // keep circling the pillar's axis
+      const c = arenaToWorld(d.cx, d.cz), rx = d.x - c.x, rz = d.z - c.z;
+      d.vx += -rz * d.swirl * dt; d.vz += rx * d.swirl * dt;
+      d.vx -= rx * 2.2 * dt; d.vz -= rz * 2.2 * dt;
+    }
+    d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+    d.size = Math.max(0.01, d.size + d.grow * dt);
+    const k = d.life / d.max;
+    pos[n * 3] = d.x; pos[n * 3 + 1] = d.y; pos[n * 3 + 2] = d.z;
+    if (d.ember) { tn[n * 3] = 1; tn[n * 3 + 1] = 0.75 - 0.35 * k; tn[n * 3 + 2] = 0.25 - 0.2 * k; al[n] = d.a0 * (1 - k) * (0.6 + 0.4 * Math.sin(d.life * 40)); }
+    else { fireColor(k, d.tint); tn[n * 3] = d.tint[0]; tn[n * 3 + 1] = d.tint[1]; tn[n * 3 + 2] = d.tint[2]; al[n] = d.a0 * (k < 0.12 ? k / 0.12 : 1) * (1 - k); }
+    sz[n] = d.size;
+    fireList[n] = d;
+    n++;
+  }
+  fireList.length = n;
+  geo.setDrawRange(0, n);
+  firePts.visible = n > 0;
+  if (n) {
+    geo.attributes.position.needsUpdate = true; geo.attributes.aAlpha.needsUpdate = true;
+    geo.attributes.aSize.needsUpdate = true; geo.attributes.aTint.needsUpdate = true;
+    const h = renderer.getDrawingBufferSize(new THREE.Vector2()).y;
+    firePts.material.uniforms.uScale.value = h * camera.projectionMatrix.elements[5] * 0.5;
+  }
+}
+function fireBurst(xPx, yPx, power) {
+  const lx = (xPx - STAGE_W / 2) / PX_PER_M, ly = Math.max(0.2, (GROUND_Y_2D - yPx) / PX_PER_M);
+  const N = Math.round((IS_MOBILE ? 26 : 46) * power);
+  for (let i = 0; i < N; i++) {
+    const a = Math.random() * 6.283, sp = (1.5 + Math.random() * 4) * power;
+    addFlame(lx, ly, 0, Math.cos(a) * sp, Math.sin(a) * sp * 0.8 + 1, (Math.random() - 0.5) * sp,
+      { max: 0.25 + Math.random() * 0.35, size: 0.16 + Math.random() * 0.2 * power, grow: 0.25, buoy: 2 });
+  }
+  for (let i = 0; i < N / 3; i++) addFlame(lx, ly, 0, (Math.random() - 0.5) * 9, Math.random() * 6, (Math.random() - 0.5) * 6,
+    { max: 0.5 + Math.random() * 0.6, size: 0.03, ember: true, buoy: -2, a0: 1 });
+}
+
 function updateDust(dt) {
   if (!dustPts) return;
   const geo = dustPts.geometry;
@@ -4646,6 +4752,7 @@ function tick(now) {
   updateNPCs(dt);
   updateCrowd(dt);
   updateDust(dt);
+  updateFire(dt);
   updateSprites2D();
   for (const f of flickers) {
     const n = Math.sin(elapsed * 13 + f.seed) * 0.5 + Math.sin(elapsed * 23 + f.seed * 2) * 0.3;
@@ -4745,6 +4852,15 @@ window.Stage3D = {
       st.ko = !!f.ko;
     }
   },
+  // 3D fire: 'pillar' (spiralling flame round fighter fi for dur s), 'burn' (body on fire for dur s),
+  // 'burst' (one-shot impact blast at a 2D pixel position, power ~1)
+  fireFx(kind, fi, xPx, yPx, dur = 1, power = 1) {
+    if (kind === 'burst') { fireBurst(xPx, yPx, power); return; }
+    const e = fireEmitters.find((q) => q.kind === kind && q.fi === fi);
+    if (e) { e.ttl = Math.max(e.ttl, e.t + dur); return; }
+    fireEmitters.push({ kind, fi, t: 0, ttl: dur, acc: 0, rate: kind === 'pillar' ? 190 : 75 });
+  },
+  clearFire() { fireEmitters.length = 0; fireList.length = 0; },
   // Impact flash at a 2D pixel position: lights the floor, crowd and boosts bloom for a moment
   flash(xPx, yPx, color = '#ffd27a', amount = 1) {
     flashLight.position.set((xPx - STAGE_W / 2) / PX_PER_M, Math.max(0.3, (GROUND_Y_2D - yPx) / PX_PER_M), 0.8);

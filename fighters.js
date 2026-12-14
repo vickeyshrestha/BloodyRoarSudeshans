@@ -259,11 +259,19 @@ const FIGHTERS = [
     // any 3rd strike, punch or kick, fires the 5-hit Kung Fu Combo - palm thrust, spinning backfist,
     // low sweep, rising palm, power strike - each hit (or guarded hit) freezing both fighters 0.16 s;
     // the 5th sends the opponent far across the stage
+    // Human: photo-real 14-pose sheet (biker jacket, sun-emblem gloves) + 8 Blazing Ascent poses.
+    // Human chain (confirmed contact, standing / jump strikes; crouching strikes never count): a 3rd
+    // strike that is a PUNCH fires Blazing Ascent - a 5-hit spiralling flame uppercut, every hit (or
+    // guarded hit) freezing both fighters 0.2 s, the 5th blasting them far back and setting them
+    // alight. A 3rd strike that is a kick is just a kick.
+    humanSheet: true,
+    humanChain: { window: 60, punch: 'blaze', kick: null },
+    humanExtra: ['_blaze1', '_blaze2', '_blaze3', '_blaze4', '_blaze5', '_blaze6', '_blaze7', '_blaze8'],
     beastSheet: true,
     beastFinisher: 'kungfu',
     beastExtra: ['_jump_punch', '_jump_kick', '_hit', '_kf1', '_kf2', '_kf3', '_kf4', '_kf5', '_kft1', '_kft2', '_kfrec'],
     portraitSrc: 'assets/Beemal.jpg',
-    desc: 'Disciplined maroon-clad striker who awakens into Saadhu The Monk with serene power.',
+    desc: 'Leather-jacketed street fighter: a 3rd-punch chain ignites Blazing Ascent, a 5-hit flaming uppercut. Awakens into Saadhu The Monk.',
     stats: { speed: 8, power: 8, range: 7, health: 105, jumpForce: -14.0, scale: 1.0 },
     palette: {
       skin: '#b07b58',
@@ -597,6 +605,15 @@ const BEAST_FINISHERS = {
            reachDash: 55, juggleVy: [-9, -6, -5, -5],
            dmgTick: [2, 0.25], dmgFinal: [6, 0.6], launchVx: 17, launchVy: -9, launch: 50, stop: 0,
            freeze: 16, name: 'SCREW UPPER!', color: '#cfeeff' },
+  //  blaze: Beemal's Blazing Ascent (human chain, 3rd strike a PUNCH) - coils (fist ignites), then a
+  //         spiralling flame uppercut that climbs through 5 strikes (one per `tick`), each connecting /
+  //         guarded strike freezing both fighters 0.2 s (16 sim frames); hits 1-4 carry the opponent up
+  //         with him, the 5th blasts them far across the stage and leaves them burning; apex, descend,
+  //         land and recover
+  blaze: { su: 12, act: 50, rec: 18, hits: 5, tick: 10, leap: -7.2, drive: 1.9, range: 128, height: 330, top: 320,
+           reachDash: 60, juggleVy: [-8, -5.5, -5, -5],
+           dmgTick: [2, 0.25], dmgFinal: [7, 0.7], launchVx: 22, launchVy: -9, launch: 55, stop: 0,
+           freeze: 16, name: 'BLAZING ASCENT!', color: '#ff7a1a' },
   //  zane: Nirbhaya's Ant Mandible Rush (beast chain, any 3rd strike) - launches into a rocket dash,
   //        5 rapid strikes on arrival (one per `tick`, 0.15 s freeze each = 12 sim frames, hit or
   //        guard), the 5th knocks them far back; then a follow-through lunge, skidding brake, recover
@@ -853,6 +870,70 @@ function computePose(state, timer, isBeast) {
 }
 
 function drawFighter(ctx, f, globalTime) {
+  drawFighterBody(ctx, f, globalTime);
+  if (f.burnT > 0) drawBurning(ctx, f, globalTime);
+}
+
+// Lingering burn (Blazing Ascent): flame tongues licking up the body, embers and a heat-smoke trail,
+// drawn over the fighter (the 3D stage adds the volumetric flames behind)
+function drawBurning(ctx, f, globalTime) {
+  const k = Math.min(1, f.burnT / 60);
+  const down = f.state === 'ko' || f.state === 'knockdown';
+  const sc = (f.data.stats && f.data.stats.scale) || 1;
+  const H = (down ? 60 : 225) * sc, W = (down ? 190 : 84) * sc;
+  const x0 = f.x, y0 = f.y, t = globalTime * 0.016;
+  ctx.save();
+  // heat smoke (normal blending) rising off the shoulders
+  for (let i = 0; i < 5; i++) {
+    const ph = (t * 0.6 + i / 5) % 1;
+    const sx = x0 + Math.sin(i * 2.3 + t * 1.3) * W * 0.3 + ph * 18 * Math.sin(i);
+    const sy = y0 - H * (0.75 + ph * 0.7);
+    ctx.globalAlpha = 0.22 * k * (1 - ph);
+    ctx.fillStyle = '#2b2522';
+    ctx.beginPath(); ctx.arc(sx, sy, 10 + ph * 26, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'lighter';
+  // body glow
+  const g = ctx.createRadialGradient(x0, y0 - H * 0.5, 4, x0, y0 - H * 0.5, Math.max(W, H) * 0.75);
+  g.addColorStop(0, `rgba(255,140,40,${0.32 * k})`);
+  g.addColorStop(1, 'rgba(255,60,10,0)');
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = g;
+  ctx.fillRect(x0 - W * 1.2, y0 - H * 1.3, W * 2.4, H * 1.5);
+  // flame tongues
+  for (let i = 0; i < 9; i++) {
+    const seed = i * 12.9898;
+    const ph = (t * (1.4 + (i % 3) * 0.35) + (Math.sin(seed) * 0.5 + 0.5)) % 1;
+    const fx = x0 + (Math.sin(seed * 1.7) * 0.5) * W;
+    const fy = y0 - (down ? (i * 0.31) % 0.2 : 0.15 + ((i * 0.137) % 0.8)) * H;
+    const fh = (26 + 30 * (1 - ph)) * sc, fw = (9 + 6 * (1 - ph)) * sc;
+    const yy = fy - ph * 34 * sc;
+    const lg = ctx.createLinearGradient(fx, yy, fx, yy - fh);
+    lg.addColorStop(0, `rgba(255,200,90,${0.75 * k * (1 - ph)})`);
+    lg.addColorStop(0.5, `rgba(255,110,20,${0.55 * k * (1 - ph)})`);
+    lg.addColorStop(1, 'rgba(200,30,0,0)');
+    ctx.fillStyle = lg;
+    const sway = Math.sin(globalTime * 0.35 + seed) * 5;
+    ctx.beginPath();
+    ctx.moveTo(fx - fw, yy);
+    ctx.quadraticCurveTo(fx - fw * 0.6 + sway, yy - fh * 0.55, fx + sway * 1.6, yy - fh);
+    ctx.quadraticCurveTo(fx + fw * 0.6 + sway, yy - fh * 0.55, fx + fw, yy);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // embers
+  ctx.fillStyle = '#ffc266';
+  for (let i = 0; i < 10; i++) {
+    const ph = (t * 0.9 + i * 0.173) % 1;
+    ctx.globalAlpha = k * (1 - ph);
+    const ex = x0 + Math.sin(i * 4.1 + ph * 6) * W * 0.6;
+    const ey = y0 - H * (0.2 + ph * 1.1);
+    ctx.fillRect(ex, ey, 2.5, 2.5);
+  }
+  ctx.restore();
+}
+
+function drawFighterBody(ctx, f, globalTime) {
   // Photo-sheet human form (the transform flash keeps the classic human<->beast swap below)
   if (f.state !== 'transform' && (f.isBeast ? f.data.beastSheet : f.data.humanSheet) && drawSheetFighter(ctx, f, globalTime)) return;
   const idleImg =
@@ -1536,6 +1617,29 @@ function drawSheetFighter(ctx, f, globalTime) {
           img = airborne ? pose('_beak7') || idle : pose('_beak8') || idle;
           if (!airborne) sy = 0.97;
         }
+      } else if (kindF === 'blaze') {
+        // Blazing Ascent: coil (fist ignites) -> strike 1 -> strikes 2-3 -> strike 4 -> 5th (finisher)
+        // -> apex -> descend -> land / recover
+        const hitEnd = cfg.su + cfg.act;
+        if (fr < cfg.su) {
+          const p = fr / cfg.su;
+          img = pose('_blaze1') || idle;
+          sy = 1 - 0.05 * p; sx = 1 + 0.03 * p; rot = -3 * deg * p;
+        } else if (fr < hitEnd) {
+          const seg = Math.min(4, Math.floor((fr - cfg.su) / cfg.tick));
+          img = pose(['_blaze2', '_blaze3', '_blaze3', '_blaze4', '_blaze5'][seg]) || idle;
+          const q = ((fr - cfg.su) % cfg.tick) / cfg.tick;
+          // each strike snaps up and settles: a quick stretch at the impact, a slight corkscrew wobble
+          sy = 1 + 0.05 * (1 - q); sx = 1 - 0.03 * (1 - q);
+          rot = Math.sin(fr * 0.8) * 2.5 * deg;
+          ghosts = true;
+        } else if (airborne) {
+          img = (f.vy || 0) < 0.5 ? pose('_blaze6') || idle : pose('_blaze7') || idle;
+          ghosts = (f.vy || 0) < 0.5;
+        } else {
+          img = pose('_blaze8') || idle;
+          sy = 0.98;
+        }
       } else if (kindF === 'screw') {
         // Screw Upper: windup crouch -> launch -> vortex spin (hits) -> recover / land
         const hitEnd = cfg.su + cfg.act;
@@ -1809,6 +1913,11 @@ function drawSheetFighter(ctx, f, globalTime) {
   }
   if (f.state !== 'ko' && f.state !== 'knockdown') f.__sheetKoLand = 0;
 
+  // set alight (Blazing Ascent): a flickering orange-red glow over the body
+  if (f.burnT > 0 && !tint) {
+    tint = '#ff5a14';
+    tintAlpha = Math.min(1, f.burnT / 60) * (0.2 + 0.08 * Math.sin(globalTime * 1.7));
+  }
   // Every pose shares the sheet's pixel scale: size relative to the idle pose
   const rel = (img.naturalHeight || 1) / (idle.naturalHeight || 1);
   const fxOpts = { offsetX, offsetY, rot, sx, sy, skewX, alpha, tint, tintAlpha, pivotY };

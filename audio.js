@@ -166,7 +166,8 @@ const SoundFX = (() => {
     kick: 'assets/sfx/kick_impact.mp3',
     block: 'assets/sfx/block.mp3',
     sunmaya_death: 'assets/sfx/sunmaya_death.mp3',
-    fall: 'assets/sfx/fall_impact.mp3'
+    fall: 'assets/sfx/fall_impact.mp3',
+    beemal_blaze: 'assets/sfx/beemal_blaze_voice.wav'
   };
   // Fighters whose synthesized kiai / grunts are pitched up to a female register
   const FEMALE_VOICES = new Set(['sunmaya']);
@@ -616,8 +617,37 @@ const SoundFX = (() => {
       }
     },
     // Beast chain finishers: spin whoosh (crescent kick), hop grunt, ground-shaking slam, launch crunch
+    // a preloaded clip from SAMPLE_SRC (false while it is still decoding)
+    playClip(key, volume = 1, rate = 1) {
+      if (muted) return false;
+      return playSample(key, volume, rate);
+    },
     playFinisher(kind = 'impact') {
       if (muted) return;
+      if (kind === 'ignite') {
+        // flame ignition: a rushing roar that swells, with a crackle on top
+        for (let i = 0; i < 4; i++) playNoiseBurst(0.55, 380 + i * 420, 0.22, 'bandpass', i * 0.05);
+        playNoiseBurst(0.4, 4200, 0.08, 'highpass', 0.12);
+        playTone(70, 140, 0.5, 'sawtooth', 0.12);
+        return;
+      }
+      if (kind === 'fireburst') {
+        // fire-burst punch: a hard thump wrapped in a short flame whoomp
+        playNoiseBurst(0.09, 900, 0.36, 'lowpass');
+        playNoiseBurst(0.22, 1600, 0.24, 'bandpass', 0.01);
+        playNoiseBurst(0.12, 5200, 0.1, 'highpass', 0.02);
+        playTone(150, 55, 0.12, 'square', 0.12);
+        return;
+      }
+      if (kind === 'fireblast') {
+        // heavy explosive blast for the 5th strike
+        playNoiseBurst(1.1, 260, 0.55, 'lowpass');
+        playNoiseBurst(0.6, 1300, 0.3, 'bandpass', 0.02);
+        playNoiseBurst(0.5, 4800, 0.14, 'highpass', 0.05);
+        playTone(85, 24, 0.9, 'sine', 0.5);
+        playTone(140, 36, 0.5, 'sawtooth', 0.22);
+        return;
+      }
       if (kind === 'spin') {
         playNoiseBurst(0.32, 1400, 0.26, 'bandpass');
         playNoiseBurst(0.22, 2600, 0.14, 'bandpass', 0.12);
