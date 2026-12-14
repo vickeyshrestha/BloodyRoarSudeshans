@@ -664,6 +664,47 @@ const SoundFX = (() => {
         playTone(210, 70, 0.1, 'square', 0.16);
       }
     },
+    // Distant T-rex roar (Raptor Ridge): a deep throaty bellow with a rasping growl, ~2.6 s
+    playDinoRoar(vol = 0.55) {
+      const c = ensureContext();
+      if (!c) return;
+      const now = c.currentTime, dur = 2.6;
+      const out = c.createGain();
+      out.gain.setValueAtTime(0.0001, now);
+      out.gain.exponentialRampToValueAtTime(vol * 0.5, now + 0.35);
+      out.gain.setValueAtTime(vol * 0.5, now + dur * 0.62);
+      out.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      const lp = c.createBiquadFilter();
+      lp.type = 'lowpass'; lp.Q.value = 1.4;
+      lp.frequency.setValueAtTime(380, now);
+      lp.frequency.linearRampToValueAtTime(900, now + 0.5);
+      lp.frequency.exponentialRampToValueAtTime(240, now + dur);
+      lp.connect(out); out.connect(c.destination);
+      // two detuned saws + sub, slow pitch fall, with a wobbling throat vibrato
+      const vib = c.createOscillator(), vibG = c.createGain();
+      vib.frequency.value = 7.5; vibG.gain.value = 6;
+      vib.connect(vibG);
+      [[78, 'sawtooth', 0.5], [83, 'sawtooth', 0.4], [39, 'triangle', 0.8]].forEach(([f, type, g]) => {
+        const o = c.createOscillator(), og = c.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(f * 0.8, now);
+        o.frequency.linearRampToValueAtTime(f * 1.1, now + 0.45);
+        o.frequency.exponentialRampToValueAtTime(f * 0.62, now + dur);
+        vibG.connect(o.frequency);
+        og.gain.value = g;
+        o.connect(og); og.connect(lp);
+        o.start(now); o.stop(now + dur + 0.05);
+      });
+      vib.start(now); vib.stop(now + dur + 0.05);
+      // breath rasp: band-passed noise riding the bellow
+      const len = Math.floor(c.sampleRate * dur), buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (0.6 + 0.4 * Math.sin(i / c.sampleRate * 2 * Math.PI * 23));
+      const ns = c.createBufferSource(); ns.buffer = buf;
+      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 420; bp.Q.value = 0.9;
+      const ng = c.createGain(); ng.gain.value = 0.55;
+      ns.connect(bp); bp.connect(ng); ng.connect(lp);
+      ns.start(now); ns.stop(now + dur);
+    },
     playBlock() {
       if (muted) return;
       if (playSample('block', 0.9, 0.96 + Math.random() * 0.08)) return;

@@ -52,6 +52,8 @@ const NPC = {
   hen: { file: 'chitwan_rooster_hen.glb', fwd: 'z', size: 0.55, bird: 1, waddle: 1, gait: { legs: 2, hip: 0.38, amp: 0.6, freq: 12 } },
   monkey: { file: 'temple_monkey.glb', fwd: 'z', size: 1.1, anim: 'Idle', moveAnim: 'Run' },
   trex: { file: 'trex.glb', fwd: '-z', size: 26, proc: 'trex', planarShadow: true },
+  // high-detail T-rex scan, skinned at load (desktop: full 800k-tri mesh + 4K maps; phones: 360k + 2K)
+  trexScan: { file: IS_MOBILE ? 'trex_scan_md.glb' : 'trex_scan_hd.glb', fwd: 'z', size: 26, proc: 'rexscan', autoRig: 'rex', pbr: true, planarShadow: true },
   roadRoller: { file: 'road_roller_truck.glb', fwd: 'z', size: 5.6, roller: true },
   t34: { file: 't34_tank.glb', fwd: 'z', size: 6.2, wheels: true },
   ghoul: { file: 'crypt_ghoul.glb', fwd: 'z', size: 2.5, bright: 0.8, gait: { legs: 2, hip: 0.46, amp: 0.42, freq: 5.2 } },
@@ -208,7 +210,7 @@ const STAGES = [
     ],
     npcs: [
       // The T-rex alone, roaming the flat valley floor (clear of the hillside bump and the trees)
-      { type: 'trex', mode: 'roam', x: [-4, 28], z: [-42, -36], speed: 3.2, turn: 0.4, pause: [2.5, 6], look: 0.25, roar: true },
+      { type: 'trexScan', mode: 'roam', x: [-4, 28], z: [-42, -36], speed: 3.2, turn: 0.4, pause: [2.5, 6], look: 0.25, roar: true, roarAtPlayers: true },
       // two velociraptors fighting it out on the left of the valley floor
       { type: 'velociraptor', mode: 'duel', duel: 'r1', side: 0, x: [-9, -1], z: [-31, -27] },
       { type: 'velociraptor', mode: 'duel', duel: 'r1', side: 1, x: [-9, -1], z: [-31, -27] }
@@ -2576,9 +2578,11 @@ async function getTemplate(type) {
     const def = NPC[type];
     npcTemplates.set(type, loadGLB(N + def.file).then((gl) => {
       // Animals / creatures: diffuse only (no specular sheen); machines keep their shine
-      prepareModel(gl.scene, { phong: true, matte: !NPC_SHINY.has(type), cast: !NPC_NO_SHADOW.has(type) });
+      // (high-detail scans keep full PBR: normal + roughness maps carry the skin detail)
+      prepareModel(gl.scene, def.pbr ? { cast: true } : { phong: true, matte: !NPC_SHINY.has(type), cast: !NPC_NO_SHADOW.has(type) });
       if (def.boxUV) boxUV(gl.scene, def.boxUV);
-      if (def.autoRig) autoRigRaptor(gl.scene);
+      if (def.autoRig === 'rex') { try { autoRigRex(gl.scene); } catch (e) { console.warn('[Stage3D] rex rig failed', e); } }
+      else if (def.autoRig) autoRigRaptor(gl.scene);
       if (def.bright || def.ember) {
         gl.scene.traverse((o) => {
           if (!o.isMesh) return;
@@ -2930,7 +2934,7 @@ async function spawnNPC(cfg, ctx) {
     });
   }
   if (def.proc) inst.rig = makeProcRig(model, def.proc);
-  if (def.autoRig) inst.rap = initRaptor(inst, model);
+  if (def.autoRig === true) inst.rap = initRaptor(inst, model);
   inst.wheels = [];
   model.traverse((o) => { if (o.userData.wheel) inst.wheels.push({ o, axis: new THREE.Vector3(...o.userData.wheel.axis), r: o.userData.wheel.r * model.scale.x }); });
   if (def.roller) rigRoller(inst, model);
@@ -3057,6 +3061,197 @@ function autoRigRaptor(root) {
     sm.updateMatrixWorld(true);
     sm.bind(skeleton, sm.matrixWorld);
   }
+}
+
+
+// ---- High-detail T-rex scan (static mesh): skinned at load ------------------------------------
+// Joints in the scan's own units (head +z, tail -z, y up, ~12 long). Names follow makeProcRig:
+// spine001.. (body / neck), face (head), spine.004 = lower jaw, tail001.., thigh/shin/foot L|R.
+// +x leg is planted back, -x leg forward in the scan's stance.
+const REX_JOINTS = [
+  ['spine001', null, [0, 3.6, 0.2]], ['spine002', 'spine001', [0, 3.85, 1.4]], ['spine003', 'spine002', [0, 4.1, 2.35]],
+  ['spine005', 'spine003', [0, 4.55, 2.9]], ['face', 'spine005', [0, 4.95, 3.3]], ['headEnd', 'face', [0, 4.75, 6.0]],
+  ['spine004', 'face', [0, 4.82, 3.38]], ['spine006', 'spine004', [0, 4.42, 5.3]], ['jawEnd', 'spine006', [0, 4.32, 5.95]],
+  ['tail001', 'spine001', [0, 3.75, -1.3]], ['tail002', 'tail001', [0, 3.85, -2.4]], ['tail003', 'tail002', [0.02, 4.0, -3.4]],
+  ['tail004', 'tail003', [0.15, 4.12, -4.3]], ['tail005', 'tail004', [0.4, 4.2, -5.0]], ['tail006', 'tail005', [0.75, 4.12, -5.6]],
+  ['tailEnd', 'tail006', [1.1, 4.0, -6.0]],
+  ['thighL', 'spine001', [0.75, 3.0, 0.25]], ['shinL', 'thighL', [0.95, 2.0, 0.05]], ['footL', 'shinL', [0.75, 0.72, -1.2]], ['toeL', 'footL', [0.88, 0.06, -0.55]],
+  ['thighR', 'spine001', [-0.75, 3.0, 0.25]], ['shinR', 'thighR', [-1.0, 2.0, 1.2]], ['footR', 'shinR', [-0.8, 0.72, 0.9]], ['toeR', 'footR', [-0.85, 0.06, 1.75]]
+];
+const REX_SEG = { spine001: 'spine002', spine002: 'spine003', spine003: 'spine005', spine005: 'face', face: 'headEnd',
+  tail001: 'tail002', tail002: 'tail003', tail003: 'tail004', tail004: 'tail005', tail005: 'tail006', tail006: 'tailEnd',
+  thighL: 'shinL', shinL: 'footL', footL: 'toeL', thighR: 'shinR', shinR: 'footR', footR: 'toeR' };
+// closed mouth line (lip seam) from the hinge to the snout: y at z
+const rexLip = (z) => 4.92 - Math.max(0, Math.min(1, (z - 3.35) / 2.6)) * 0.4;
+const rexHalfW = (z) => {
+  const k = [[3.4, 0.46], [4.0, 0.5], [4.6, 0.48], [5.2, 0.37], [5.85, 0.2]];
+  if (z <= k[0][0]) return k[0][1];
+  for (let i = 1; i < k.length; i++) if (z <= k[i][0]) { const t = (z - k[i - 1][0]) / (k[i][0] - k[i - 1][0]); return k[i - 1][1] + (k[i][1] - k[i - 1][1]) * t; }
+  return k[k.length - 1][1];
+};
+const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+function autoRigRex(root) {
+  root.updateMatrixWorld(true);
+  const meshes = [];
+  root.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) meshes.push(o); });
+  if (!meshes.length) return;
+  const abs = {}, bones = {}, list = [];
+  for (const [name, parent, p] of REX_JOINTS) {
+    const b = new THREE.Bone();
+    b.name = name === 'spine004' ? 'spine.004' : name === 'spine006' ? 'spine.006' : name;
+    abs[name] = new THREE.Vector3(...p);
+    if (parent) { b.position.copy(abs[name]).sub(abs[parent]); bones[parent].add(b); } else b.position.copy(abs[name]);
+    bones[name] = b;
+    list.push(b);
+  }
+  root.add(bones.spine001);
+  root.updateMatrixWorld(true);
+  const skeleton = new THREE.Skeleton(list);
+  const idx = Object.fromEntries(REX_JOINTS.map(([n], i) => [n, i]));
+  const segs = Object.keys(REX_SEG).map((n) => ({ i: idx[n], a: abs[n], b: abs[REX_SEG[n]], n,
+    side: /L$/.test(n) ? 1 : /R$/.test(n) ? -1 : 0, leg: /^(thigh|shin|foot)/.test(n), tail: /^tail/.test(n), head: n === 'face' }));
+  const ab = new THREE.Vector3(), ap = new THREE.Vector3(), q = new THREE.Vector3(), v = new THREE.Vector3();
+  const distSeg = (p, s) => {
+    ab.subVectors(s.b, s.a); ap.subVectors(p, s.a);
+    const t = Math.max(0, Math.min(1, ap.dot(ab) / ab.lengthSq()));
+    return q.copy(s.a).addScaledVector(ab, t).distanceTo(p);
+  };
+  for (const m of meshes) {
+    let g = m.geometry;
+    const pos = g.attributes.position, n = pos.count;
+    const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+    const ys = new Float32Array(n), zs = new Float32Array(n), zf = new Float32Array(n), head = new Uint8Array(n);
+    const cand = [];
+    for (let k = 0; k < n; k++) {
+      v.fromBufferAttribute(pos, k).applyMatrix4(m.matrixWorld);   // scan units (meshopt-quantized meshes carry a node transform)
+      ys[k] = v.y; zs[k] = v.z;
+      cand.length = 0;
+      // soft gates (hard cut-offs tear the skin where neighbouring verts pick different bones)
+      const legZone = smooth(3.55, 2.85, v.y) * smooth(-2.6, -2.1, v.z) * smooth(3.1, 2.6, v.z);
+      for (const s of segs) {
+        let f = 1;
+        if (s.leg) f = legZone * smooth(-0.05, 0.4, v.x * s.side);
+        else if (s.tail) f = smooth(-0.2, -0.9, v.z);
+        else if (s.head) f = smooth(2.7, 3.1, v.z);
+        if (f <= 0.001) continue;
+        const d = distSeg(v, s);
+        cand.push([s.i, f / Math.pow(d * d + 0.012, 2)]);
+      }
+      cand.sort((a, b) => b[1] - a[1]);
+      // head verts keep slot 0 for the lower jaw (its weight is set once the lip seam is cut, below)
+      head[k] = v.z > 3.0 ? 1 : 0;
+      zf[k] = head[k] ? smooth(3.25, 3.95, v.z) : 0;
+      const c0 = head[k], nC = Math.min(4 - c0, cand.length);
+      let tot = 0;
+      for (let c = 0; c < nC; c++) tot += cand[c][1];
+      if (c0) si[k * 4] = idx.spine004;
+      for (let c = 0; c < nC; c++) { si[k * 4 + c0 + c] = cand[c][0]; sw[k * 4 + c0 + c] = cand[c][1] / tot; }
+    }
+    // The scan's mouth is modelled shut: upper and lower lips share triangles. Split the head along the
+    // lip seam (triangles under it ride the jaw) and duplicate the verts both sides use, so the jaw
+    // drops open onto the mouth interior instead of dragging a curtain of stretched skin.
+    if (!g.index) { const ia = new Uint32Array(n); for (let k = 0; k < n; k++) ia[k] = k; g.setIndex(new THREE.BufferAttribute(ia, 1)); }
+    const ix = Uint32Array.from(g.index.array), T = ix.length / 3;
+    const triJ = new Uint8Array(T), used = new Uint8Array(n);   // used: 1 = upper side, 2 = jaw side
+    for (let t = 0; t < T; t++) {
+      const i0 = ix[t * 3], i1 = ix[t * 3 + 1], i2 = ix[t * 3 + 2];
+      if (!(head[i0] || head[i1] || head[i2])) continue;
+      const cy = (ys[i0] + ys[i1] + ys[i2]) / 3, cz = (zs[i0] + zs[i1] + zs[i2]) / 3;
+      const jSide = cz > 3.0 && rexLip(cz) - cy > 0.02;
+      triJ[t] = jSide ? 1 : 0;
+      const bit = jSide ? 2 : 1;
+      used[i0] |= bit; used[i1] |= bit; used[i2] |= bit;
+    }
+    const dup = new Int32Array(n).fill(-1);
+    let D = 0;
+    for (let k = 0; k < n; k++) if (head[k] && used[k] === 3) dup[k] = n + D++;
+    for (let t = 0; t < T; t++) if (triJ[t]) for (let c = 0; c < 3; c++) { const vi = ix[t * 3 + c]; if (dup[vi] >= 0) ix[t * 3 + c] = dup[vi]; }
+    const N2 = n + D, src = new Int32Array(N2);
+    for (let k = 0; k < n; k++) src[k] = k;
+    for (let k = 0; k < n; k++) if (dup[k] >= 0) src[dup[k]] = k;
+    const g2 = new THREE.BufferGeometry();
+    for (const name of Object.keys(g.attributes)) {
+      const at = g.attributes[name], isz = at.itemSize;
+      const Ctor = at.array.constructor;
+      const na = new THREE.BufferAttribute(new Ctor(N2 * isz), isz, at.normalized);
+      for (let k = 0; k < N2; k++) for (let c = 0; c < isz; c++) na.setComponent(k, c, at.getComponent(src[k], c));
+      g2.setAttribute(name, na);
+    }
+    g2.setIndex(new THREE.BufferAttribute(ix, 1));
+    for (const gr of g.groups) g2.addGroup(gr.start, gr.count, gr.materialIndex);
+    g2.boundingBox = g.boundingBox; g2.boundingSphere = g.boundingSphere;
+    const si2 = new Uint16Array(N2 * 4), sw2 = new Float32Array(N2 * 4);
+    for (let k = 0; k < N2; k++) {
+      const o = src[k];
+      for (let c = 0; c < 4; c++) { si2[k * 4 + c] = si[o * 4 + c]; sw2[k * 4 + c] = sw[o * 4 + c]; }
+      if (!head[o]) continue;
+      // duplicate -> jaw copy; shared original -> upper copy; single-sided verts follow their triangles
+      const onJaw = k >= n ? true : dup[o] >= 0 ? false : used[o] === 2;
+      const jw = onJaw ? zf[o] : 0;
+      sw2[k * 4] = jw;
+      for (let c = 1; c < 4; c++) sw2[k * 4 + c] *= 1 - jw;
+    }
+    g.dispose();
+    g = g2;
+    const si_ = si2, sw_ = sw2;
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si_, 4));
+    g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw_, 4));
+    const sm = new THREE.SkinnedMesh(g, m.material);
+    sm.name = m.name; sm.position.copy(m.position); sm.quaternion.copy(m.quaternion); sm.scale.copy(m.scale);
+    sm.castShadow = m.castShadow; sm.receiveShadow = m.receiveShadow; sm.frustumCulled = false;
+    sm.userData = { ...m.userData };
+    // the mouth opens: the inside of the head shell shows (textured, shaded dark)
+    [].concat(sm.material).forEach((mt) => { if (mt) mt.side = THREE.DoubleSide; });
+    m.parent.add(sm); m.parent.remove(m);
+    sm.updateMatrixWorld(true);
+    sm.bind(skeleton, sm.matrixWorld);
+  }
+  buildRexMouth(bones);
+}
+
+// Mouth interior for the roar: palate + upper teeth ride the head, tongue + lower teeth the jaw
+function buildRexMouth(bones) {
+  const flesh = new THREE.MeshStandardMaterial({ color: '#5c1a1a', roughness: 0.55, metalness: 0, side: THREE.DoubleSide });
+  const tongue = new THREE.MeshStandardMaterial({ color: '#8a2c2c', roughness: 0.45, metalness: 0, side: THREE.DoubleSide });
+  const tooth = new THREE.MeshStandardMaterial({ color: '#d9c99c', roughness: 0.42, metalness: 0 });
+  const add = (bone, mesh) => { bone.updateMatrixWorld(true); bone.add(mesh); mesh.applyMatrix4(bone.matrixWorld.clone().invert()); };
+  // arched sheet following the lip seam (dy: offset from the seam, arch: centre lift)
+  const sheet = (dy, arch, inset, mat) => {
+    const zs = [], N = 14;
+    for (let i = 0; i <= N; i++) zs.push(3.42 + (5.85 - 3.42) * (i / N));
+    const p = [], ix = [];
+    zs.forEach((z) => { const w = rexHalfW(z) * inset, y = rexLip(z) + dy; for (let j = 0; j <= 6; j++) { const u = j / 6 * 2 - 1; p.push(u * w, y + arch * (1 - u * u), z); } });
+    for (let i = 0; i < N; i++) for (let j = 0; j < 6; j++) { const a = i * 7 + j, b = a + 7; ix.push(a, b, a + 1, a + 1, b, b + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals();
+    return new THREE.Mesh(g, mat);
+  };
+  add(bones.face, sheet(0.05, 0.12, 0.86, flesh));
+  add(bones.spine004, sheet(-0.07, -0.06, 0.8, tongue));
+  // throat wall at the back of the mouth
+  const tw = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.7), flesh);
+  tw.position.set(0, rexLip(3.45) - 0.1, 3.45);
+  add(bones.face, tw);
+  // teeth: big curved cones along both jaws, largest mid-jaw
+  const cone = new THREE.ConeGeometry(1, 1, 7);
+  const row = (bone, up) => {
+    let seed = up ? 7 : 3;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let z = 3.8; z < 5.8; z += 0.21) {
+      const big = 1 - Math.abs(z - 4.6) / 1.6, w = rexHalfW(z) * 0.84;
+      for (const s of [1, -1]) {
+        const len = ((up ? 0.1 : 0.16) + 0.08 * big) * (0.75 + rnd() * 0.45);
+        const t = new THREE.Mesh(cone, tooth);
+        t.scale.set(len * 0.24, len, len * 0.24);
+        t.rotation.z = (rnd() - 0.5) * 0.25;
+        t.position.set(s * w, rexLip(z) + (up ? -0.06 + len * 0.5 : 0.04 - len * 0.5), z);
+        t.rotation.x = (up ? 0 : Math.PI) + (up ? 0.12 : -0.12);   // slight backward rake
+        add(bone, t);
+      }
+    }
+  };
+  row(bones.face, false);
+  row(bones.spine004, true);
 }
 
 const _rv = new THREE.Vector3(), _rv2 = new THREE.Vector3(), _re = new THREE.Euler();
@@ -3300,9 +3495,9 @@ function makeProcRig(model, kind) {
     kind,
     tail: pick(/^tail\d+$/),
     // spine.004 -> .006 is the T-rex's lower jaw (sculpted wide open); posed separately, kept shut
-    spine: pick(/^spine\d+$/).filter((b) => !(kind === 'trex' && /^spine00[46]$/.test(b.name.replace(/[^A-Za-z0-9]/g, '')))),
-    jaw: kind === 'trex' ? bones.spine004 : null,
-    jawTip: kind === 'trex' ? bones.spine006 : null,
+    spine: pick(/^spine\d+$/).filter((b) => !((kind === 'trex' || kind === 'rexscan') && /^spine00[46]$/.test(b.name.replace(/[^A-Za-z0-9]/g, '')))),
+    jaw: kind === 'trex' || kind === 'rexscan' ? bones.spine004 : null,
+    jawTip: kind === 'trex' || kind === 'rexscan' ? bones.spine006 : null,
     thighL: bones.thighL, thighR: bones.thighR, shinL: bones.shinL, shinR: bones.shinR,
     footL: bones.footL, footR: bones.footR,
     face: bones.face,
@@ -3323,8 +3518,54 @@ function poseBone(b, x, y, z) {
   _e.set(x, y, z);
   b.quaternion.copy(b.userData.rest).multiply(_q.setFromEuler(_e));
 }
+// High-detail T-rex scan: stance-correcting walk, neck/head tracking the fighters, and a staged roar
+// (inhale -> head thrown up, jaw wide, trembling -> close). Roars are started by updateRoam when it
+// has turned to face the players (rig.roar = REX_ROAR).
+const REX_ROAR = 3.2;
+function updateRexScan(n, dt, w) {
+  const r = n.rig, o = n.obj;
+  r.phase += dt * (0.55 + 1.45 * w);
+  const t = r.phase;
+  if (r.roar > 0) r.roar -= dt;
+  const u = r.roar > 0 ? 1 - r.roar / REX_ROAR : 1;
+  const inhale = r.roar > 0 ? smooth(0, 0.18, u) * (1 - smooth(0.18, 0.3, u)) : 0;
+  const open = r.roar > 0 ? smooth(0.16, 0.32, u) * (1 - smooth(0.82, 0.98, u)) : 0;
+  n.roaring = r.roar > 0;
+  // gait: both legs swing about a neutral stance while walking (the scan stands mid-stride)
+  const sL = Math.sin(t), cL = Math.cos(t);
+  const stride = 0.4 * w * (1 - open);
+  const liftL = Math.max(0, cL) * w, liftR = Math.max(0, -cL) * w;
+  poseBone(r.thighL, -0.26 * w - sL * stride - liftL * 0.12, 0, 0);
+  poseBone(r.thighR, 0.42 * w + sL * stride - liftR * 0.12, 0, 0);
+  poseBone(r.shinL, liftL * 0.5, 0, 0);
+  poseBone(r.shinR, liftR * 0.5, 0, 0);
+  poseBone(r.footL, 0.26 * w - liftL * 0.35, 0, 0);
+  poseBone(r.footR, -0.42 * w - liftR * 0.35, 0, 0);
+  const foot = Math.sign(sL);
+  if (w > 0.4 && r.lastFoot !== undefined && foot !== r.lastFoot) shakeAmt = Math.max(shakeAmt, 0.012);
+  r.lastFoot = foot;
+  // where are the fighters (arena centre) relative to the body
+  let yaw = Math.atan2(-o.position.x, -o.position.z) - o.rotation.y;
+  yaw = Math.max(-1.0, Math.min(1.0, Math.atan2(Math.sin(yaw), Math.cos(yaw))));
+  const lookW = n.roam && n.roam.state === 'go' ? 0.35 : 1;
+  r.lookYaw = (r.lookYaw || 0) + (yaw * lookW - (r.lookYaw || 0)) * Math.min(1, dt * 2.2);
+  const ly = r.lookYaw;
+  const breath = Math.sin(elapsed * 1.4 + r.phase * 0.1) * 0.018;
+  const roll = Math.sin(t) * 0.035 * w;
+  const [sp1, sp2, sp3, sp5] = r.spine;
+  poseBone(sp1, breath * 0.5 + 0.03 * w, 0, roll);
+  poseBone(sp2, breath - open * 0.07 + inhale * 0.05, ly * 0.1, -roll * 0.5);
+  poseBone(sp3, breath - open * 0.14 + inhale * 0.1, ly * 0.25, 0);
+  poseBone(sp5, -open * 0.2 + inhale * 0.12, ly * 0.3, 0);
+  const tremble = Math.sin(elapsed * 41) * 0.014 * open;
+  poseBone(r.face, -open * 0.16 + inhale * 0.06 + tremble + breath * 0.5, ly * 0.35 + Math.sin(elapsed * 0.6) * 0.05 * (1 - open), tremble * 0.6);
+  poseBone(r.jaw, open * 0.7 + inhale * 0.08 + Math.max(0, breath) * 0.4 + tremble, 0, 0);
+  poseBone(r.jawTip, open * 0.06, 0, 0);
+  r.tail.forEach((b, i) => poseBone(b, Math.sin(t * 0.5 + i * 0.35) * 0.02 + open * 0.035, Math.sin(t * 0.5 - i * 0.45) * (0.05 + 0.04 * w) - ly * 0.04, 0));
+}
 function updateProcRig(n, dt, moving) {
   const r = n.rig;
+  if (r.kind === 'rexscan') { updateRexScan(n, dt, typeof moving === 'number' ? Math.max(0, Math.min(1, moving)) : moving ? 1 : 0); return; }
   const w = typeof moving === 'number' ? Math.max(0, Math.min(1, moving)) : moving ? 1 : 0;
   r.phase += dt * (0.8 + 1.8 * w);
   const t = r.phase;
@@ -3494,11 +3735,24 @@ function updateSprites2D() {
 // its stride, then stops to look around. Legs (gait clock / rig) follow its real speed.
 function updateRoam(n, dt) {
   const c = n.cfg, o = n.obj;
-  const R = n.roam || (n.roam = { state: 'pause', t: 0.5 + Math.random() * 2.5, v: 0, tx: 0, tz: 0, burst: 1, timeout: 0, seed: Math.random() * 6 });
+  const R = n.roam || (n.roam = { state: 'pause', t: 0.5 + Math.random() * 2.5, v: 0, tx: 0, tz: 0, burst: 1, timeout: 0, seed: Math.random() * 6, face: !!c.roarAtPlayers });
   const walk = c.speed;
   let vGoal = 0;
   if (n.roaring) {
     shakeAmt = Math.max(shakeAmt, 0.015);
+  } else if (R.state === 'pause' && R.face) {
+    // turn the whole body toward the fighters, then roar at them
+    let dr = Math.atan2(-o.position.x, -o.position.z) - o.rotation.y;
+    dr = Math.atan2(Math.sin(dr), Math.cos(dr));
+    o.rotation.y += Math.max(-0.7 * dt, Math.min(0.7 * dt, dr));
+    R.faceT = (R.faceT || 0) + dt;
+    if (Math.abs(dr) < 0.18 || R.faceT > 4) {
+      R.face = false; R.faceT = 0;
+      n.rig.roar = REX_ROAR; n.roaring = true;
+      R.t = Math.max(R.t, REX_ROAR + 0.6 + Math.random() * 1.5);
+      R.lastRoar = n.t;
+      if (typeof SoundFX !== 'undefined' && SoundFX.playDinoRoar) SoundFX.playDinoRoar();
+    }
   } else if (R.state === 'pause') {
     R.t -= dt;
     // idle life: unhurried look-around turns (twitchy for raptors)
@@ -3527,7 +3781,8 @@ function updateRoam(n, dt) {
     if (dist < Math.max(0.8, walk * 0.35) || R.timeout <= 0) {
       R.state = 'pause';
       R.t = c.pause[0] + Math.random() * (c.pause[1] - c.pause[0]);
-      if (c.roar && n.rig && Math.random() < 0.45) n.rig.nextRoar = Math.min(n.rig.nextRoar, 0.8);
+      if (c.roarAtPlayers && n.rig) { if (n.t - (R.lastRoar ?? -99) > 7 && Math.random() < 0.7) { R.face = true; R.faceT = 0; } }
+      else if (c.roar && n.rig && Math.random() < 0.45) n.rig.nextRoar = Math.min(n.rig.nextRoar, 0.8);
     }
   }
   const acc = walk * 0.9;
@@ -4299,6 +4554,16 @@ window.Stage3D = {
     return [u.usePano.value, u.panoZoom.value, u.panoShift.value, u.panoRot.value, +u.camAz.value.toFixed(2)].join(',');
   },
   debugNPCs() { return npcs.map((n) => { const s = n.obj.position.clone().setY(0.8).project(camera); return [n.cfg.type, n.obj.position.toArray().map((v) => +v.toFixed(2)), n.obj.visible, !!n.rap, n.duelState ? n.duelState.act : '', [+s.x.toFixed(2), +s.y.toFixed(2), +s.z.toFixed(3)], camera.position.toArray().map((v) => +v.toFixed(1))]; }); },
+  // frame an NPC's head bone from its side/front (dist, side angle); returns roar state
+  debugNPCFocus(type, dist = 14, ang = 0.9, faceNow = false) {
+    const n = npcs.find((q) => q.cfg.type === type); if (!n) return null;
+    if (faceNow && n.roam) Object.assign(n.roam, { state: 'pause', face: true, faceT: 0, t: 1 });
+    let head = null; n.obj.traverse((o) => { if (!head && o.isBone && o.name === 'face') head = o; });
+    const t = head ? head.getWorldPosition(new THREE.Vector3()) : n.obj.position.clone().setY(10);
+    const yaw = n.obj.rotation.y + ang;
+    debugCam = [[t.x + Math.sin(yaw) * dist, t.y + dist * 0.12, t.z + Math.cos(yaw) * dist], t.toArray()];
+    return { roar: n.rig && +(n.rig.roar || 0).toFixed(2), face: n.roam && n.roam.face, head: t.toArray().map((v) => +v.toFixed(1)) };
+  },
   debugFence() { return fence ? fence.pieces.filter((q) => q.broken).length : -1; },
   debugSilhouettes(op) { if (op != null) SIL_UNIFORMS.uSilOpacity.value = op; const U = SIL_UNIFORMS; return { on: U.uSilOn.value.toArray(), f: U.uSilF.value.toArray().map((v) => +v.toFixed(2)), L: U.uSilL.value.toArray().map((v) => +v.toFixed(2)), fresh: silShadows.map((q) => q.fresh), floors: floorMats.map((m) => !!m.userData.silPatched) }; },
   silhouetteSize: { w: SIL_W, h: SIL_H, box: SIL_BOX },
