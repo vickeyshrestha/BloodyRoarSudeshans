@@ -167,7 +167,8 @@ const SoundFX = (() => {
     block: 'assets/sfx/block.mp3',
     sunmaya_death: 'assets/sfx/sunmaya_death.mp3',
     fall: 'assets/sfx/fall_impact.mp3',
-    beemal_blaze: 'assets/sfx/beemal_blaze_voice.wav'
+    beemal_blaze: 'assets/sfx/beemal_blaze_voice.wav',
+    sarin_gun: 'assets/sfx/sarin_gunshot.mp3'
   };
   // Fighters whose synthesized kiai / grunts are pitched up to a female register
   const FEMALE_VOICES = new Set(['sunmaya']);
@@ -206,7 +207,7 @@ const SoundFX = (() => {
   }
 
   // Returns false when the clip isn't ready yet so callers can fall back to the synth sound
-  function playSample(key, volume = 1, rate = 1) {
+  function playSample(key, volume = 1, rate = 1, dur = 0) {
     const ac = ensureContext();
     const s = samples[key];
     if (!ac || !s) return false;
@@ -218,6 +219,13 @@ const SoundFX = (() => {
     src.connect(g);
     g.connect(ac.destination);
     src.start(0, s.offset);
+    if (dur > 0) {
+      // clipped: fade the tail out so rapid repeats (gunfire) don't pile up into a wash
+      const t = ac.currentTime;
+      g.gain.setValueAtTime(volume, t + dur * 0.6);
+      g.gain.linearRampToValueAtTime(0, t + dur);
+      src.stop(t + dur + 0.02);
+    }
     return true;
   }
 
@@ -618,9 +626,9 @@ const SoundFX = (() => {
     },
     // Beast chain finishers: spin whoosh (crescent kick), hop grunt, ground-shaking slam, launch crunch
     // a preloaded clip from SAMPLE_SRC (false while it is still decoding)
-    playClip(key, volume = 1, rate = 1) {
+    playClip(key, volume = 1, rate = 1, dur = 0) {
       if (muted) return false;
-      return playSample(key, volume, rate);
+      return playSample(key, volume, rate, dur);
     },
     playFinisher(kind = 'impact') {
       if (muted) return;
@@ -637,6 +645,34 @@ const SoundFX = (() => {
         playNoiseBurst(0.22, 1600, 0.24, 'bandpass', 0.01);
         playNoiseBurst(0.12, 5200, 0.1, 'highpass', 0.02);
         playTone(150, 55, 0.12, 'square', 0.12);
+        return;
+      }
+      if (kind === 'gundraw') {
+        // twin pistols drawn: leather scrape, two slide racks, a hammer click
+        playNoiseBurst(0.16, 2400, 0.16, 'bandpass');
+        for (let i = 0; i < 2; i++) {
+          playNoiseBurst(0.05, 3600, 0.24, 'highpass', 0.14 + i * 0.12);
+          playTone(1900, 900, 0.04, 'square', 0.08, 0.15 + i * 0.12);
+        }
+        playTone(3200, 2600, 0.02, 'square', 0.07, 0.4);
+        return;
+      }
+      if (kind === 'gunboom') {
+        // the heavy finishing shot: deep concussive boom under the gunshot sample
+        playNoiseBurst(0.9, 220, 0.5, 'lowpass');
+        playNoiseBurst(0.35, 1800, 0.22, 'bandpass', 0.01);
+        playTone(70, 22, 0.8, 'sine', 0.5);
+        return;
+      }
+      if (kind === 'holster') {
+        playNoiseBurst(0.12, 1800, 0.12, 'bandpass');
+        playTone(2600, 2100, 0.025, 'square', 0.06, 0.1);
+        playTone(2600, 2100, 0.025, 'square', 0.06, 0.22);
+        return;
+      }
+      if (kind === 'kickwhoosh') {
+        playNoiseBurst(0.18, 900, 0.22, 'bandpass');
+        playNoiseBurst(0.12, 2600, 0.1, 'highpass', 0.03);
         return;
       }
       if (kind === 'fireblast') {
@@ -749,7 +785,7 @@ const SoundFX = (() => {
       if (!muted) {
         const key = beastId || 'munna';
         // per-beast transformation call (null = synthesized only)
-        const TRANSFORM_VOICE = { krishna: 'assets/sfx/rooster_crow.mp3', sumit: 'assets/sfx/mouse_transform.mp3', vickey: 'assets/sfx/cat_transform.mp3', adheesh: 'assets/sfx/elephant_transform.mp3', suwas: 'assets/sfx/monkey_transform.mp3', sunil: 'assets/sfx/sunil_transform.mp3', beemal: 'assets/sfx/beemal_transform.mp3', sunmaya: 'assets/sfx/bee_transform.mp3', ibu: 'assets/sfx/hippo_transform.mp3' };
+        const TRANSFORM_VOICE = { krishna: 'assets/sfx/rooster_crow.mp3', sumit: 'assets/sfx/mouse_transform.mp3', vickey: 'assets/sfx/cat_transform.mp3', adheesh: 'assets/sfx/elephant_transform.mp3', suwas: 'assets/sfx/monkey_transform.mp3', sunil: 'assets/sfx/sunil_transform.mp3', beemal: 'assets/sfx/beemal_transform.mp3', sarin: 'assets/sfx/rooster_crow.mp3', sunmaya: 'assets/sfx/bee_transform.mp3', ibu: 'assets/sfx/hippo_transform.mp3' };
         const src = key in TRANSFORM_VOICE ? TRANSFORM_VOICE[key] : `assets/beast_${key}.wav`;
         if (src && !beastTransformVoices[key]) {
           const v = new Audio(src);

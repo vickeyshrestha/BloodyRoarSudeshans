@@ -377,6 +377,41 @@ const FIGHTERS = [
       beastHorn: '#e8e2d0',
       eye: '#ffcf6b'
     }
+  },
+  {
+    id: 'sarin',
+    name: 'Sarin Rajkarnikar',
+    beastName: 'Gunslinger Rooster',
+    // Human: photo-real 14-pose sheet + 8 Whirlwind Rush poses. Human chain (confirmed contact,
+    // standing / jump strikes; crouching strikes never count): ANY 3rd strike, punch or kick, fires
+    // the Whirlwind Rush - 6 spinning rush kicks, every kick (or guarded kick) freezing both fighters
+    // 0.2 s, the 6th knocking them far back; then he drops and recovers.
+    // Beast: half-rooster gunslinger, 14-pose sheet + 8 High Roller poses. Beast chain: any 3rd strike
+    // fires High Roller - step back and draw twin pistols, a 7-shot volley then an aimed heavy shot
+    // (0.2 s freeze per shot that connects or is guarded), knocking them far back; then re-holster.
+    humanSheet: true,
+    humanChain: { window: 60, punch: 'whirl', kick: 'whirl' },
+    humanExtra: ['_whirl1', '_whirl2', '_whirl3', '_whirl4', '_whirl5', '_whirl6', '_whirl7', '_whirl8'],
+    beastSheet: true,
+    beastFinisher: 'volley',
+    beastExtra: ['_jump_punch', '_jump_kick', '_hit', '_gun1', '_gun2', '_gun3', '_gun4', '_gun5', '_gun6', '_gun7', '_gun8'],
+    portraitSrc: 'assets/Sarin.jpg',
+    desc: 'Street kickboxer: any 3rd chained strike unleashes the 6-kick Whirlwind Rush. Awakens as a twin-pistol Gunslinger Rooster.',
+    stats: { speed: 8, power: 7, range: 7, health: 102, jumpForce: -14.2, scale: 1.0 },
+    palette: {
+      skin: '#b07b58',
+      skinShadow: '#734a30',
+      hair: '#141318',
+      top: '#16161a',
+      topShadow: '#050507',
+      pants: '#2f4f7a',
+      accent: '#e6b422',
+      beastMain: '#d9a441',
+      beastDark: '#8a5a1c',
+      beastLight: '#f0cc7a',
+      beastHorn: '#c8202a',
+      eye: '#ffcf6b'
+    }
   }
 ];
 
@@ -388,7 +423,7 @@ function getFighterById(id) {
 // Actions: '' (idle), '_punch', '_kick' for both 'human' and 'beast' forms
 const SPRITE_CACHE = {};
 const SPRITE_BITMAPS = new WeakMap();
-const SPRITE_VERSION = '22';
+const SPRITE_VERSION = '23';
 
 // Pre-decoded ImageBitmaps are kept only for the two fighters in the current match plus shared
 // (non-fighter) sprites. Decoding all ~440 sprites up front pins ~285 MB of pixels, which gets the
@@ -614,6 +649,21 @@ const BEAST_FINISHERS = {
            reachDash: 60, juggleVy: [-8, -5.5, -5, -5],
            dmgTick: [2, 0.25], dmgFinal: [7, 0.7], launchVx: 22, launchVy: -9, launch: 55, stop: 0,
            freeze: 16, name: 'BLAZING ASCENT!', color: '#ff7a1a' },
+  //  whirl: Sarin's Whirlwind Rush (human chain, any 3rd strike) - a short crouch, then 6 spinning rush
+  //         kicks (one per `tick`, landing `hitAt` in) that hop him forward and carry the opponent;
+  //         each connecting / guarded kick freezes both fighters 0.2 s; the 6th knocks them far back.
+  //         Then he drops (descend pose) and recovers on landing. Driven by the 'ascent' engine path
+  whirl: { su: 7, act: 60, rec: 0, hits: 6, tick: 10, hitAt: 3, drive: 3.4, range: 150, height: 250, top: 270, reachDash: 70,
+           climbVy: [-3.4, -3.0, -3.2, -3.2, -3.4, -4.6], guardVy: -2.0, land: 14,
+           dmgTick: [2, 0.25], dmgFinal: [7, 0.7], launchVx: 22, launchVy: -9, launch: 55, stop: 0,
+           freeze: 16, name: 'WHIRLWIND RUSH!', color: '#ffe066' },
+  //  volley: Sarin's Gunslinger Rooster High Roller (beast chain, any 3rd strike) - steps back a couple
+  //          of feet drawing both pistols, a 7-shot alternating volley (one shot per `tick`, fired
+  //          `hitAt` in), then a held aim and one heavy shot (`finalAt` in). Every shot that connects
+  //          or is guarded freezes both fighters 0.2 s; the last blasts them far back. Re-holster
+  volley: { su: 16, act: 70, rec: 26, hits: 8, tick: 8, hitAt: 2, finalAt: 6, back: 3.4, range: 430, height: 150, top: 205, reachDash: 0,
+            dmgTick: [1.5, 0.2], dmgFinal: [8, 0.8], launchVx: 26, launchVy: -7, launch: 60, stop: 0,
+            freeze: 16, name: 'HIGH ROLLER!', color: '#ffd36b' },
   //  zane: Nirbhaya's Ant Mandible Rush (beast chain, any 3rd strike) - launches into a rocket dash,
   //        5 rapid strikes on arrival (one per `tick`, 0.15 s freeze each = 12 sim frames, hit or
   //        guard), the 5th knocks them far back; then a follow-through lunge, skidding brake, recover
@@ -1519,6 +1569,54 @@ function drawSheetFighter(ctx, f, globalTime) {
           rot = -4 * deg * (1 - zt / 12);
         } else {
           img = pose('_zane8') || idle;
+        }
+      } else if (kindF === 'whirl') {
+        // Whirlwind Rush: crouch -> rush kicks 1-6 (spinning) -> descend (air) -> recover (landed)
+        if (fr < cfg.su) {
+          const p = fr / cfg.su;
+          img = pose('_whirl8') || idle;
+          sy = 1 - 0.06 * p; sx = 1 + 0.03 * p;
+        } else if (fr < cfg.su + cfg.act) {
+          const rel = fr - cfg.su;
+          const seg = Math.min(5, Math.floor(rel / cfg.tick));
+          const k = (rel % cfg.tick) / cfg.tick;
+          img = pose('_whirl' + (seg + 1)) || idle;
+          rot = (Math.sin(k * Math.PI * 2) * 4 - 2) * deg;   // whipping round into each kick
+          offsetX = Math.sin(k * Math.PI) * 8;
+          sx = 1 + Math.sin(k * Math.PI) * 0.03;
+          ghosts = true;
+        } else if (!f.ascLand) {
+          img = pose('_whirl7') || idle;
+          rot = 3 * deg;
+        } else {
+          const p = Math.min(1, f.ascLand / cfg.land);
+          img = pose('_whirl8') || idle;
+          sy = 1 - 0.06 * (1 - p); sx = 1 + 0.04 * (1 - p);
+        }
+      } else if (kindF === 'volley') {
+        // High Roller: draw + step back -> 7 shots (aim pose between, firing pose with recoil on the
+        // shot) -> aim focus -> heavy blast -> holster
+        if (fr < cfg.su) {
+          const p = fr / cfg.su;
+          img = pose('_gun1') || idle;
+          offsetX = -6 * p; rot = -2 * deg * p;
+        } else if (fr < cfg.su + cfg.act) {
+          const rel = fr - cfg.su;
+          const seg = Math.min(cfg.hits - 1, Math.floor(rel / cfg.tick));
+          const k = seg === cfg.hits - 1 ? rel - seg * cfg.tick : rel % cfg.tick;
+          const at = seg === cfg.hits - 1 ? cfg.finalAt : cfg.hitAt;
+          if (k < at) {
+            img = pose('_gun6') || idle;
+            offsetX = seg === cfg.hits - 1 ? -2 * (k / at) : 0;
+          } else {
+            img = pose(seg === cfg.hits - 1 ? '_gun7' : ['_gun2', '_gun3', '_gun4', '_gun5', '_gun3', '_gun4', '_gun5'][seg]) || idle;
+            const r = Math.max(0, 1 - (k - at) / 4);              // recoil kick, easing back
+            offsetX = -(seg === cfg.hits - 1 ? 16 : 6) * r;
+            rot = -(seg === cfg.hits - 1 ? 4 : 1.5) * deg * r;
+          }
+        } else {
+          img = pose('_gun8') || idle;
+          offsetX = -4 * Math.max(0, 1 - (fr - cfg.su - cfg.act) / 8);
         }
       } else if (kindF === 'ascent') {
         // Skyclaw Ascent: crouch -> kicks 1-4 -> finisher 5 (rising) -> descend (air) -> recover (landed)

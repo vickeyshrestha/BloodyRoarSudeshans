@@ -2460,13 +2460,17 @@
       f.vy = cfg.hop;
       spawnDust(f.x, STAGE.groundY);
       spawnDust(f.x - f.facing * 18, STAGE.groundY);
+    } else if (kind === 'volley') {
+      f.vx = 0;
+      f.finDash = 0;
+      SoundFX.playFinisher('gundraw');
     } else {
       // kick / rise: dash through the startup so the move opens right on top of the opponent
       f.vx = 0;
       f.finDash = f.facing * Math.max(0, Math.min(11, (Math.abs(opponent.x - f.x) - (cfg.reachDash || (kind === 'rise' ? 70 : 85))) / cfg.su));
       f.finLand = 0;
     }
-    SoundFX.playFinisher(kind === 'slam' ? 'hop' : 'spin');
+    if (kind !== 'volley') SoundFX.playFinisher(kind === 'slam' ? 'hop' : 'spin');
     SoundFX.playAttackVoice(f.data.id, true, true);
     spawnFloatingText(f.x, f.y - 210, cfg.name, cfg.color);
   }
@@ -2604,7 +2608,8 @@
       if (f.stateFrame > 200) endFinisher(f);
       return;
     }
-    if (kind === 'ascent') {
+    if (kind === 'ascent' || kind === 'whirl') {
+      // (also Sarin's Whirlwind Rush: 6 hopping rush kicks on the same frame plan)
       // Skyclaw Ascent (Sunil's Billaa): crouch, then 5 rising high kicks (one per `tick`, landing `hitAt`
       // in), each springing him higher; if the opponent is guarding he hangs at kick height instead of
       // climbing away, so all 5 still meet the guard. Then he drops and recovers on landing.
@@ -2623,7 +2628,7 @@
           f.hasHitThisAttack = true;
           if (seg === 0) spawnDust(f.x, STAGE.groundY);
         }
-        if (k === cfg.hitAt) { f.hasHitThisAttack = false; SoundFX.playFinisher('spin'); }
+        if (k === cfg.hitAt) { f.hasHitThisAttack = false; SoundFX.playFinisher(kind === 'whirl' ? 'kickwhoosh' : 'spin'); }
         if (k >= cfg.hitAt && !f.hasHitThisAttack) {
           checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
           if (f.hasHitThisAttack) f.finHits++;
@@ -2638,6 +2643,35 @@
         }
       }
       if (fr > 220) endFinisher(f);
+      return;
+    }
+    if (kind === 'volley') {
+      // High Roller (Sarin's Gunslinger Rooster): steps back drawing both pistols, then one shot per
+      // `tick` (fired `hitAt` in; the last, heavy shot after a held aim at `finalAt`). Each shot is
+      // live until its tick ends, so it lands as soon as the opponent is in the line of fire
+      const fr = f.stateFrame;
+      const shotAt = cfg.su + (cfg.hits - 1) * cfg.tick;
+      if (fr < cfg.su) {
+        f.vx = fr < cfg.su * 0.6 ? -f.facing * cfg.back : f.vx * 0.6;
+      } else if (fr < cfg.su + cfg.act) {
+        const rel = fr - cfg.su;
+        const seg = Math.min(cfg.hits - 1, Math.floor(rel / cfg.tick));
+        const k = seg === cfg.hits - 1 ? fr - shotAt : rel % cfg.tick;
+        const at = seg === cfg.hits - 1 ? cfg.finalAt : cfg.hitAt;
+        f.finSeg = seg;
+        f.vx = 0;
+        f.facing = opponent.x >= f.x ? 1 : -1;
+        if (k === 0) f.hasHitThisAttack = true;            // holstered between shots
+        if (k === at) { f.hasHitThisAttack = false; fireShot(f, seg); }
+        if (k >= at && !f.hasHitThisAttack) {
+          checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+          if (f.hasHitThisAttack) f.finHits++;
+        }
+      } else {
+        f.vx *= 0.6;
+        if (fr === cfg.su + cfg.act + 6) SoundFX.playFinisher('holster');
+      }
+      if (fr >= cfg.su + cfg.act + cfg.rec) endFinisher(f);
       return;
     }
     if (kind === 'kungfu') {
@@ -2777,7 +2811,7 @@
         // the fist ignites: flame roar + his battle cry, fire coiling round him
         SoundFX.playFinisher('ignite');
         SoundFX.playClip('beemal_blaze', 1);
-        if (S3 && S3.isActive() && S3.fireFx) S3.fireFx('pillar', fi, 0, 0, (cfg.su + cfg.act + 10) / 80);
+        if (S3 && S3.isActive() && S3.fireFx && !simResimulating) S3.fireFx('pillar', fi, 0, 0, (cfg.su + cfg.act + 10) / 80);
       }
       if (fr < cfg.su) {
         f.vx = f.finDash || 0;
@@ -3114,7 +3148,7 @@
       const kind = fighter.finKind || fighter.data.beastFinisher;
       const cfg = BEAST_FINISHERS[kind];
       // Hurricane Kick: the 4th rotation is the finisher kick whatever connected before it
-      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' || kind === 'btiger' ? (fighter.finSeg || 0) >= 2 : kind === 'screw' || kind === 'blaze' || kind === 'beak' ? (fighter.finSeg || 0) >= 4 : kind === 'slap' ? (fighter.finSeg || 0) >= 7 : kind === 'zane' || kind === 'kungfu' || kind === 'ascent' ? (fighter.finSeg || 0) >= 4 : (fighter.finHits || 0) >= cfg.hits - 1;
+      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' || kind === 'btiger' ? (fighter.finSeg || 0) >= 2 : kind === 'screw' || kind === 'blaze' || kind === 'beak' ? (fighter.finSeg || 0) >= 4 : kind === 'slap' ? (fighter.finSeg || 0) >= 7 : kind === 'zane' || kind === 'kungfu' || kind === 'ascent' ? (fighter.finSeg || 0) >= 4 : kind === 'whirl' ? (fighter.finSeg || 0) >= 5 : kind === 'volley' ? (fighter.finSeg || 0) >= 7 : (fighter.finHits || 0) >= cfg.hits - 1;
       const d = final ? cfg.dmgFinal : cfg.dmgTick;
       let damage = Math.max(2, Math.round((d[0] + pwr * d[1]) * formMult));
       if (cfg.split) {
@@ -3147,7 +3181,9 @@
         slap: kind === 'slap',
         zane: kind === 'zane',
         kungfu: kind === 'kungfu',
-        ascent: kind === 'ascent',
+        ascent: kind === 'ascent' || kind === 'whirl',
+        whirl: kind === 'whirl',
+        volley: kind === 'volley',
         freeze: cfg.freeze || 0,   // fighter-only freeze per connecting hit (sim frames)
         kind,
         color: cfg.color
@@ -3736,6 +3772,11 @@
         defender.guardSlide = attacker.facing * (spec.launch ? 8 : 1.6);
         SoundFX.playFinisher(spec.launch ? 'thunder' : 'slap');
       }
+      if (spec.volley) {
+        // rounds spark off the guard; the heavy shot shoves them well back
+        spawnHitSparks(impactX, impactY, '#ffe9a8', 7);
+        defender.guardSlide = attacker.facing * (spec.launch ? 9 : 1.6);
+      }
       if (spec.blaze) {
         spawnHitSparks(impactX, impactY, '#ffb347', 10);
         defender.guardSlide = attacker.facing * (spec.launch ? 7 : 2.2);
@@ -3847,6 +3888,12 @@
         spawnHitSparks(impactX, impactY, '#cfd8ff', 10);
         shakeFrames = Math.max(shakeFrames, 8);
         shakeIntensity = Math.max(shakeIntensity, 3);
+      } else if (spec.volley && !spec.launch) {
+        // shots 1-7: each round jolts them back a touch, stunned through the volley
+        defender.hitstunFrames = Math.max(defender.hitstunFrames, 26);
+        defender.vx = attacker.facing * 1.8;
+        spawnHitSparks(impactX, impactY, '#ffe9a8', 8);
+        spawnHitSparks(impactX, impactY, '#b3121b', 5);
       } else if (spec.slap && !spec.launch) {
         // palm slaps 1-7: rocked back half a step each, stunned through the barrage
         defender.hitstunFrames = Math.max(defender.hitstunFrames, 26);
@@ -3935,9 +3982,14 @@
     if (spec.screw && defender.state !== 'block' && !tornadoes.some((t) => t.owner === attacker && !t.released)) {
       tornadoes.push({ x: defender.x, y: STAGE.groundY, owner: attacker, target: defender, born: performance.now() });
     }
+    if (spec.volley && spec.launch && attacker.hasHitThisAttack && defender.state !== 'block') {
+      shockwaves.push({ x: defender.x, y: defender.y - 120, r: 12, maxR: 170, color: '#ffd36b', alpha: 0.95 });
+      shakeFrames = Math.max(shakeFrames, 20);
+      shakeIntensity = Math.max(shakeIntensity, 10);
+    }
     if (spec.ascent && spec.launch && attacker.hasHitThisAttack && defender.state !== 'block') {
       SoundFX.playFinisher('impact');
-      shockwaves.push({ x: defender.x, y: defender.y - 120, r: 12, maxR: 140, color: '#b9a3ff', alpha: 0.95 });
+      shockwaves.push({ x: defender.x, y: defender.y - 120, r: 12, maxR: 140, color: spec.whirl ? '#ffe066' : '#b9a3ff', alpha: 0.95 });
       shakeFrames = Math.max(shakeFrames, 16);
       shakeIntensity = Math.max(shakeIntensity, 9);
     }
@@ -3956,7 +4008,7 @@
     if (spec.blaze && attacker.hasHitThisAttack) {
       // every strike (hit or guard): fire-burst impact, flame blast at the fist, orange floor flash
       const S3 = window.Stage3D;
-      const live = S3 && S3.isActive();
+      const live = S3 && S3.isActive() && !simResimulating;
       SoundFX.playFinisher(spec.launch ? 'fireblast' : 'fireburst');
       if (live && S3.fireFx) S3.fireFx('burst', 0, impactX, impactY, 0, spec.launch ? 2.2 : 1);
       if (live && S3.flash) S3.flash(impactX, impactY, '#ff7a1a', spec.launch ? 1.4 : 0.6);
@@ -4536,6 +4588,34 @@
     }
   }
 
+  // High Roller: one pistol shot - gunshot sample (clipped so the volley stays crisp), muzzle flash,
+  // tracer, an ejected brass casing, a stage flash and a micro-shake. Fires whether or not it lands
+  function fireShot(f, seg) {
+    const cfg = BEAST_FINISHERS.volley;
+    const heavy = seg >= cfg.hits - 1;
+    if (!simResimulating) {
+      SoundFX.playClip('sarin_gun', heavy ? 1 : 0.75, heavy ? 0.82 : 0.96 + Math.random() * 0.1, heavy ? 1.4 : 0.3);
+      if (heavy) SoundFX.playFinisher('gunboom');
+    }
+    shakeFrames = Math.max(shakeFrames, heavy ? 10 : 4);
+    shakeIntensity = Math.max(shakeIntensity, heavy ? 6 : 1.6);
+    if (simResimulating) return;
+    const s = getFighterScale(f);
+    // the two pistols alternate between a high and a low hand (the heavy shot is the two together)
+    const mx = f.x + f.facing * (heavy ? 150 : 132) * s;
+    const my = f.y - (heavy ? 158 : seg % 2 ? 140 : 162) * s;
+    particles.push({ x: mx, y: my, vx: 0, vy: 0, life: heavy ? 9 : 5, maxLife: heavy ? 9 : 5, color: '#fff2b0', size: (heavy ? 30 : 17) * s, muzzle: f.facing });
+    particles.push({ x: mx, y: my, vx: 0, vy: 0, life: 4, maxLife: 4, color: '#ffe9a8', size: 1, tracer: f.facing * (heavy ? 520 : 420) * s, w: heavy ? 4 : 2 });
+    particles.push({ x: f.x + f.facing * 70 * s, y: my - 6, vx: -f.facing * (1.5 + Math.random() * 2), vy: -3.5 - Math.random() * 2, grav: 0.38,
+      life: 34, maxLife: 34, color: '#d9a536', size: 2.2 * s, casing: Math.random() * 6, floorY: STAGE.groundY - 2 });
+    for (let i = 0; i < (heavy ? 3 : 1); i++) {
+      particles.push({ x: mx + f.facing * 8, y: my, vx: f.facing * (0.6 + Math.random()), vy: -0.4 - Math.random() * 0.5, drag: 0.94, grow: 0.5,
+        life: 26, maxLife: 26, color: 'rgba(200,200,205,0.45)', size: 5 * s });
+    }
+    const S3 = stage3d();
+    if (S3 && S3.flash) S3.flash(mx, my, '#ffcc66', heavy ? 1.4 : 0.55);
+  }
+
   function spawnHitSparks(x, y, color, count) {
     if (simResimulating) return;
     const S3 = stage3d();
@@ -5001,6 +5081,10 @@
       if (pt.drag) { pt.vx *= pt.drag; pt.vy *= pt.drag; }
       if (pt.grav) pt.vy += pt.grav;
       if (pt.grow) pt.size += pt.grow;
+      if (pt.casing != null) {
+        pt.casing += 0.6;                                  // tumbling brass, bounces once on the floor
+        if (pt.y > pt.floorY && pt.vy > 0) { pt.y = pt.floorY; pt.vy *= -0.35; pt.vx *= 0.5; }
+      }
       pt.life--;
       if (pt.life <= 0) {
         particles.splice(i, 1);
@@ -5009,7 +5093,32 @@
       ctx.save();
       ctx.globalAlpha = Math.min(1, pt.life / pt.maxLife);
       ctx.fillStyle = pt.color;
-      if (pt.glint) {
+      if (pt.muzzle) {
+        // muzzle flash: a hot elongated star pointing down the barrel
+        const r = pt.size * (0.7 + 0.3 * (pt.life / pt.maxLife));
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.translate(pt.x, pt.y);
+        ctx.scale(pt.muzzle, 1);
+        const g = ctx.createRadialGradient(r * 0.4, 0, 0, r * 0.4, 0, r * 1.3);
+        g.addColorStop(0, 'rgba(255,255,230,1)'); g.addColorStop(0.35, 'rgba(255,200,90,0.9)'); g.addColorStop(1, 'rgba(255,120,20,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.2, 0); ctx.lineTo(r * 0.5, -r * 0.42); ctx.lineTo(r * 0.75, -r * 0.12); ctx.lineTo(r * 1.9, 0);
+        ctx.lineTo(r * 0.75, r * 0.12); ctx.lineTo(r * 0.5, r * 0.42);
+        ctx.closePath();
+        ctx.fill();
+      } else if (pt.tracer) {
+        ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createLinearGradient(pt.x, pt.y, pt.x + pt.tracer, pt.y);
+        g.addColorStop(0, 'rgba(255,240,180,0.9)'); g.addColorStop(1, 'rgba(255,200,90,0)');
+        ctx.strokeStyle = g;
+        ctx.lineWidth = pt.w;
+        ctx.beginPath(); ctx.moveTo(pt.x, pt.y); ctx.lineTo(pt.x + pt.tracer, pt.y); ctx.stroke();
+      } else if (pt.casing != null) {
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate(pt.casing);
+        ctx.fillRect(-pt.size * 1.4, -pt.size * 0.6, pt.size * 2.8, pt.size * 1.2);
+      } else if (pt.glint) {
         // four-point star sparkle
         const r = pt.size * (0.6 + 0.4 * (pt.life / pt.maxLife));
         ctx.globalCompositeOperation = 'lighter';
