@@ -9,6 +9,7 @@
   const prologueScreen = root.querySelector('.prologue-video-screen');
   const prologueVideo = document.getElementById('intro-prologue-video');
   const btnSkipPrologue = document.getElementById('btn-skip-prologue');
+  const soundHint = document.getElementById('prologue-sound-hint');
   const title = root.querySelector('.roar-screen');
   const btn = document.getElementById('btn-press-start');
   let phase = 'presents';
@@ -35,12 +36,28 @@
     prologueVideo.currentTime = 0;
     prologueVideo.muted = false;
     prologueVideo.play().catch(() => {
-      // Mobile/browser autoplay fallback if no user gesture yet
+      // Mobile Safari (no tap yet) refuses sound: play muted and ask for a tap to turn the sound on
       prologueVideo.muted = true;
-      prologueVideo.play().catch(() => {
-        showTitle();
-      });
+      prologueVideo.play().then(() => setHint('sound')).catch(() => setHint('play'));
     });
+  }
+
+  // small pill over the video: 'sound' = playing muted, tap for audio; 'play' = blocked entirely
+  function setHint(mode) {
+    if (!soundHint) return;
+    if (!mode) { soundHint.classList.add('hidden'); return; }
+    soundHint.textContent = mode === 'play' ? '\u25B6  Tap to play' : '\uD83D\uDD0A  Tap for sound';
+    soundHint.classList.remove('hidden');
+  }
+  // any tap on the video (never the skip): sound on / start playback - it does NOT skip
+  function wakePrologue() {
+    if (phase !== 'prologue' || !prologueVideo) return;
+    if (prologueVideo.muted || prologueVideo.paused) {
+      prologueVideo.muted = false;
+      const pr = prologueVideo.play();
+      if (pr && pr.catch) pr.catch(() => { prologueVideo.muted = true; prologueVideo.play().catch(() => {}); });
+    }
+    setHint(null);
   }
 
   function showTitle() {
@@ -53,6 +70,7 @@
       prologueVideo.load();
     }
     if (prologueScreen) prologueScreen.classList.add('hidden');
+    setHint(null);
     presents.classList.add('hidden');
     title.classList.remove('hidden');
     if (hasFx) { SoundFX.startBGM(); SoundFX.resumeCurrentBGM(); }
@@ -80,17 +98,15 @@
     if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
       e.preventDefault();
       if (phase === 'presents') showPrologue();
-      else if (phase === 'prologue' && prologueCanSkip) showTitle();
+      else if (phase === 'prologue' && prologueCanSkip && e.key === 'Escape') showTitle();   // keyboard: Esc skips
+      else if (phase === 'prologue') wakePrologue();
       else if (phase === 'title') proceed();
     }
   }
 
   // Title music plays ONLY once the Press Start ("SUDESHANS ROAR") screen appears
   const music = () => {
-    if (phase === 'prologue' && prologueVideo && prologueVideo.muted) {
-      prologueVideo.muted = false;
-      return;
-    }
+    if (phase === 'prologue') return;   // the prologue screen's own handler deals with taps
     if (hasFx && phase === 'title') {
       SoundFX.startBGM();
       SoundFX.resumeCurrentBGM();
@@ -113,13 +129,10 @@
     });
   }
   if (prologueScreen) {
+    // taps on the video only wake the sound / playback; ONLY the SKIP button skips
     prologueScreen.addEventListener('pointerdown', (e) => {
-      if (e.target === btnSkipPrologue) return;
-      if (prologueVideo && prologueVideo.muted) {
-        prologueVideo.muted = false;
-      } else if (prologueCanSkip) {
-        showTitle();
-      }
+      if (btnSkipPrologue && btnSkipPrologue.contains(e.target)) return;
+      wakePrologue();
     });
   }
   btn.addEventListener('click', proceed);
