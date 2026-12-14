@@ -382,20 +382,50 @@ const SPRITE_CACHE = {};
 const SPRITE_BITMAPS = new WeakMap();
 const SPRITE_VERSION = '22';
 
+// Pre-decoded ImageBitmaps are kept only for the two fighters in the current match plus shared
+// (non-fighter) sprites. Decoding all ~440 sprites up front pins ~285 MB of pixels, which gets the
+// tab killed on phones; the rest stay as plain <img> the browser may decode/discard on its own.
+let SPRITE_ACTIVE_IDS = new Set();
+function spriteOwnerId(key) {
+  for (let i = 0; i < FIGHTERS.length; i++) if (key.startsWith(FIGHTERS[i].id + '_')) return FIGHTERS[i].id;
+  return null;
+}
+function spriteWantsBitmap(key) {
+  const owner = spriteOwnerId(key);
+  return owner === null || SPRITE_ACTIVE_IDS.has(owner);
+}
+function decodeSpriteBitmap(entry) {
+  if (typeof createImageBitmap !== 'function' || !entry.loaded || entry.bmpPending || SPRITE_BITMAPS.has(entry.img)) return;
+  entry.bmpPending = true;
+  createImageBitmap(entry.img)
+    .then((bmp) => {
+      entry.bmpPending = false;
+      if (spriteWantsBitmap(entry.key)) SPRITE_BITMAPS.set(entry.img, bmp);
+      else bmp.close();
+    })
+    .catch(() => { entry.bmpPending = false; });
+}
+// Called at match start with the two fighter ids: decode theirs, release everyone else's
+function setActiveSpriteFighters(ids) {
+  SPRITE_ACTIVE_IDS = new Set(ids.filter(Boolean));
+  Object.keys(SPRITE_CACHE).forEach((key) => {
+    const entry = SPRITE_CACHE[key];
+    if (spriteWantsBitmap(key)) decodeSpriteBitmap(entry);
+    else {
+      const bmp = SPRITE_BITMAPS.get(entry.img);
+      if (bmp) { bmp.close(); SPRITE_BITMAPS.delete(entry.img); }
+    }
+  });
+}
+
 function preloadAllSprites() {
   const loadSpriteKey = (key) => {
     const img = new Image();
-    const entry = { img, loaded: false, error: false };
+    const entry = { img, key, loaded: false, error: false, bmpPending: false };
     img.onload = () => {
       if (img.naturalWidth > 0) {
         entry.loaded = true;
-        if (typeof createImageBitmap === 'function') {
-          createImageBitmap(img)
-            .then((bmp) => {
-              SPRITE_BITMAPS.set(img, bmp);
-            })
-            .catch(() => {});
-        }
+        if (spriteWantsBitmap(key)) decodeSpriteBitmap(entry);
       } else {
         entry.error = true;
       }

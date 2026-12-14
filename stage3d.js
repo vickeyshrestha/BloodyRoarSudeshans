@@ -182,9 +182,7 @@ const STAGES = [
       { file: 'trees.glb', scatter: [[-66.8, -71.2, 9.0, 0.74], [-61.7, -45.5, 8.8, 1.56], [-15.3, -36.8, 8.5, 2.82], [6.9, -35.8, 12.9, 5.43], [-31.0, -75.1, 10.2, 5.55], [64.1, -97.3, 9.1, 1.46], [-37.3, -69.3, 11.5, 1.65], [-69.4, -74.8, 10.2, 3.56], [63.4, -52.0, 11.1, 3.88], [24.7, -105.5, 13.4, 4.9]] }
     ],
     lights: [['#ff9a4a', 1.6, [-WALL_X, 3.4, -1], 12, 'flicker'], ['#ff9a4a', 1.6, [WALL_X, 3.4, -1], 12, 'flicker']],
-    npcs: [
-      { type: 'tank', mode: 'patrol', z: -13, x: [-14, 14], speed: 2.5 }
-    ],
+    npcs: [],
     weather: ['snow', 'snow', 'sunny'], accent: '#cfe3ff'
   },
   {
@@ -3431,9 +3429,9 @@ function buildSprites2D(ctx) {
   const list = [];
   const span = 24, n = pick.length;
   pick.forEach((e, i) => {
-    const file = e.kind === 'worker' ? `npc_worker_${e.n}.png` : e.kind === 'dancer' ? `npc_dancer_${e.n}.png` : e.kind === 'hoodie' ? 'npc_hoodie_1.png' : `npc_${e.n}.png`;
+    const file = e.kind === 'worker' ? `npc_worker_${e.n}.webp` : e.kind === 'dancer' ? `npc_dancer_${e.n}.webp` : e.kind === 'hoodie' ? 'npc_hoodie_1.webp' : `npc_${e.n}.webp`;
     const tex = spriteTex(file);
-    const frames = e.kind === 'hoodie' ? [1, 2, 3].map((k) => spriteTex(`npc_hoodie_${k}.png`)) : null;
+    const frames = e.kind === 'hoodie' ? [1, 2, 3].map((k) => spriteTex(`npc_hoodie_${k}.webp`)) : null;
     const mat = new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.45, side: THREE.DoubleSide, color: new THREE.Color(0.86, 0.9, 0.88) });
     const card = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), mat);
     const h = (e.kind === 'dancer' && e.n === 2 ? 1.88 : e.kind === 'fan' && e.n === 1 ? 1.84 : 1.74) + Math.random() * 0.1;

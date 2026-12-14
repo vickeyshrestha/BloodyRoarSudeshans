@@ -441,7 +441,7 @@
     'comboDisplayTimer', 'hitstunFrames', 'knockdownFrames', 'launchFrames', 'blockRecoil',
     'holdingBack', 'holdingDown', 'chainStep', 'beeChain', 'beeChainTimer', 'beeQueued',
     'drillHits', 'drillInvuln', 'finKind', 'finSeg', 'finHits', 'finTick', 'finDash', 'finLand',
-    'slamLanded', 'slamFrame', 'zT', 'ascLand', 'ascBlocked', 'wallBounce', 'juggle',
+    'slamLanded', 'slamFrame', 'zT', 'zPhase', 'airVx', 'drillGrind', 'drillTick', 'lastSideDir', 'prevSideBtn', 'sidewalking', 'ascLand', 'ascBlocked', 'wallBounce', 'juggle',
     'prevInputMask', 'isCPU', 'aiCooldown', 'aiAction', 'aiReactionTimer', 'aiSideFrames'
   ];
 
@@ -2185,6 +2185,7 @@
     VIEW.camX = 480;
     VIEW.zoom = 1;
     arenaYaw = 0;
+    if (typeof setActiveSpriteFighters === 'function') setActiveSpriteFighters([f1Data && f1Data.id, f2Data && f2Data.id]);
     p1 = createFighterState(f1Data, 260, 1, false);
     p2 = createFighterState(f2Data, 700, -1, !versusMode && !onlineRole);
     document.body.classList.toggle('versus-match', versusMode);
@@ -4931,7 +4932,7 @@
   // ---- Tekken-style world camera ----
   let lastInFightClass = null;
   // Test hook (only with ?debug=1 in the URL)
-  if (/[?&]debug=1/.test(location.search)) window.__br = { get p1() { return p1; }, get p2() { return p2; }, get view() { return VIEW; }, get ladder() { return arcadeOpponents.map((f) => f.id); }, get stage() { return arcadeStage; }, blockFx() { spawnBlockDust(p1.x + 34, p1.y - 130, -1); } };
+  if (/[?&]debug=1/.test(location.search)) window.__br = { get p1() { return p1; }, get p2() { return p2; }, get view() { return VIEW; }, get ladder() { return arcadeOpponents.map((f) => f.id); }, get stage() { return arcadeStage; }, get mode() { return gameMode; }, blockFx() { spawnBlockDust(p1.x + 34, p1.y - 130, -1); } };
   function isFightView() {
     return (
       !!p1 &&

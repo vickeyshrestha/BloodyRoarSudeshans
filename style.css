@@ -2584,6 +2584,7 @@ body.pad-active .kb-only { display: none; }
 }
 .desktop-only { display: none !important; }
 body.desktop-app .desktop-only { display: inline-block !important; }
+.mobile-only.hidden, .desktop-only.hidden { display: none !important; }
 .opt-toggle-btn {
   cursor: pointer;
   font-weight: 800;
