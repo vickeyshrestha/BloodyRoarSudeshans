@@ -155,8 +155,10 @@ const STAGES = [
     sky: ['#3d6fb0', '#ffd39a', '#5e7d9c'], fog: ['#e8c9a2', 140, 1000],
     hemi: ['#fff1d6', '#4b5a3a', 1.15], sun: ['#ffcf8a', 1.7, [0.6, 0.45, -0.6]], sunDisc: true,
     // palace terrace above the lake (like Manhattan's rooftop): the photo backdrop carries the water
-    floor: { tex: 'floor_mossy', tile: [3.0, 2.4], bright: 1.25, elevated: true }, edge: 'hedge',
-    pano: { file: 'schwerin', rot: 0.24, shift: -0.14, zoom: 4.2, sunU: 0.28 }, 
+    // the terrace runs out 75 m each way and dissolves into the lake photo from ~24 m: its edge never
+    // shows as the arena rotates
+    floor: { tex: 'floor_mossy', tile: [3.0, 2.4], bright: 1.25, elevated: true, size: [150, 150] }, edge: 'hedge',
+    pano: { file: 'schwerin', rot: 0.24, shift: -0.14, zoom: 4.2, sunU: 0.28, fade: [24, 72] }, 
     props: [],
     npcs: [
       { type: 'furnaceBull', mode: 'roam', x: [-14, 14], z: [-24, -19], speed: 1.5, turn: 0.5, pause: [2.5, 6], look: 0.2 }
@@ -1761,8 +1763,10 @@ function buildPlatform(st, ctx) {
   const g = new THREE.Group();
   const f = st.floor;
   // Big enough that the fight line stays on the deck whichever way the arena has rotated
-  const W = 42;
-  const D = f.elevated ? 38 : 36;
+  // (floor.size: a much bigger terrace whose far reaches melt into the photo - no deck edge or corner
+  // ever shows when the arena turns, the ground dissolve hides where it ends)
+  const W = f.size ? f.size[0] : 42;
+  const D = f.size ? f.size[1] : f.elevated ? 38 : 36;
   const CZ = f.elevated ? -6 : -5;
   if (f.proc || f.tex) {
     let topMat;
@@ -1784,6 +1788,8 @@ function buildPlatform(st, ctx) {
       const base = new THREE.Mesh(new THREE.BoxGeometry(W - 0.6, 60, D - 0.6), std({ color: '#30323a', roughness: 1 }));
       base.position.set(0, -30.6, CZ);
       g.add(base);
+    }
+    if (f.elevated && !f.size) {
       const railMat = std({ color: '#c9ccd2', metalness: 0.1, roughness: 0.4 });
       const rail = new THREE.Mesh(new THREE.BoxGeometry(W, 0.08, 0.08), railMat);
       rail.position.set(0, 1.1, CZ - D / 2 + 0.2);
