@@ -91,6 +91,12 @@ const NPC = {
   // rigged old fisherman (same everyday idles): ambles about behind the fence
   fisherman: { file: IS_MOBILE ? 'fisherman_md.glb' : 'fisherman_hd.glb', fwd: 'z', size: 1.76, pbr: true, anim: 'km_idle_relaxed', idleAlt: 'standing_relax', moveAnim: 'walk', walkV: 1.3,
     acts: ['look_around', 'fold_arms', 'scratch', 'warm_up', 'laugh_01', 'wait', 'agree', 'idle_contrapposto'] },
+  // rigged space marine (own walk / run; Bento soldier idles retargeted): Las Vegas, behind the fence
+  spaceMarine: { file: IS_MOBILE ? 'spacemarine_md.glb' : 'spacemarine_hd.glb', fwd: 'z', size: 1.85, pbr: true, anim: 'km_warrior_idle_b_inplace', idleAlt: 'km_idle_relaxed', moveAnim: 'walk', walkV: 1.4, runAnim: 'run', runV: 4.4,
+    acts: ['km_salute_formal', 'look_around', 'km_rally_troops', 'fold_arms', 'warm_up', 'agree', 'km_victory'] },
+  // rigged mummy (own walk / run; witch dark-magic clips retargeted): Bonegate Crypt, follows the view
+  mummy: { file: IS_MOBILE ? 'mummy_md.glb' : 'mummy_hd.glb', fwd: 'z', size: 1.85, pbr: true, anim: 'km_idle_breathe', idleAlt: 'km_idle_look_around', moveAnim: 'walk', walkV: 1.3, runAnim: 'run', runV: 4.2,
+    acts: ['km_raise_dead', 'km_soul_pull', 'km_drain_life', 'km_curse_point', 'km_dark_ritual', 'km_cast_overhead_storm', 'km_hex_dance'] },
   dog: { file: 'german_shepherd.glb', fwd: 'z', size: 1.15, anim: 'Idle', idleAlt: 'Sniff', moveAnim: 'Walk', walkV: 1.3, runAnim: 'Run', runV: 4.6 }
 };
 
@@ -114,6 +120,7 @@ const STAGES = [
     ],
     lights: [['#ff2fd2', 3.2, [-6, 3.5, -4], 26], ['#20e3ff', 3.0, [6, 3.5, -5], 26], ['#ffd9a0', 2.6, [0, 6, 3], 30]],
     npcs: [
+      { type: 'spaceMarine', mode: 'roam', x: [-9, 9], z: [-16.8, -15.2], speed: 1.4, burst: 2.0, turn: 1.8, pause: [5, 11], look: 0.2, faceArena: true },   // walks, jogs, salutes
       { type: 'aria', mode: 'roam', x: [-2, 2], z: [-15, -14.5], speed: 3.2, turn: 3.2, pause: [7, 13], look: 0.1, faceArena: true, followView: { r: [14.0, 14.5], off: 0, spread: 0.12, rejoin: 1.0, tight: true } },   // fan behind the fence, kept centred
       { type: 'armoredTruck', mode: 'patrol', z: -11, x: [-13, 13], speed: 3.5 },
       { type: 'jet', mode: 'flyby', y: 42, z: -120, speed: 70, every: [7, 13] }
@@ -170,7 +177,9 @@ const STAGES = [
     npcs: [
       // both stalk the crypt floor on procedurally swinging legs, stopping now and then to look round
       { type: 'ghoul', mode: 'roam', x: [-8, -1.5], z: [-18, -15], speed: 1.0, turn: 0.6, pause: [1.5, 4], look: 0.5 },
-      { type: 'plagueDoctor', mode: 'roam', x: [2, 8], z: [-18, -15], speed: 0.8, turn: 0.5, pause: [2, 5], look: 0.4 }
+      { type: 'plagueDoctor', mode: 'roam', x: [2, 8], z: [-18, -15], speed: 0.8, turn: 0.5, pause: [2, 5], look: 0.4 },
+      // mummy behind the fence: shambles / runs round to the middle of the view, then curses the fight
+      { type: 'mummy', mode: 'roam', x: [-2, 2], z: [-16, -15], speed: 1.3, turn: 1.4, pause: [5, 9], look: 0.15, faceArena: true, keepAway: 2.5, followView: { r: [15, 16], off: 0, spread: 0.12, rejoin: 1.0, runFar: 3.0 } }
     ],
     crowd: false,
     weather: ['sunny'], accent: '#7dffb6'
