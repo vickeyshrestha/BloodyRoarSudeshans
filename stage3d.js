@@ -20,7 +20,6 @@ const CAM_HEIGHT = 2.6;
 const WALL_X = 7.6; // invisible walls sit at ±7.04 m (engine bounds); edge props just outside
 const S = new URL('./assets/stages3d/', import.meta.url).href;
 const N = new URL('./assets/npc3d/', import.meta.url).href;
-const C = new URL('./assets/crowd3d/', import.meta.url).href;
 
 const IS_MOBILE =
   (navigator.maxTouchPoints > 0 && /Android|iPhone|iPad|iPod|Mobile|Silk/i.test(navigator.userAgent)) ||
@@ -77,24 +76,24 @@ const NPC = {
   // rigged dragonkin brawler (own walk; Bento clips retargeted): Ironhold Summit, beside the witch
   dragonkin: { file: IS_MOBILE ? 'dragonkin_md.glb' : 'dragonkin_hd.glb', fwd: 'z', size: 2.0, pbr: true, anim: 'km_warrior_idle_b_inplace', idleAlt: 'km_guard_high_idle', moveAnim: 'walk', walkV: 1.4,
     acts: ['km_victory', 'angry_01', 'km_kick_push', 'front_kick_01', 'km_shoulder_charge_inplace', 'km_rally_troops', 'km_victory', 'km_kick_push'] },
-  // rigged holiday fans (own skeletons, Bento cheer clips retargeted): stand among every human crowd
+  // rigged holiday fans (own skeletons, Bento cheer clips retargeted): cheer behind the fence on every stage with spectators
   mrsClaus: { file: IS_MOBILE ? 'mrsclaus_md.glb' : 'mrsclaus_hd.glb', fwd: 'z', size: 1.62, pbr: true, anim: 'km_idle_combat_bounce', acts: ['km_cheer', 'km_jump_in_place', 'km_fist_pump', 'km_clap', 'shout', 'km_battle_cry', 'jump', 'km_taunt', 'km_victory', 'victory_celebration', 'km_point_forward', 'km_wave_hello', 'dance_05', 'cheer'] },
   elfGirl: { file: IS_MOBILE ? 'elfgirl_md.glb' : 'elfgirl_hd.glb', fwd: 'z', size: 1.6, pbr: true, anim: 'km_idle_combat_bounce', acts: ['km_cheer', 'km_jump_in_place', 'km_fist_pump', 'km_clap', 'shout', 'km_battle_cry', 'jump', 'km_taunt', 'km_victory', 'victory_celebration', 'km_point_forward', 'km_wave_hello', 'dance_05', 'cheer'] },
   // rigged kunoichi (own walk / run; Bento idles retargeted): prowls behind the Kyoto fence
   kunoichi: { file: IS_MOBILE ? 'kunoichi_md.glb' : 'kunoichi_hd.glb', fwd: 'z', size: 1.68, pbr: true, anim: 'km_idle_relaxed', idleAlt: 'km_sneak_inplace', moveAnim: 'walk', walkV: 1.4, runAnim: 'run', runV: 4.2 },
-  // rigged stone golem (own walk / run; Bento idles retargeted): strides round behind the Swan Lake crowd
+  // rigged stone golem (own walk / run; Bento idles retargeted): strides round behind the Swan Lake fence
   golem: { file: IS_MOBILE ? 'golem_md.glb' : 'golem_hd.glb', fwd: 'z', size: 3.8, pbr: true, anim: 'km_warrior_idle_b_inplace', idleAlt: 'km_idle_relaxed', moveAnim: 'walk', walkV: 1.9, runAnim: 'run', runV: 5.2,
     acts: ['km_victory', 'angry_01'] },
+  // rigged cyberpunk bystander (own walk; Bento everyday idles retargeted): strolls about behind the fence
+  // and stops to look around, fold his arms, stretch, scratch, laugh, wait
+  cyberpunk: { file: IS_MOBILE ? 'cyberpunk_md.glb' : 'cyberpunk_hd.glb', fwd: 'z', size: 1.8, pbr: true, anim: 'km_idle_relaxed', idleAlt: 'idle_contrapposto', moveAnim: 'walk', walkV: 1.3,
+    acts: ['look_around', 'fold_arms', 'scratch', 'warm_up', 'laugh_01', 'wait', 'agree', 'standing_relax'] },
+  // rigged old fisherman (same everyday idles): ambles about behind the fence
+  fisherman: { file: IS_MOBILE ? 'fisherman_md.glb' : 'fisherman_hd.glb', fwd: 'z', size: 1.76, pbr: true, anim: 'km_idle_relaxed', idleAlt: 'standing_relax', moveAnim: 'walk', walkV: 1.3,
+    acts: ['look_around', 'fold_arms', 'scratch', 'warm_up', 'laugh_01', 'wait', 'agree', 'idle_contrapposto'] },
   dog: { file: 'german_shepherd.glb', fwd: 'z', size: 1.15, anim: 'Idle', idleAlt: 'Sniff', moveAnim: 'Walk', walkV: 1.3, runAnim: 'Run', runV: 4.6 }
 };
 
-// 3D spectators (static scans brought to life procedurally). split: one person per mesh.
-const CROWD_SOURCES = [
-  { file: 'ai_girl.glb', h: 1.66 },
-  { file: 'dn.glb', h: 1.7 },
-  { file: 'lxh.glb', h: 1.68 },
-  { file: 'warrior.glb', h: 1.76, rotX: Math.PI / 2 }
-];
 
 // ---------------------------------------------------------------------------
 // Stage definitions
@@ -152,7 +151,7 @@ const STAGES = [
     lights: [['#ffb347', 2.0, [-7, 4.5, -4], 18], ['#7fd0ff', 1.6, [7, 4.5, -4], 18]],
     npcs: [
       { type: 't34', mode: 'roam', x: [-14, 14], z: [-22.5, -19.5], speed: 2.4, turn: 0.35, pause: [2, 5], look: 0 },
-      { type: 'lxh', mode: 'idle', statue: true, pos: [1.4, 0, -14.4] }   // still figure among the spectators
+      { type: 'lxh', mode: 'idle', facing: true, pos: [1.4, 0, -14.4] }   // still figure behind the fence
     ],
     weather: ['sunny', 'rain'], accent: '#38b6ff'
   },
@@ -202,7 +201,7 @@ const STAGES = [
     props: [],
     npcs: [
       // tall Christmas tree behind the fence, left of the spectators
-      { type: 'xmasTree', mode: 'idle', statue: true, blockR: 2.4, pos: [Math.cos(-Math.PI / 2 - 0.6) * 17.5, 0, Math.sin(-Math.PI / 2 - 0.6) * 17.5] }
+      { type: 'xmasTree', mode: 'idle', pos: [Math.cos(-Math.PI / 2 - 0.6) * 17.5, 0, Math.sin(-Math.PI / 2 - 0.6) * 17.5] }
     ],
     weather: ['sunny', 'rain'], accent: '#3fd4ff'
   },
@@ -236,7 +235,7 @@ const STAGES = [
       { type: 'dog', mode: 'roam', x: [-8, 8], z: [-6.5, -4.2], speed: 2.4, burst: 1.4, turn: 2.2, pause: [1.5, 4.5], look: 0.6 },
       { type: 'dog', mode: 'roam', x: [-9, 9], z: [-7, -4.5], speed: 1.6, burst: 0.6, turn: 1.8, pause: [2.5, 6], look: 0.4 },
       // samurai drilling sword kata inside the fence, behind the dogs' run and kept clear of them
-      // kunoichi walking and sprinting about among the spectators behind the fence
+      // kunoichi walking and sprinting about behind the fence
       { type: 'kunoichi', mode: 'roam', x: [-9, 9], z: [-16.5, -15], speed: 1.5, burst: 2.2, turn: 2.4, pause: [1.5, 4.5], look: 0.3 },
       { type: 'samurai', mode: 'roam', x: [-2, 2], z: [-10.5, -9.5], speed: 1.3, turn: 1.1, pause: [7, 12], look: 0.1, faceArena: true, keepAway: 3, followView: { r: [9.5, 11], off: 0, spread: 0.16, rejoin: 1.0 } }
     ],
@@ -446,15 +445,13 @@ const baseLight = { hemi: 1, sun: 1, horizon: new THREE.Color(), top: new THREE.
 const mixers = [];
 const npcs = [];
 const sprite2d = [];   // 2D hand-drawn onlookers standing in the 3D arena (camera-facing cards)
-const crowd = [];
 const flickers = [];
 const animatedMats = [];
 const listeners = { progress: [] };
 
 const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
-const npcTemplates = new Map(); // NPC/crowd templates live for the whole session (small)
-let crowdTemplatesPromise = null;
+const npcTemplates = new Map(); // NPC templates live for the whole session (small)
 
 function init() {
   if (renderer) return true;
@@ -2204,7 +2201,7 @@ async function buildStage(idx, token) {
   const st = STAGES[idx];
   const group = new THREE.Group();
   group.name = 'stage-' + st.id;
-  const ctx = { npcs: [], mixers: [], flicker: [], animMats: [], crowd: [], floorMats: [], sunDir: st.sun && st.sun[2] };
+  const ctx = { npcs: [], mixers: [], flicker: [], animMats: [], floorMats: [], sunDir: st.sun && st.sun[2] };
   group.userData.ctx = ctx;
   const files = [];
   if (st.floor.glb) files.push(st.floor.glb);
@@ -2213,7 +2210,6 @@ async function buildStage(idx, token) {
   const prog = new Array(files.length).fill(0);
   const report = () => emit('progress', { idx, value: 0.9 * prog.reduce((a, b) => a + b, 0) / files.length });
   const loaded = {};
-  const crowdP = getCrowdTemplates();
   const panoP = st.pano ? StageBackdropManager.load(st.pano.file) : null;
   await Promise.all(files.map((f, i) => loadGLB(S + f, (v) => { prog[i] = v; report(); }).then((gl) => { prog[i] = 1; report(); loaded[f] = gl; prepareModel(gl.scene, f === st.floor.glb ? { alphaTest: st.floor.alphaTest, receive: true } : f.startsWith('decor_') ? { cast: true, receive: true } : {}); })));
   if (token !== loadToken) { Object.values(loaded).forEach((gl) => disposeTree(gl.scene)); return null; }
@@ -2275,15 +2271,7 @@ async function buildStage(idx, token) {
     if (fx === 'flicker') ctx.flicker.push({ light: l, base: l.intensity, seed: Math.random() * 100 });
   });
 
-  // 3D spectators
-  try {
-    const persons = await crowdP;
-    if (token !== loadToken) return group;
-    { const cg = buildCrowd(st, persons, ctx); cg.userData.cat = 'crowd'; group.add(cg); }
-  } catch (e) {
-    console.warn('[Stage3D] crowd failed', e);
-  }
-  // Show-off NPCs (+ the holiday fans standing in every human crowd)
+  // Show-off NPCs (+ the rigged fans behind the fence on stages with spectators)
   for (const n of st.npcs.concat(st.crowd === false ? [] : CROWD_FANS)) {
     try {
       const inst = await spawnNPC(n, ctx);
@@ -2297,47 +2285,6 @@ async function buildStage(idx, token) {
   ctx.floorMats.forEach(silPatchMaterial);
   emit('progress', { idx, value: 1 });
   return group;
-}
-
-// ---------------------------------------------------------------------------
-// 3D crowd: static scans animated procedurally (hops, fist-pumps, sways, claps, stomps)
-// ---------------------------------------------------------------------------
-function getCrowdTemplates() {
-  if (crowdTemplatesPromise) return crowdTemplatesPromise;
-  crowdTemplatesPromise = Promise.all(CROWD_SOURCES.map((src) => loadGLB(C + src.file).then((gl) => ({ src, gl })).catch(() => null)))
-    .then((list) => {
-      const persons = [];
-      for (const item of list) {
-        if (!item) continue;
-        const { src, gl } = item;
-        prepareModel(gl.scene, { matte: true }); // spectators: diffuse only, no specular sheen
-        gl.scene.updateMatrixWorld(true);
-        const parts = [];
-        if (src.split) gl.scene.traverse((o) => { if (o.isMesh) parts.push([o]); });
-        else { const all = []; gl.scene.traverse((o) => { if (o.isMesh) all.push(o); }); parts.push(all); }
-        for (const meshes of parts) {
-          const geos = meshes.map((m) => {
-            const geo = toFloatGeometry(m.geometry);
-            geo.applyMatrix4(m.matrixWorld);
-            if (src.rotX) geo.rotateX(src.rotX);
-            return { geo, mat: m.material };
-          });
-          const box = new THREE.Box3();
-          geos.forEach(({ geo }) => { geo.computeBoundingBox(); box.union(geo.boundingBox); });
-          const size = box.getSize(new THREE.Vector3());
-          if (size.y < Math.max(size.x, size.z) * 1.4) { geos.forEach(({ geo }) => geo.dispose()); continue; }
-          const c = box.getCenter(new THREE.Vector3());
-          geos.forEach(({ geo }) => geo.translate(-c.x, -box.min.y, -c.z));
-          const person = rigPerson(geos, size.y);
-          person.scale.setScalar(src.h / Math.max(size.y, 1e-4));
-          person.userData.src = src.file;
-          markShared(person);
-          persons.push(person);
-        }
-      }
-      return persons;
-    });
-  return crowdTemplatesPromise;
 }
 
 // Quantized (16-bit normalized) attributes clamp to [-1, 1] when transformed in place, which
@@ -2362,415 +2309,13 @@ function toFloatGeometry(src) {
   return geo;
 }
 
-// ---- Auto-rig for scanned spectators -------------------------------------------------------
-// The scans ship without skeletons, so we build one from body proportions (head, spine, arms,
-// legs), find each arm by geometry, paint region-based skin weights and bind a SkinnedMesh.
-// The crowd then gets real skeletal motion: arms-up cheers, fist pumps, claps, waves, jumps.
-const CROWD_BONES = ['root', 'pelvis', 'spine', 'chest', 'neck', 'head', 'shoulderL', 'elbowL', 'shoulderR', 'elbowR', 'hipL', 'kneeL', 'hipR', 'kneeR'];
-function rigPerson(geos, H) {
-  const pts = [];
-  const v = new THREE.Vector3();
-  geos.forEach(({ geo }) => {
-    const pos = geo.attributes.position;
-    const step = Math.max(1, Math.floor(pos.count / 9000));
-    for (let i = 0; i < pos.count; i += step) { v.fromBufferAttribute(pos, i); pts.push(v.clone()); }
-  });
-  const q = (arr, p) => { if (!arr.length) return 0; const a = arr.slice().sort((x, y) => x - y); return a[Math.min(a.length - 1, Math.floor(p * (a.length - 1)))]; };
-  const slice = (y0, y1) => pts.filter((p) => p.y >= y0 * H && p.y <= y1 * H);
-  const torso = slice(0.6, 0.72);
-  const cz = q(torso.map((p) => p.z), 0.5);
-  const sh = slice(0.79, 0.83);
-  const halfSh = Math.max(0.1 * H, q(sh.map((p) => Math.abs(p.x)), 0.97));
-  const sx = halfSh * 0.7;
-  const xb = halfSh * 0.6;
-  const shoulder = { L: new THREE.Vector3(sx, 0.815 * H, cz), R: new THREE.Vector3(-sx, 0.815 * H, cz) };
-  const hand = {};
-  for (const side of ['L', 'R']) {
-    const sg = side === 'L' ? 1 : -1;
-    const arm = pts.filter((p) => p.x * sg > xb && p.y > 0.3 * H && p.y < 0.86 * H);
-    let hp = shoulder[side].clone().add(new THREE.Vector3(sg * 0.03 * H, -0.37 * H, 0));
-    if (arm.length > 30) {
-      const d = arm.map((p) => p.distanceTo(shoulder[side]));
-      const lim = q(d, 0.97);
-      const far = arm.filter((p, i) => d[i] >= lim);
-      if (far.length) { hp = new THREE.Vector3(); far.forEach((p) => hp.add(p)); hp.multiplyScalar(1 / far.length); }
-    }
-    if (hp.distanceTo(shoulder[side]) < 0.18 * H) hp = shoulder[side].clone().add(new THREE.Vector3(sg * 0.03 * H, -0.37 * H, 0));
-    hand[side] = hp;
-  }
-  const legs = slice(0.2, 0.32);
-  const legX = Math.max(0.035 * H, q(legs.map((p) => Math.abs(p.x)), 0.5));
-  const J = {
-    root: new THREE.Vector3(0, 0, cz),
-    pelvis: new THREE.Vector3(0, 0.53 * H, cz),
-    spine: new THREE.Vector3(0, 0.63 * H, cz),
-    chest: new THREE.Vector3(0, 0.73 * H, cz),
-    neck: new THREE.Vector3(0, 0.845 * H, cz),
-    head: new THREE.Vector3(0, 0.895 * H, cz),
-    shoulderL: shoulder.L, elbowL: shoulder.L.clone().lerp(hand.L, 0.5),
-    shoulderR: shoulder.R, elbowR: shoulder.R.clone().lerp(hand.R, 0.5),
-    hipL: new THREE.Vector3(legX, 0.5 * H, cz), kneeL: new THREE.Vector3(legX, 0.28 * H, cz),
-    hipR: new THREE.Vector3(-legX, 0.5 * H, cz), kneeR: new THREE.Vector3(-legX, 0.28 * H, cz)
-  };
-  const parent = { pelvis: 'root', spine: 'pelvis', chest: 'spine', neck: 'chest', head: 'neck', shoulderL: 'chest', elbowL: 'shoulderL', shoulderR: 'chest', elbowR: 'shoulderR', hipL: 'pelvis', kneeL: 'hipL', hipR: 'pelvis', kneeR: 'hipR' };
-  const bones = {};
-  CROWD_BONES.forEach((n) => { const b = new THREE.Bone(); b.name = n; bones[n] = b; });
-  CROWD_BONES.forEach((n) => {
-    const b = bones[n];
-    if (n === 'root') b.position.copy(J.root);
-    else { b.position.copy(J[n]).sub(J[parent[n]]); bones[parent[n]].add(b); }
-    b.userData.rest = b.position.clone();
-  });
-  const idx = Object.fromEntries(CROWD_BONES.map((n, i) => [n, i]));
-  const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  const seg = new THREE.Line3();
-  const tmp = new THREE.Vector3();
-  const person = new THREE.Group();
-  person.add(bones.root);
-  person.updateMatrixWorld(true);
-  const skeleton = new THREE.Skeleton(CROWD_BONES.map((n) => bones[n]));
-  for (const { geo, mat } of geos) {
-    const pos = geo.attributes.position;
-    const si = new Uint16Array(pos.count * 4);
-    const sw = new Float32Array(pos.count * 4);
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i);
-      const y = v.y / H;
-      const w = {};
-      const add = (n, x) => { if (x > 0) w[n] = (w[n] || 0) + x; };
-      const side = v.x >= 0 ? 'L' : 'R';
-      seg.set(shoulder[side], hand[side]);
-      const t = seg.closestPointToPointParameter(v, true);
-      seg.at(t, tmp);
-      const dArm = tmp.distanceTo(v);
-      const isArm = Math.abs(v.x) > xb * (0.92 + 0.12 * (1 - t)) && y > 0.28 && y < 0.86 && dArm < 0.06 * H;
-      if (isArm) {
-        const up = 1 - ss(0.42, 0.58, t);
-        const near = 1 - ss(0.02, 0.14, t);
-        add('chest', up * near * 0.5);
-        add('shoulder' + side, up * (1 - near * 0.5));
-        add('elbow' + side, 1 - up);
-      } else if (y < 0.5 && Math.abs(v.x) > 0.008 * H) {
-        const top = ss(0.44, 0.52, y);
-        const k = ss(0.25, 0.32, y);
-        add('pelvis', top * 0.6);
-        add('hip' + side, (1 - top * 0.6) * k);
-        add('knee' + side, (1 - top * 0.6) * (1 - k));
-      } else {
-        const a1 = ss(0.57, 0.66, y), a2 = ss(0.69, 0.77, y), a3 = ss(0.82, 0.86, y), a4 = ss(0.87, 0.91, y);
-        add('pelvis', 1 - a1);
-        add('spine', a1 * (1 - a2));
-        add('chest', a2 * (1 - a3));
-        add('neck', a3 * (1 - a4));
-        add('head', a4);
-      }
-      const top4 = Object.entries(w).sort((a, b) => b[1] - a[1]).slice(0, 4);
-      const tot = top4.reduce((acc, [, x]) => acc + x, 0) || 1;
-      top4.forEach(([n, x], j) => { si[i * 4 + j] = idx[n]; sw[i * 4 + j] = x / tot; });
-      if (!top4.length) { si[i * 4] = idx.pelvis; sw[i * 4] = 1; }
-    }
-    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
-    geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
-    const sm = new THREE.SkinnedMesh(geo, mat);
-    sm.castShadow = true;
-    sm.frustumCulled = false;
-    person.add(sm);
-    sm.bind(skeleton);
-  }
-  person.userData.legLen = (J.hipL.y - J.kneeL.y) + J.kneeL.y * 0.92;
-  return person;
-}
-
-const CROWD_ARC = [-Math.PI + 0.3, -0.3];
-const CROWD_R = [14.9, 17.0];   // always behind the fence ring (FENCE_R 13.4), reaction lunges included
-const CROWD_MOVES_CALM = ['clap', 'dance', 'point', 'hop', 'clap', 'cheer', 'dance', 'idle'];
-const CROWD_MOVES_HYPE = ['cheer', 'pump', 'jump', 'hop', 'spin', 'headbang', 'jump', 'clap', 'wave', 'cheer', 'dance', 'pump'];
-// cheering fans placed among the spectators on every stage that has a human crowd
+// rigged fans cheering behind the fence on every stage with spectators (each person once per stage)
 const CROWD_FANS = [
-  { type: 'mrsClaus', mode: 'cheer', statue: true, pos: [Math.cos(-Math.PI / 2 - 0.42) * 15.3, 0, Math.sin(-Math.PI / 2 - 0.42) * 15.3] },
-  { type: 'elfGirl', mode: 'cheer', statue: true, pos: [Math.cos(-Math.PI / 2 + 0.5) * 15.3, 0, Math.sin(-Math.PI / 2 + 0.5) * 15.3] }
+  { type: 'fisherman', mode: 'roam', x: [-8, 8], z: [-16.8, -15.2], speed: 0.95, turn: 1.2, pause: [7, 15], look: 0.2, faceArena: true },
+  { type: 'cyberpunk', mode: 'roam', x: [-8, 8], z: [-16.8, -15.2], speed: 1.2, turn: 1.4, pause: [6, 14], look: 0.2, faceArena: true },
+  { type: 'mrsClaus', mode: 'cheer', facing: true, pos: [Math.cos(-Math.PI / 2 - 0.42) * 15.3, 0, Math.sin(-Math.PI / 2 - 0.42) * 15.3] },
+  { type: 'elfGirl', mode: 'cheer', facing: true, pos: [Math.cos(-Math.PI / 2 + 0.5) * 15.3, 0, Math.sin(-Math.PI / 2 + 0.5) * 15.3] }
 ];
-let crowdBlock = [];   // spots taken by still figures (statue NPCs) that spectators keep clear of
-const crowdFree = (x, z) => crowdBlock.every((b) => Math.hypot(b[0] - x, b[2] - z) > b[3]);
-function buildCrowd(st, persons, ctx) {
-  const g = new THREE.Group();
-  crowdBlock = (st.npcs || []).concat(st.crowd === false ? [] : CROWD_FANS).filter((n) => n.statue).map((n) => [n.pos[0], 0, n.pos[2], n.blockR || 1.1]);
-  if (!persons.length || st.crowd === false) return g;
-  const count = IS_MOBILE ? 8 : 14;
-  const order = persons.map((_, i) => i).sort(() => Math.random() - 0.5);
-  for (let i = 0; i < count; i++) {
-    // Spectators ring the arena (outside the fight radius) so the rotating fight never cuts through them
-    let ang = CROWD_ARC[0] + ((i + 0.5) / count) * (CROWD_ARC[1] - CROWD_ARC[0]) + (Math.random() - 0.5) * 0.08;
-    let rad = CROWD_R[0] + Math.random() * (CROWD_R[1] - CROWD_R[0]);
-    for (let k = 0; k < 6 && !crowdFree(Math.cos(ang) * rad, Math.sin(ang) * rad); k++) { ang += (k % 2 ? -1 : 1) * 0.06 * (k + 1); rad = CROWD_R[1]; }
-    const tpl = persons[order[i % order.length]];
-    const holder = new THREE.Group();
-    const inner = cloneSkinned(tpl);
-    inner.traverse((o) => { o.userData.shared = true; });
-    holder.add(inner);
-    holder.position.set(Math.cos(ang) * rad, 0, Math.sin(ang) * rad);
-    holder.userData.shared = true;
-    g.add(holder);
-    const b = {};
-    inner.traverse((o) => { if (o.isBone) b[o.name] = o; });
-    ctx.crowd.push({
-      obj: holder, inner, b, H: tpl.userData.legLen ? tpl.userData.legLen / 0.5 : 1,
-      action: CROWD_MOVES_CALM[Math.floor(Math.random() * CROWD_MOVES_CALM.length)],
-      side: Math.random() < 0.5 ? 1 : -1,
-      phase: Math.random() * 10, speed: 1.15 + Math.random() * 0.45, swapAt: 0.5 + Math.random() * 2.5, blend: 1, prev: null
-    });
-  }
-  return g;
-}
-
-// Joint targets for one move at time t, excitement e. Arms hang along -Y in the rest pose:
-// rot.x < 0 swings an arm forward/up; rot.z > 0 lifts the left arm sideways (right: < 0).
-function crowdPose(p, t, e) {
-  const P = { walk: 0, pelvisY: 0, rootY: 0, pelvisZ: 0, spineX: 0, spineY: 0, chestX: 0, neckX: 0, headX: 0, headY: 0,
-    sLx: 0, sLz: 0.08, eLx: -0.15, sRx: 0, sRz: -0.08, eRx: -0.15, knee: 0 };
-  const s = p.side;
-  const A = 0.55 + 0.45 * e;
-  switch (p.action) {
-    case 'cheer': {
-      const k = Math.sin(t * 5.2);
-      P.sLx = -1.35 - 0.2 * k * A; P.sLz = 0.22; P.eLx = -1.55 - 0.3 * Math.max(0, k);
-      P.sRx = -1.35 + 0.2 * k * A; P.sRz = -0.22; P.eRx = -1.55 - 0.3 * Math.max(0, -k);
-      P.knee = 0.12 + 0.12 * Math.abs(k) * A; P.headX = -0.25; P.chestX = -0.08;
-      break;
-    }
-    case 'pump': {
-      const k = Math.max(0, Math.sin(t * 5.5));
-      const up = { x: -1.25 - 0.3 * k, z: 0.12 }, low = { x: 0.12 * Math.sin(t * 5.5), z: 0.06 };
-      if (s > 0) { P.sLx = up.x; P.sLz = up.z; P.eLx = -1.9 + 0.5 * k; P.sRx = low.x; P.sRz = -low.z; }
-      else { P.sRx = up.x; P.sRz = -up.z; P.eRx = -1.9 + 0.5 * k; P.sLx = low.x; P.sLz = low.z; }
-      P.knee = 0.15 * k * A; P.headX = -0.15 * k; P.spineY = 0.1 * s;
-      break;
-    }
-    case 'clap': {
-      const c = Math.abs(Math.sin(t * 7.5));
-      const lift = e > 0.5 ? -0.5 : 0;
-      P.sLx = -0.7 + lift * 0.5; P.sRx = -0.7 + lift * 0.5;
-      P.sLz = -0.28 + 0.24 * c; P.sRz = 0.28 - 0.24 * c;
-      P.eLx = -1.45; P.eRx = -1.45;
-      P.knee = 0.05 + 0.05 * c; P.headY = Math.sin(t * 0.8) * 0.25;
-      break;
-    }
-    case 'jump': {
-      const ph = (t * 1.3) % 1;
-      const crouch = ph < 0.35 ? Math.sin((ph / 0.35) * Math.PI) : 0;
-      const air = ph >= 0.35 && ph < 0.8 ? Math.sin(((ph - 0.35) / 0.45) * Math.PI) : 0;
-      P.knee = 0.55 * crouch * A + 0.25 * air;
-      P.rootY = air * (0.3 + 0.35 * e);
-      P.sLx = -1.3 * air - 0.3 * crouch; P.sRx = -1.3 * air - 0.3 * crouch; P.sLz = 0.15 * air; P.sRz = -0.15 * air;
-      P.eLx = -0.4 - 1.2 * air; P.eRx = -0.4 - 1.2 * air; P.headX = -0.2 * air;
-      break;
-    }
-    case 'wave': {
-      const w = Math.sin(t * 6);
-      if (s > 0) { P.sLx = -1.2; P.sLz = 0.35 + 0.18 * w; P.eLx = -1.7; }
-      else { P.sRx = -1.2; P.sRz = -0.35 - 0.18 * w; P.eRx = -1.7; }
-      P.pelvisZ = 0.05 * w; P.knee = 0.06;
-      break;
-    }
-    case 'dance': {
-      const b = Math.sin(t * 4.4);
-      P.knee = 0.12 + 0.1 * b * A; P.pelvisZ = 0.08 * Math.sin(t * 2.2);
-      P.sLx = 0.4 * Math.sin(t * 2.2) - 0.3; P.sRx = -0.4 * Math.sin(t * 2.2) - 0.3;
-      P.eLx = -1.0; P.eRx = -1.0; P.spineY = 0.18 * Math.sin(t * 2.2); P.headX = 0.08 * b;
-      break;
-    }
-    case 'point': {
-      const jab = Math.max(0, Math.sin(t * 3.2));
-      if (s > 0) { P.sLx = -1.25 - 0.12 * jab; P.eLx = -0.15; P.sRx = 0.05; }
-      else { P.sRx = -1.25 - 0.12 * jab; P.eRx = -0.15; P.sLx = 0.05; }
-      P.chestX = 0.08; P.headX = 0.05; P.knee = 0.04;
-      break;
-    }
-    case 'hop': { // bouncing on the spot, fists going
-      const k = Math.abs(Math.sin(t * 6.5));
-      P.rootY = k * (0.08 + 0.1 * e); P.knee = 0.18 * (1 - k);
-      P.sLx = -0.9 - 0.3 * k; P.sRx = -0.9 - 0.3 * (1 - k); P.eLx = -1.6; P.eRx = -1.6; P.headX = -0.1 * k;
-      break;
-    }
-    case 'spin': { // twirl (the body yaw is spun in updateCrowd)
-      const k = Math.sin(t * 8);
-      P.sLz = 0.3; P.sRz = -0.3; P.sLx = -0.6; P.sRx = -0.6; P.knee = 0.1 + 0.06 * k; P.rootY = 0.03 * Math.abs(k);
-      break;
-    }
-    case 'headbang': {
-      const k = Math.sin(t * 9);
-      P.headX = 0.35 * k; P.neckX = 0.2 * k; P.chestX = 0.12 * k; P.knee = 0.1 + 0.08 * Math.abs(k);
-      P.sLx = -1.3; P.sLz = 0.25; P.eLx = -1.6; P.sRx = 0.1 * k;
-      break;
-    }
-    case 'walk': {
-      const g = Math.sin(t * 7.0 * Math.max(1, (p.walkSpeed || 1) / 1.2));
-      P.walk = g;
-      P.sLx = -0.5 * g; P.sRx = 0.5 * g; P.eLx = -0.35; P.eRx = -0.35;
-      P.pelvisZ = 0.04 * g; P.spineY = 0.08 * g; P.rootY = 0.03 * Math.abs(Math.cos(t * 7.0));
-      P.knee = 0.04;
-      break;
-    }
-    default: { // idle: weight shift, look around, hands relaxed
-      P.pelvisZ = 0.04 * Math.sin(t * 0.9);
-      P.headY = 0.35 * Math.sin(t * 0.37);
-      P.sLx = 0.05 * Math.sin(t * 0.9); P.sRx = -0.05 * Math.sin(t * 0.9);
-      P.knee = 0.02 + 0.02 * Math.sin(t * 0.9);
-    }
-  }
-  return P;
-}
-function lerpPose(a, b, k) {
-  if (!a) return b;
-  const o = {};
-  for (const key in b) o[key] = a[key] + (b[key] - a[key]) * k;
-  return o;
-}
-// Crowd reactions (Tekken Tag-style): a hit/knockdown/beast change ripples outward from where it
-// happened; each spectator lunges toward the rail on a spring, throws an arms-up move, then settles.
-const REACT = {
-  hit: { share: 0.4, surge: 0.28, hold: 0.25, moves: ['pump', 'cheer'], excite: 0.7 },
-  knockdown: { share: 1, surge: 0.85, hold: 0.7, moves: ['jump', 'pump', 'cheer'], excite: 1 },
-  beast: { share: 1, surge: 0.6, hold: 0.9, moves: ['cheer', 'jump', 'headbang'], excite: 1 },
-  ko: { share: 1, surge: 1.0, hold: 1.4, moves: ['jump', 'cheer', 'pump'], excite: 1 }
-};
-let crowdBB = null;           // instanced billboard back rows (GPU-animated)
-let crowdSurge = 0;           // shared surge for the billboard rows
-const crowdFrustum = new THREE.Frustum();
-const crowdPV = new THREE.Matrix4();
-const crowdSphere = new THREE.Sphere();
-function crowdReact(kind, arenaX) {
-  const R = REACT[kind];
-  if (!R) return;
-  excitement = Math.max(excitement, R.excite);
-  const src = arenaToWorld(arenaX ?? focusX, 0);
-  for (const p of crowd) {
-    if (Math.random() > R.share) continue;
-    const d = Math.hypot(p.obj.position.x - src.x, p.obj.position.z - src.z);
-    p.react = { at: d / 26 + Math.random() * 0.12, R };   // ripple at ~26 m/s
-  }
-  crowdSurge = Math.max(crowdSurge, R.surge);
-}
-function updateCrowd(dt) {
-  // Background crowd never stands still: a fight keeps them buzzing, hits / KOs push them into full hype
-  excitement = Math.max(mode === 'ko' ? 0.9 : mode === 'fight' ? 0.55 : 0.4, excitement - dt * 0.25);
-  const e = excitement;
-  const fw = arenaToWorld(focusX, 0);
-  crowdPV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-  crowdFrustum.setFromProjectionMatrix(crowdPV);
-  crowdSurge = Math.max(0, crowdSurge - dt * 0.9);
-  if (crowdBB) { const u = crowdBB.material.uniforms; u.uExcite.value = e; u.uSurge.value += (crowdSurge - u.uSurge.value) * Math.min(1, dt * 10); }
-  for (const p of crowd) {
-    const t = elapsed * p.speed + p.phase;
-    if (p.react) {
-      p.react.at -= dt;
-      if (p.react.at <= 0) {
-        const R = p.react.R;
-        p.prev = p.last; p.blend = 0;
-        p.action = R.moves[Math.floor(Math.random() * R.moves.length)];
-        p.walkDone = false; p.side = Math.random() < 0.5 ? 1 : -1;
-        p.swapAt = R.hold + 0.6 + Math.random() * 0.8;
-        p.surgeT = R.surge * (0.75 + Math.random() * 0.4);
-        p.surgeHold = R.hold;
-        p.react = null;
-      }
-    }
-    // Spring lunge toward the rail (local +z faces the fight), then ease back
-    p.surgeHold = (p.surgeHold || 0) - dt;
-    if (p.surgeHold <= 0) p.surgeT = 0;
-    const k = 70, sv = p.surgeV || 0, sx = p.surge || 0;
-    const acc = k * ((p.surgeT || 0) - sx) - 2 * Math.sqrt(k) * sv;
-    p.surgeV = sv + acc * dt;
-    p.surge = sx + p.surgeV * dt;
-    // never lunge through the fence: keep at least 0.7 m of clearance behind the rail
-    if (p.maxSurge === undefined) p.maxSurge = Math.max(0, Math.hypot(p.obj.position.x, p.obj.position.z) - (FENCE_R + 0.7));
-    if (p.surge > p.maxSurge) { p.surge = p.maxSurge; p.surgeV = Math.min(0, p.surgeV); }
-    p.inner.position.z = (p.z0 ?? (p.z0 = p.inner.position.z)) + p.surge;
-    // Off-screen spectators: skip rendering, and only pose them at ~15 Hz
-    crowdSphere.center.set(p.obj.position.x, p.obj.position.y + 1, p.obj.position.z);
-    crowdSphere.radius = 1.8;
-    const onScreen = crowdFrustum.intersectsSphere(crowdSphere);
-    p.obj.visible = onScreen;
-    p.acc = (p.acc || 0) + dt;
-    if (!onScreen && p.acc < 0.066 && p.action !== 'walk') continue;
-    const pdt = p.acc; p.acc = 0;
-    // Wander: walk to a new spot along the crowd zone, then turn back to the fight and react
-    if (p.action === 'walk') {
-      const o = p.obj;
-      const dx = p.tx - o.position.x, dz = p.tz - o.position.z;
-      const d = Math.hypot(dx, dz);
-      if (d < 0.12) { p.swapAt = 0; p.walkDone = true; }
-      else {
-        const sp = p.walkSpeed * dt;
-        o.position.x += (dx / d) * Math.min(sp, d);
-        o.position.z += (dz / d) * Math.min(sp, d);
-      }
-    }
-    p.swapAt -= dt;
-    if (!p.walkDone && p.action === 'walk') p.swapAt = Math.max(p.swapAt, 0.1);
-    if (p.swapAt <= 0 || (e > 0.6 && CROWD_MOVES_CALM.includes(p.action) && p.action !== 'clap' && Math.random() < dt * 3)) {
-      p.prev = p.last;
-      p.blend = 0;
-      const list = e > 0.5 ? CROWD_MOVES_HYPE : CROWD_MOVES_CALM;
-      p.action = list[Math.floor(Math.random() * list.length)];
-      if (!p.walkDone && Math.random() < (e > 0.75 ? 0.18 : 0.35)) {
-        // pick a free spot in the crowd zone (keeps clear of neighbours)
-        for (let k = 0; k < 8; k++) {
-          const a0 = Math.atan2(p.obj.position.z, p.obj.position.x) + (Math.random() - 0.5) * 0.7;
-          const aa = Math.max(CROWD_ARC[0], Math.min(CROWD_ARC[1], a0));
-          const rr = CROWD_R[0] + Math.random() * (CROWD_R[1] - CROWD_R[0]);
-          const tx = Math.cos(aa) * rr;
-          const tz = Math.sin(aa) * rr;
-          if (crowdFree(tx, tz) && crowd.every((q) => q === p || Math.hypot((q.action === 'walk' ? q.tx : q.obj.position.x) - tx, (q.action === 'walk' ? q.tz : q.obj.position.z) - tz) > 0.9)) {
-            p.action = 'walk'; p.tx = tx; p.tz = tz; p.walkSpeed = 1.7 + Math.random() * 1.1;
-            break;
-          }
-        }
-      }
-      p.walkDone = false;
-      p.side = Math.random() < 0.5 ? 1 : -1;
-      p.swapAt = 1.4 + Math.random() * 2.6;
-    }
-    p.blend = Math.min(1, p.blend + pdt * 3);
-    const P = lerpPose(p.prev, crowdPose(p, t, e), p.blend * p.blend * (3 - 2 * p.blend));
-    p.last = P;
-    const b = p.b;
-    if (b.root) {
-      const leg = (b.hipL ? b.hipL.userData.rest : null);
-      const L = b.kneeL ? Math.abs(b.kneeL.userData.rest.y) : 0.25;
-      const drop = 2 * L * (1 - Math.cos(P.knee));
-      b.root.position.y = b.root.userData.rest.y + P.rootY / Math.max(p.inner.scale.y, 1e-4);
-      b.pelvis.position.y = b.pelvis.userData.rest.y - drop;
-      b.pelvis.rotation.set(0, 0, P.pelvisZ);
-      b.spine.rotation.set(P.spineX + P.knee * 0.35, P.spineY, 0);
-      b.chest.rotation.set(P.chestX, 0, 0);
-      b.neck.rotation.set(P.neckX, P.headY * 0.4, 0);
-      b.head.rotation.set(P.headX, P.headY * 0.6, 0);
-      // Scanned arms hug the torso: keep arm motion small so the skin never tears
-      const cl = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
-      const sc = p.armScale ?? 0.3;
-      b.shoulderL.rotation.set(cl(P.sLx * sc, -0.45, 0.3), 0, cl((P.sLz - 0.08) * sc + 0.02, -0.12, 0.3));
-      b.elbowL.rotation.set(cl(P.eLx * sc, -0.55, 0), 0, 0);
-      b.shoulderR.rotation.set(cl(P.sRx * sc, -0.45, 0.3), 0, cl((P.sRz + 0.08) * sc - 0.02, -0.3, 0.12));
-      b.elbowR.rotation.set(cl(P.eRx * sc, -0.55, 0), 0, 0);
-      // Walking: legs swing in opposition, the trailing knee bends
-      const wl = P.walk * 0.45;
-      b.hipL.rotation.set(-P.knee - wl, 0, 0);
-      b.hipR.rotation.set(-P.knee + wl, 0, 0);
-      b.kneeL.rotation.set(P.knee * 2 + Math.max(0, P.walk) * 0.6, 0, 0);
-      b.kneeR.rotation.set(P.knee * 2 + Math.max(0, -P.walk) * 0.6, 0, 0);
-      void leg;
-    }
-    // Face where they walk, otherwise the action (fighters' midpoint)
-    const o = p.obj;
-    const target = p.action === 'walk' ? Math.atan2(p.tx - o.position.x, p.tz - o.position.z) : Math.atan2(fw.x - o.position.x, fw.z - o.position.z);
-    let d = target - o.rotation.y;
-    d = Math.atan2(Math.sin(d), Math.cos(d));
-    if (p.action === 'spin') o.rotation.y += pdt * 7;
-    else o.rotation.y += d * Math.min(1, pdt * (p.surge > 0.2 ? 8 : 4));
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Show-off NPCs
 // ---------------------------------------------------------------------------
@@ -3265,7 +2810,7 @@ async function spawnNPC(cfg, ctx) {
     holder.rotation.y = Math.random() * Math.PI * 2;
   } else if (cfg.mode === 'idle' || cfg.mode === 'lurk' || cfg.mode === 'cheer') {
     holder.position.set(...cfg.pos);
-    holder.rotation.y = cfg.statue ? Math.atan2(-cfg.pos[0], -cfg.pos[2]) : (cfg.heading || 0);
+    holder.rotation.y = cfg.facing ? Math.atan2(-cfg.pos[0], -cfg.pos[2]) : (cfg.heading || 0);
   } else if (cfg.mode === 'hover') {
     holder.position.set(...cfg.pos);
   } else if (cfg.mode === 'flyby') {
@@ -4139,7 +3684,7 @@ function updateRoam(n, dt) {
   o.position.z += Math.cos(o.rotation.y) * R.v * dt;
   // keep a polite distance from the other animals
   for (const m of npcs) {
-    if (m === n || m.cfg.mode !== 'roam') continue;
+    if (m === n || !(m.cfg.mode === 'roam' || m.cfg.mode === 'cheer' || m.cfg.mode === 'idle')) continue;   // walkers step round standing figures too
     const ex = o.position.x - m.obj.position.x, ez = o.position.z - m.obj.position.z;
     const d = Math.hypot(ex, ez), min = Math.max((n.def.size + m.def.size) * 0.32, c.keepAway || 0, m.cfg.keepAway || 0);
     if (d > 1e-3 && d < min) { const k = ((min - d) / d) * Math.min(1, dt * 3); o.position.x += ex * k; o.position.z += ez * k; }
@@ -4243,7 +3788,7 @@ function updateNPCs(dt) {
       o.rotation.y += dr * Math.min(1, dt * 4);
       if (!n.mixer && !n.rig) o.position.y = Math.abs(Math.sin(n.t * c.speed * 1.6)) * 0.04;
     } else if (c.mode === 'cheer') {
-      // stands in the crowd facing the fight: one cheer straight after another
+      // stands behind the fence facing the fight: one cheer straight after another
       const R = n.roam || (n.roam = { v: 0, state: 'pause' });
       if (R.actFor === undefined || n.t >= R.actUntil) {
         const acts = n.def.acts;
@@ -4302,13 +3847,11 @@ function updateNPCs(dt) {
 }
 
 function clearStage() {
-  crowdBB = null;
   clearFenceDebris();
   fence = null;
   npcs.length = 0;
   sprite2d.length = 0;
   mixers.length = 0;
-  crowd.length = 0;
   flickers.length = 0;
   animatedMats.length = 0;
   if (stageRoot) {
@@ -4324,7 +3867,7 @@ function applyNightGlow(group, st) {
   const k = st.night ? 0.55 : 0;
   group.traverse((o) => {
     const cat = o.userData.cat;
-    if (!cat || !(cat === 'crowd' || cat.startsWith('npc:'))) return;
+    if (!cat || !cat.startsWith('npc:')) return;
     o.traverse((q) => {
       if (!q.isMesh) return;
       [].concat(q.material).forEach((m) => {
@@ -4366,14 +3909,12 @@ function load(idx) {
       npcs.push(...ctx.npcs);
       sprite2d.push(...(ctx.sprites || []));
       mixers.push(...ctx.mixers);
-      crowd.push(...ctx.crowd);
       flickers.push(...ctx.flicker);
       animatedMats.push(...ctx.animMats);
       floorMats.length = 0;
       stageEdges = ctx.edges || null;
       clearFenceDebris();
       fence = ctx.fence || null;
-      crowdBB = ctx.crowdBB || null;
       floorMats.push(...ctx.floorMats);
       stageRoot = group;
       currentIdx = idx;
@@ -4874,7 +4415,7 @@ function tick(now) {
   if (!rect || rect.w < 2) return;
   for (const m of mixers) m.update(dt);
   updateNPCs(dt);
-  updateCrowd(dt);
+  excitement = Math.max(mode === 'ko' ? 0.9 : mode === 'fight' ? 0.55 : 0.4, excitement - dt * 0.25);
   updateDust(dt);
   updateFire(dt);
   updateSprites2D();
@@ -4931,7 +4472,7 @@ window.Stage3D = {
   // Crowd event: 'hit' | 'knockdown' | 'beast' | 'ko', at a 2D arena x (ripples out from there)
   // Blocked hit: 3D silver guard dust at 2D arena (xPx, yPx), sprayed toward `away` (+1/-1 along the fight line)
   blockDust(xPx, yPx, away) { spawnGuardDust(xPx, yPx, away); },
-  react(kind, xPx) { crowdReact(kind, xPx == null ? null : (xPx - STAGE_W / 2) / PX_PER_M); },
+  react(kind) { excitement = Math.max(excitement, kind === 'hit' ? 0.7 : 1); },
   // Stages with planar silhouette shadows want the fighters' live pose each frame
   wantsSilhouettes() { return silhouetteMode; },
   debugPano(o) {
@@ -5022,15 +4563,6 @@ window.Stage3D = {
       let meshes = 0, skinned = 0;
       n.obj.traverse((o) => { if (o.isMesh) { meshes++; if (o.isSkinnedMesh) skinned++; } });
       return { type: n.cfg.type, pos: n.obj.position.toArray().map((v) => +v.toFixed(1)), size: sz.toArray().map((v) => +v.toFixed(2)), meshes, skinned, anims: n.actions ? Object.keys(n.actions) : [], wheels: n.wheels ? n.wheels.length : 0, wheelInfo: (n.wheels || []).map((w) => [+w.r.toFixed(2), w.o.children.length, w.o.position.toArray().map((v) => +v.toFixed(2))]) };
-    });
-  },
-  debugCrowdLineup() {
-    getCrowdTemplates().then((persons) => {
-      persons.forEach((tpl, i) => {
-        const o = cloneSkinned(tpl);
-        o.position.set(-6.5 + i * (13 / Math.max(1, persons.length - 1)), 0, 1.5);
-        arenaFrame.add(o);
-      });
     });
   },
   debugCamera(pos, target) { debugCam = pos ? [pos, target] : null; },
