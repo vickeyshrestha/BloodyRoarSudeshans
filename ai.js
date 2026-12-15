@@ -32,6 +32,15 @@
     brutal: { reactionTimeMs: 150, aggressionWeight: 0.66, blockChance: 0.74, whiffPunishChance: 0.85, comboLengthMax: 3, sidestepChance: 0.24, attackGapMs: 260, adapt: 1.0, beastIQ: 1.2 }
   };
   // Arcade ramp: each stage after Stage 1 gets a little sharper (the Stage 10 boss is fixed at Hard)
+  // Incoming projectiles (Dinesh's Ground Surge wave, Adheesh's Sovereign Blaze fireball): one roll
+  // per projectile picks guard / jump over / sidestep; whatever is left over it simply eats.
+  // The fireball flies at chest height, so its jump share goes to the guard instead.
+  const AI_PROJ = {
+    easy:   { block: 0.2,  jump: 0.15, side: 0.05 },
+    medium: { block: 0.3,  jump: 0.22, side: 0.08 },
+    hard:   { block: 0.37, jump: 0.27, side: 0.1 },
+    brutal: { block: 0.44, jump: 0.3,  side: 0.12 }
+  };
   const AI_STAGE_RAMP = { reactionTimeMs: -12, aggressionWeight: 0.03, blockChance: 0.03, whiffPunishChance: 0.04, attackGapMs: -25 };
   const SIM_HZ = 80; // fallback; the engine publishes window.GAME_SIM_HZ
 
@@ -159,6 +168,26 @@
     }
     if (m.recover > 0) m.recover--;
     m.t++;
+
+    // ---- incoming projectile: guard it, jump it, sidestep it, or (sometimes) just eat it ----
+    if (player.pwActive && player.pwPhase !== 1 && player.pwKind && Math.sign(cpu.x - player.pwX) === player.pwDir) {
+      let P = m.proj;
+      if (!P || player.pwT < P.lastT || P.kind !== player.pwKind) {
+        const C = AI_PROJ[env.difficulty] || AI_PROJ.medium;
+        const r = Math.random(), wave = player.pwKind === 'gsurge';
+        const block = C.block + (wave ? 0 : C.jump);
+        const mode = r < block ? 'block' : wave && r < block + C.jump ? 'jump' : r < block + (wave ? C.jump : 0) + C.side ? 'side' : 'none';
+        P = m.proj = { kind: player.pwKind, mode, lastT: player.pwT, lastX: player.pwX, v: 0, done: false };
+      }
+      P.v = Math.max(P.v * 0.5, Math.abs(player.pwX - P.lastX));
+      P.lastT = player.pwT; P.lastX = player.pwX;
+      const eta = (Math.abs(cpu.x - player.pwX) - 95) / Math.max(2, P.v);   // frames until it reaches the body
+      if (!busy && grounded && !P.done) {
+        if (P.mode === 'block' && eta < 26) { walk(-1); if (P.kind === 'gsurge') out.down = true; return out; }   // back (+ down for the low wave)
+        if (P.mode === 'jump' && eta <= 11 && eta >= 5) { P.done = true; out.up = true; return out; }
+        if (P.mode === 'side' && eta <= 20) { P.done = true; side(randi(24, 30)); return out; }
+      }
+    } else if (m.proj && !player.pwActive) m.proj = null;
 
     // ---- Beast Mode: save the gauge for a strategic moment ----
     // Urges are per second and add up; transforming point-blank launches the opponent across

@@ -5689,7 +5689,7 @@
   // ---- Tekken-style world camera ----
   let lastInFightClass = null;
   // Test hook (only with ?debug=1 in the URL)
-  if (/[?&]debug=1/.test(location.search)) window.__br = { get p1() { return p1; }, get p2() { return p2; }, get view() { return VIEW; }, get ladder() { return arcadeOpponents.map((f) => f.id); }, get stage() { return arcadeStage; }, get mode() { return gameMode; }, fin(k) { startFinisher(p1, p2, k); }, lowGuard(v) { dummyLowGuard = !!v; }, blockFx() { spawnBlockDust(p1.x + 34, p1.y - 130, -1); }, boxes() { return { hit: getActiveHitbox(p1), hurt: getHurtbox(p2), st: p1.state, t: p1.stateTimer, ox: p2.x, ost: p2.state, of: p2.facing, ob: p2.isBeast }; } };
+  if (/[?&]debug=1/.test(location.search)) window.__br = { get p1() { return p1; }, get p2() { return p2; }, get view() { return VIEW; }, get ladder() { return arcadeOpponents.map((f) => f.id); }, get stage() { return arcadeStage; }, get mode() { return gameMode; }, fin(k) { startFinisher(p1, p2, k); }, lowGuard(v) { dummyLowGuard = !!v; }, set practice(v) { practiceMode = !!v; }, blockFx() { spawnBlockDust(p1.x + 34, p1.y - 130, -1); }, boxes() { return { hit: getActiveHitbox(p1), hurt: getHurtbox(p2), st: p1.state, t: p1.stateTimer, ox: p2.x, ost: p2.state, of: p2.facing, ob: p2.isBeast }; } };
   function isFightView() {
     return (
       !!p1 &&

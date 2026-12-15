@@ -61,7 +61,7 @@ const NPC = {
   aria: { file: IS_MOBILE ? 'aria_md.glb' : 'aria_hd.glb', fwd: 'z', size: 1.66, pbr: true, anim: 'km_idle_combat_bounce', moveAnim: 'run', walkV: 3.4, actsLoop: true, fan: true,
     acts: ['km_cheer', 'km_jump_in_place', 'km_fist_pump', 'km_clap', 'shout', 'km_battle_cry', 'jump', 'km_taunt', 'km_victory', 'victory_celebration', 'km_point_forward', 'km_wave_hello', 'dance_05', 'cheer'] },
   // rigged armoured knight with sword clips (root motion stripped: the game walks him)
-  knight: { file: IS_MOBILE ? 'knight_md.glb' : 'knight_hd.glb', fwd: 'z', size: 1.95, pbr: true, anim: 'idle_sword', idleAlt: 'km_warrior_idle_b_sword', moveAnim: 'km_walk_forward_sword', walkV: 1.45, acts: ['km_attack_slash_sword', 'km_parry_riposte_sword', 'victory_celebration_sword'] },
+  knight: { file: IS_MOBILE ? 'knight_md.glb' : 'knight_hd.glb', fwd: 'z', size: 3.41, pbr: true, anim: 'idle_sword', idleAlt: 'km_warrior_idle_b_sword', moveAnim: 'km_walk_forward_sword', walkV: 2.5, acts: ['km_attack_slash_sword', 'km_parry_riposte_sword', 'victory_celebration_sword'] },
   // rigged witch (Ironhold Summit): glides about behind the fight and casts / brews / curses / cackles
   witch: { file: IS_MOBILE ? 'witch_md.glb' : 'witch_hd.glb', fwd: 'z', size: 1.72, pbr: true, anim: 'km_idle_breathe', idleAlt: 'km_idle_look_around', moveAnim: 'km_glide_walk', walkV: 0.93, castGlow: '#a24dff',
     acts: ['cast_a_spell', 'km_cast_circle_summon', 'km_cast_overhead_storm', 'km_dark_ritual', 'km_hex_brew_stir', 'km_curse_point', 'km_cackle', 'km_levitate_cast', 'km_raise_dead', 'km_hex_dance', 'km_soul_pull', 'km_drain_life', 'km_crow_call', 'km_dark_blessing'] },
@@ -70,7 +70,7 @@ const NPC = {
   lxh: { file: IS_MOBILE ? 'lxh_md.glb' : 'lxh_hd.glb', fwd: 'z', size: 1.68, pbr: true },
   // rigged samurai (own walk; Bento sword drills retargeted onto his skeleton) with a drawn katana in his
   // right hand (his own sheathed sword stays on the belt): practises kata inside the fence at Kyoto
-  samurai: { file: IS_MOBILE ? 'samurai_md.glb' : 'samurai_hd.glb', fwd: 'z', size: 1.75, pbr: true, anim: 'km_guard_high_idle', idleAlt: 'idle_sword', moveAnim: 'walk', walkV: 1.3, actsLoop: true,
+  samurai: { file: IS_MOBILE ? 'samurai_md.glb' : 'samurai_hd.glb', fwd: 'z', size: 3.06, pbr: true, anim: 'km_guard_high_idle', idleAlt: 'idle_sword', moveAnim: 'walk', walkV: 2.3, actsLoop: true,
     katana: { bone: 'RightHand', axis: [0.684, 0.267, -0.679], edge: [0.247, -0.960, -0.128], grip: [0.0346, 0.0414, 0.0407], unit: 100 },
     acts: ['km_attack_combo', 'km_attack_overhead', 'km_attack_slash', 'km_attack_thrust', 'km_rising_cut', 'km_spin_slash', 'km_lunge_thrust_2h', 'km_parry_riposte', 'km_block', 'km_attack_overhead', 'km_attack_combo', 'bow'] },
   // rigged dragonkin brawler (own walk; Bento clips retargeted): Ironhold Summit, beside the witch
@@ -99,8 +99,12 @@ const NPC = {
     acts: ['km_raise_dead', 'km_soul_pull', 'km_drain_life', 'km_curse_point', 'km_dark_ritual', 'km_cast_overhead_storm', 'km_hex_dance'] },
   // rigged vampire (own walk / run; sneak + witch dark-magic clips retargeted): Aldermoor Hollow, inside the
   // fence behind the fight, hunched and reaching toward the nearest fighter as if about to bite
-  vampire: { file: IS_MOBILE ? 'vampire_md.glb' : 'vampire_hd.glb', fwd: 'z', size: 1.85, pbr: true, anim: 'km_sneak_inplace', idleAlt: 'km_idle_look_around', moveAnim: 'walk', walkV: 1.3, runAnim: 'run', runV: 4.2,
+  vampire: { file: IS_MOBILE ? 'vampire_md.glb' : 'vampire_hd.glb', fwd: 'z', size: 3.24, pbr: true, anim: 'km_sneak_inplace', idleAlt: 'km_idle_look_around', moveAnim: 'walk', walkV: 2.3, runAnim: 'run', runV: 7.3,
     acts: ['km_drain_life', 'km_soul_pull', 'km_curse_point', 'km_cackle', 'km_taunt', 'km_drain_life', 'km_soul_pull'] },
+  // rigged witch tourist (own walk / run; cheer + held selfie / photo poses retargeted) with a phone in her
+  // right hand: Pacific Reef, follows the view behind the fence, snaps selfies and flash photos of the fight
+  tourist: { file: IS_MOBILE ? 'tourist_md.glb' : 'tourist_hd.glb', fwd: 'z', size: 1.68, pbr: true, anim: 'km_idle_relaxed', idleAlt: 'look_around', moveAnim: 'walk', walkV: 1.3, runAnim: 'run', runV: 4.2,
+    phone: 'RightHand', flash: true, acts: ['photo', 'selfie', 'photo', 'km_wave_hello', 'selfie', 'photo', 'km_point_forward', 'km_cheer'] },
   dog: { file: 'german_shepherd.glb', fwd: 'z', size: 1.15, anim: 'Idle', idleAlt: 'Sniff', moveAnim: 'Walk', walkV: 1.3, runAnim: 'Run', runV: 4.6 }
 };
 
@@ -126,8 +130,7 @@ const STAGES = [
     npcs: [
       { type: 'spaceMarine', mode: 'roam', x: [-9, 9], z: [-16.8, -15.2], speed: 1.4, burst: 2.0, turn: 1.8, pause: [5, 11], look: 0.2, faceArena: true },   // walks, jogs, salutes
       { type: 'aria', mode: 'roam', x: [-2, 2], z: [-15, -14.5], speed: 3.2, turn: 3.2, pause: [7, 13], look: 0.1, faceArena: true, followView: { r: [14.0, 14.5], off: 0, spread: 0.12, rejoin: 1.0, tight: true } },   // fan behind the fence, kept centred
-      { type: 'armoredTruck', mode: 'patrol', z: -11, x: [-13, 13], speed: 3.5 },
-      { type: 'jet', mode: 'flyby', y: 42, z: -120, speed: 70, every: [7, 13] }
+      { type: 'armoredTruck', mode: 'patrol', z: -11, x: [-13, 13], speed: 3.5 }
     ],
     weather: ['sunny', 'rain'], accent: '#ff2fd2'
   },
@@ -213,6 +216,8 @@ const STAGES = [
     pano: { file: 'pacific_reef', rot: 0.05, shift: -0.06, zoom: 1.4, sunU: 0.18 }, 
     props: [],
     npcs: [
+      // witch tourist behind the fence: walks / runs round to stay in the middle of the view, snapping photos
+      { type: 'tourist', mode: 'roam', x: [-2, 2], z: [-15, -14.5], speed: 1.4, turn: 2.2, pause: [6, 11], look: 0.1, faceArena: true, followView: { r: [14.2, 14.8], off: 0, spread: 0.12, rejoin: 1.0, tight: true, runFar: 3.0 } },
       // tall Christmas tree behind the fence, left of the spectators
       { type: 'xmasTree', mode: 'idle', pos: [Math.cos(-Math.PI / 2 - 0.6) * 17.5, 0, Math.sin(-Math.PI / 2 - 0.6) * 17.5] }
     ],
@@ -230,9 +235,10 @@ const STAGES = [
     // no spectators: the witch has the rampart to herself - inside the fence, ~10 m behind the fight
     // line, following the view round like the Stonehaven knight and working her spells at each stop
     npcs: [
-      { type: 'witch', mode: 'roam', x: [-2, 2], z: [-10.5, -9.5], speed: 0.9, turn: 1.0, pause: [5, 9], look: 0.1, faceArena: true, keepAway: 3.5, followView: { r: [9.5, 11], off: -0.2, spread: 0.12, rejoin: 1.0 } },
-      // dragonkin brawler on the other side of the view from the witch (keeps 3.5 m from her)
-      { type: 'dragonkin', mode: 'roam', x: [2.5, 5], z: [-10.5, -9.5], speed: 1.4, turn: 1.1, pause: [5, 9], look: 0.1, faceArena: true, keepAway: 3.5, followView: { r: [9.5, 11], off: 0.25, spread: 0.12, rejoin: 1.0 } }
+      // separate lanes so their paths never cross: the witch keeps the outer ring just inside the fence,
+      // a little left of the view; the dragonkin the inner ring, in the middle of the view
+      { type: 'witch', mode: 'roam', x: [-4, -2], z: [-12, -11.5], speed: 0.9, turn: 1.0, pause: [5, 9], look: 0.1, faceArena: true, keepAway: 3.5, followView: { r: [11.4, 12.2], off: -0.4, spread: 0.08, rejoin: 1.0, tight: true } },
+      { type: 'dragonkin', mode: 'roam', x: [-1, 1], z: [-9.8, -8.8], speed: 1.4, turn: 1.3, pause: [5, 9], look: 0.1, faceArena: true, keepAway: 3.5, followView: { r: [8.8, 9.8], off: 0, spread: 0.08, rejoin: 1.0, runFar: 2.6 } }
     ],
     crowd: false,
     weather: ['snow', 'snow', 'sunny'], accent: '#cfe3ff'
@@ -250,7 +256,7 @@ const STAGES = [
       // samurai drilling sword kata inside the fence, behind the dogs' run and kept clear of them
       // kunoichi walking and sprinting about behind the fence
       { type: 'kunoichi', mode: 'roam', x: [-9, 9], z: [-16.5, -15], speed: 1.5, burst: 2.2, turn: 2.4, pause: [1.5, 4.5], look: 0.3 },
-      { type: 'samurai', mode: 'roam', x: [-2, 2], z: [-10.5, -9.5], speed: 1.3, turn: 1.1, pause: [7, 12], look: 0.1, faceArena: true, keepAway: 3, followView: { r: [9.5, 11], off: 0, spread: 0.16, rejoin: 1.0 } }
+      { type: 'samurai', mode: 'roam', x: [-2, 2], z: [-10.5, -9.5], speed: 2.2, turn: 1.1, pause: [7, 12], look: 0.1, faceArena: true, keepAway: 3.5, followView: { r: [9.5, 11], off: 0, spread: 0.16, rejoin: 1.0 } }
     ],
     weather: ['sunny', 'rain'], accent: '#ff5a3c'
   },
@@ -284,8 +290,7 @@ const STAGES = [
       { type: 'tank', mode: 'patrol', z: -11, x: [-13, 13], speed: 2.6 },
       { type: 'excavator', mode: 'idle', pos: [-13, 0, -15], heading: 0.5 },
       { type: 'armoredTruck', mode: 'patrol', z: -17, x: [-20, 20], speed: 5, startDir: -1 },
-      { type: 'chopper', mode: 'orbit', center: [20, 30, -90], radius: [55, 20], speed: 0.15 },
-      { type: 'jet', mode: 'flyby', y: 55, z: -200, speed: 95, every: [8, 14] }
+      { type: 'chopper', mode: 'orbit', center: [20, 30, -90], radius: [55, 20], speed: 0.15 }
     ],
     weather: ['rain', 'rain', 'sunny'], accent: '#d6c19a'
   },
@@ -304,7 +309,7 @@ const STAGES = [
       { type: 'rhino', mode: 'patrol', front: true, z: -18.5, x: [-14, 10], speed: 1.6, startDir: -1 },
       { type: 'rhino', mode: 'patrol', front: true, z: -22, x: [-8, 14], speed: 1.9 },
       // vampire stalking the fight from ~8.5 m behind it (inside the fence), kept in the middle of the view
-      { type: 'vampire', mode: 'roam', x: [-2, 2], z: [-9, -8], speed: 1.3, turn: 1.6, pause: [5, 9], look: 0.05, faceArena: true, stalk: true, followView: { r: [8, 9], off: 0, spread: 0.14, rejoin: 1.0, runFar: 3.0 } }
+      { type: 'vampire', mode: 'roam', x: [-2, 2], z: [-9, -8], speed: 2.2, turn: 1.6, pause: [5, 9], look: 0.05, faceArena: true, stalk: true, followView: { r: [8, 9], off: 0, spread: 0.14, rejoin: 1.0, runFar: 3.0 } }
     ],
     crowd: false,
     weather: ['sunny'], accent: '#9fb2ff'
@@ -322,7 +327,7 @@ const STAGES = [
       // the knight stays inside the fence but ~10 m behind the fight line (never near the fighters);
       // like the Raptor Ridge T-rex he walks round to stay in the middle of the view when the arena
       // turns, and at each stop faces the fight and runs a sword drill (slash / parry / flourish)
-      { type: 'knight', mode: 'roam', x: [-2, 2], z: [-10.5, -9.5], speed: 1.45, turn: 1.1, pause: [4.5, 8], look: 0.12, faceArena: true, keepAway: 8, followView: { r: [9.5, 11], off: 0, spread: 0.16, rejoin: 1.0 } }
+      { type: 'knight', mode: 'roam', x: [-2, 2], z: [-10.5, -9.5], speed: 2.5, turn: 1.1, pause: [4.5, 8], look: 0.12, faceArena: true, keepAway: 8, followView: { r: [9.5, 11], off: 0, spread: 0.16, rejoin: 1.0 } }
     ],
     crowd: false,
     weather: ['sunny', 'rain'], accent: '#e0c27a'
@@ -2737,6 +2742,18 @@ function mountKatana(bone, k) {
   return sw;
 }
 
+// Phone held in a hand bone (bone space is cm on these rigs): dark slab with a lit screen
+function mountPhone(bone) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.155, 0.009), new THREE.MeshStandardMaterial({ color: '#15171c', metalness: 0.4, roughness: 0.35 }));
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.066, 0.14), new THREE.MeshBasicMaterial({ color: '#9fd4ff' }));
+  scr.position.z = 0.0048; body.add(scr);
+  g.add(body);
+  g.position.set(0, 6, 2); g.scale.setScalar(100);
+  bone.add(g);
+  return g;
+}
+
 // Fliers are far away: their shadows would never land in the arena
 const NPC_SHINY = new Set(['roadRoller', 'tank', 't34', 'excavator', 'utilityTruck', 'armoredTruck', 'chopper', 'jet']);
 const NPC_NO_SHADOW = new Set(['jet', 'chopper', 'crystalDragon', 'violetDragon', 'shadowDragon', 'sanctumDragon']);
@@ -2795,6 +2812,8 @@ async function spawnNPC(cfg, ctx) {
       o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
     });
   }
+  if (def.phone) { let bone = null; model.traverse((o) => { if (o.name === def.phone) bone = o; }); if (bone) mountPhone(bone); }
+  if (def.flash) { inst.glow = new THREE.PointLight('#ffffff', 0, 9, 2); inst.glow.position.set(0, def.size * 0.95, 0.8); holder.add(inst.glow); }
   if (def.katana) {
     let bone = null; model.traverse((o) => { if (o.name === def.katana.bone) bone = o; });
     if (bone) mountKatana(bone, def.katana);
@@ -3741,7 +3760,10 @@ function updateRoam(n, dt) {
       }
     }
     if (d.fan) updateFanFace(n, R, dt);
-    if (n.glow) {
+    if (n.glow && d.flash) {   // camera flash: quick double blink while she holds the photo pose
+      const ph = R.actFor === 'photo' && n.t >= R.actAt && n.t < R.actUntil ? (n.t - R.actAt) % 1.4 : 9;
+      n.glow.intensity = ph > 0.9 && ph < 0.96 ? 6 : ph > 1.02 && ph < 1.06 ? 4 : 0;
+    } else if (n.glow) {
       const casting = R.actFor !== undefined && n.t >= R.actAt && n.t < R.actUntil && !/cackle|crow_call/.test(R.actFor);
       const goal = casting ? 0.9 + Math.sin(n.t * 9) * 0.3 + Math.sin(n.t * 23) * 0.12 : 0;
       n.glow.intensity += (goal - n.glow.intensity) * Math.min(1, dt * 4);
