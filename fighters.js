@@ -484,7 +484,7 @@ function getFighterById(id) {
 // Actions: '' (idle), '_punch', '_kick' for both 'human' and 'beast' forms
 const SPRITE_CACHE = {};
 const SPRITE_BITMAPS = new WeakMap();
-const SPRITE_VERSION = '25';
+const SPRITE_VERSION = '26';
 
 // Pre-decoded ImageBitmaps are kept only for the two fighters in the current match plus shared
 // (non-fighter) sprites. Decoding all ~440 sprites up front pins ~285 MB of pixels, which gets the
