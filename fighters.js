@@ -964,6 +964,7 @@ const BEAST_FINISHERS = {
   //           a spinning rising climb with a flurry of claw slashes that drags the opponent up, launches
   tornado: { su: 7, act: 18, rec: 12, hits: 3, tick: 5, leap: -12.5, drive: 3.4, range: 128, height: 250, top: 262, reachDash: 70,
              dmgTick: [3, 0.3], dmgFinal: [8, 0.8], launchVx: 6, launchVy: -13, launch: 60, stop: 8,
+             freeze: 16,   // 0.2 s fighters-only hold on every connecting claw (hit or guard), like the others
              name: 'TORNADO CLAW!', color: '#d8e6ff' },
   //  hishou: Vickey's Black Panther Soaring Kick (beast chain, 3rd input a kick) - springs off the
   //          floor into a fast diagonal straight-legged flying kick; one heavy hit, big launch
