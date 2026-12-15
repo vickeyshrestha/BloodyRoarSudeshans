@@ -318,6 +318,7 @@ const FIGHTERS = [
     // human walk: a 14-frame guard-up stride cycle (_walk01.._walk14). dist = world px one full cycle
     // covers, so the feet stay planted at any speed; walking backwards plays it in reverse
     walkCycle: { frames: 14, dist: 145 },
+    beastWalkCycle: { frames: 14, dist: 121 },   // Monkey stride (_walk01.._walk14, beast form)
     // Monkey: 14-pose Muay Thai beast sheet + 8 special poses. Beast branching chain (60-frame window,
     // confirmed contact): 3rd input a KICK -> Tiger Kick (3 flying knees), a PUNCH -> Screw Upper
     // (5-hit spinning uppercut that raises a sky-high tornado). Every hit freezes both fighters 0.2 s
@@ -352,6 +353,7 @@ const FIGHTERS = [
     beastSheet: true,
     drillTalon: true,
     beastExtra: ['_hit', '_drill_up', '_drill_dive'],
+    walkCycle: { frames: 14, dist: 126 },   // human guard-up stride (_walk01.._walk14)
     beastName: 'Bee',
     portraitSrc: 'assets/Sunmaya.jpg',
     desc: 'Acrobatic kick-boxer whose Bee form chains strikes into a spinning Drill Talon dive.',
