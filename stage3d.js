@@ -97,6 +97,10 @@ const NPC = {
   // rigged mummy (own walk / run; witch dark-magic clips retargeted): Bonegate Crypt, follows the view
   mummy: { file: IS_MOBILE ? 'mummy_md.glb' : 'mummy_hd.glb', fwd: 'z', size: 1.85, pbr: true, anim: 'km_idle_breathe', idleAlt: 'km_idle_look_around', moveAnim: 'walk', walkV: 1.3, runAnim: 'run', runV: 4.2,
     acts: ['km_raise_dead', 'km_soul_pull', 'km_drain_life', 'km_curse_point', 'km_dark_ritual', 'km_cast_overhead_storm', 'km_hex_dance'] },
+  // rigged vampire (own walk / run; sneak + witch dark-magic clips retargeted): Aldermoor Hollow, inside the
+  // fence behind the fight, hunched and reaching toward the nearest fighter as if about to bite
+  vampire: { file: IS_MOBILE ? 'vampire_md.glb' : 'vampire_hd.glb', fwd: 'z', size: 1.85, pbr: true, anim: 'km_sneak_inplace', idleAlt: 'km_idle_look_around', moveAnim: 'walk', walkV: 1.3, runAnim: 'run', runV: 4.2,
+    acts: ['km_drain_life', 'km_soul_pull', 'km_curse_point', 'km_cackle', 'km_taunt', 'km_drain_life', 'km_soul_pull'] },
   dog: { file: 'german_shepherd.glb', fwd: 'z', size: 1.15, anim: 'Idle', idleAlt: 'Sniff', moveAnim: 'Walk', walkV: 1.3, runAnim: 'Run', runV: 4.6 }
 };
 
@@ -298,7 +302,9 @@ const STAGES = [
     npcs: [
       { type: 'rhino', mode: 'patrol', front: true, z: -15.5, x: [-12, 12], speed: 2.2 },
       { type: 'rhino', mode: 'patrol', front: true, z: -18.5, x: [-14, 10], speed: 1.6, startDir: -1 },
-      { type: 'rhino', mode: 'patrol', front: true, z: -22, x: [-8, 14], speed: 1.9 }
+      { type: 'rhino', mode: 'patrol', front: true, z: -22, x: [-8, 14], speed: 1.9 },
+      // vampire stalking the fight from ~8.5 m behind it (inside the fence), kept in the middle of the view
+      { type: 'vampire', mode: 'roam', x: [-2, 2], z: [-9, -8], speed: 1.3, turn: 1.6, pause: [5, 9], look: 0.05, faceArena: true, stalk: true, followView: { r: [8, 9], off: 0, spread: 0.14, rejoin: 1.0, runFar: 3.0 } }
     ],
     crowd: false,
     weather: ['sunny'], accent: '#9fb2ff'
@@ -3640,7 +3646,12 @@ function updateRoam(n, dt) {
     const look = c.look ?? 0.2;
     if (c.faceArena) {
       // stand facing the fight (small glances aside)
-      let dr = Math.atan2(-o.position.x, -o.position.z) + Math.sin(n.t * 0.4 + R.seed) * look - o.rotation.y;
+      let fx = 0, fz = 0;
+      if (c.stalk) {   // face the nearer fighter (his prey) instead of the arena centre
+        let best = 1e9;
+        for (const f of fighterState) { if (!f.on) continue; const w = arenaToWorld(f.x, 0); const d = Math.hypot(w.x - o.position.x, w.z - o.position.z); if (d < best) { best = d; fx = w.x; fz = w.z; } }
+      }
+      let dr = Math.atan2(fx - o.position.x, fz - o.position.z) + Math.sin(n.t * 0.4 + R.seed) * look - o.rotation.y;
       dr = Math.atan2(Math.sin(dr), Math.cos(dr));
       o.rotation.y += Math.max(-1.2 * dt, Math.min(1.2 * dt, dr));
     } else o.rotation.y += Math.sin(n.t * (0.5 + look * 1.5) + R.seed) * dt * look;
