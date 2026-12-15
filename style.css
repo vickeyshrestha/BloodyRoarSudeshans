@@ -2846,3 +2846,16 @@ body.versus-match #hud-score-box { display: none; }
   .arcade-intro-banner { width: 100%; max-height: none; }
   .arcade-intro-prompt { font-size: 13px; }
 }
+
+/* Final Boss reveal video (arcade, before Stage 10): same framing as the launch prologue - the whole
+   16:9 frame centred on black, full width in portrait */
+.boss-video-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+  cursor: pointer;
+}

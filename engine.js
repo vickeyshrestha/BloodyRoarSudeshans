@@ -234,7 +234,6 @@
   const storyScreen = document.getElementById('story-screen');
   const selectScreen = document.getElementById('select-screen');
   const vsScreen = document.getElementById('vs-screen');
-  const bossChallengeScreen = document.getElementById('boss-challenge-screen');
   const victoryScreen = document.getElementById('victory-screen');
   const creditsCutscene = document.getElementById('credits-cutscene');
   const pauseScreen = document.getElementById('pause-screen');
@@ -320,8 +319,6 @@
   const btnStoryMenu = document.getElementById('btn-story-menu');
   const btnConfirmFighter = document.getElementById('btn-confirm-fighter');
   const btnSelectMenu = document.getElementById('btn-select-menu');
-  const btnAcceptChallenge = document.getElementById('btn-accept-challenge');
-  const btnBossMenu = document.getElementById('btn-boss-menu');
   const btnPause = document.getElementById('btn-pause');
   const btnPauseResume = document.getElementById('btn-pause-resume');
   const btnPauseOptions = document.getElementById('btn-pause-options');
@@ -730,7 +727,7 @@
       return;
     }
     if (PAD_FIGHT_MODES.includes(gameMode) || gameMode === 'POST_MATCH_BANNER') return;
-    if (['TITLE', 'ARCADE_INTRO', 'STORY', 'SELECT', 'STAGE_SELECT', 'VS', 'BOSS_INTRO'].includes(gameMode)) {
+    if (['TITLE', 'ARCADE_INTRO', 'STORY', 'SELECT', 'STAGE_SELECT', 'VS', 'BOSS_VIDEO'].includes(gameMode)) {
       handleMenuKey(code);
       return;
     }
@@ -824,8 +821,8 @@
       handleStageSelectKey(code);
     } else if (gameMode === 'VS' && (code === 'Enter' || code === 'Space')) {
       vsTimer = 1;
-    } else if (gameMode === 'BOSS_INTRO' && (code === 'Enter' || code === 'Space')) {
-      acceptBossChallenge();
+    } else if (gameMode === 'BOSS_VIDEO' && bossVideoCanSkip && (code === 'Enter' || code === 'Space' || code === 'Escape')) {
+      finishBossVideo();
     }
   }
 
@@ -1000,20 +997,6 @@
   btnStoryMenu.addEventListener('click', goToMenu);
   btnConfirmFighter.addEventListener('click', startMatchFromSelect);
   btnSelectMenu.addEventListener('click', goToMenu);
-  btnAcceptChallenge.addEventListener('click', acceptBossChallenge);
-  btnBossMenu.addEventListener('click', () => {
-    SoundFX.playTransform(p2.data.id);
-    btnBossMenu.disabled = true;
-    btnBossMenu.textContent = 'NO ESCAPE!';
-    const quoteEl = document.getElementById('boss-challenge-quote');
-    if (quoteEl) {
-      quoteEl.textContent = '"TOO LATE!! You signed the 2060 BS canteen pact—you face the Boss anyway!"';
-      quoteEl.style.color = '#ffd700';
-    }
-    setTimeout(() => {
-      acceptBossChallenge();
-    }, 1400);
-  });
   btnPause.addEventListener('click', togglePause);
   btnPauseResume.addEventListener('click', togglePause);
   if (btnPauseOptions) btnPauseOptions.addEventListener('click', () => openOptions(true));
@@ -1430,7 +1413,6 @@
       selectScreen,
       vsScreen,
       stageSelectScreen,
-      bossChallengeScreen,
       victoryScreen,
       creditsCutscene,
       pauseScreen
@@ -1740,34 +1722,75 @@
       .replace(/>/g, '&gt;');
   }
 
-  function showBossChallenge() {
-    SoundFX.startBossBGM();
-    gameMode = 'BOSS_INTRO';
-    btnBossMenu.disabled = false;
-    btnBossMenu.textContent = 'RUN AWAY';
-    const quoteEl = document.getElementById('boss-challenge-quote');
-    quoteEl.style.color = '';
-    const bossQuotes = [
-      '"I coded this game, so I definitely rigged my own hitboxes!"',
-      '"Still undefeated since 2004 canteen lunch. Prepare to get clawed!"',
-      '"You beat the others... now face the Creator, Director & Stunt Double!"'
-    ];
-    quoteEl.textContent = bossQuotes[Math.floor(Math.random() * bossQuotes.length)];
-    const bossCanvas = document.getElementById('boss-challenge-canvas');
-    drawPortrait(bossCanvas, p2.data, false);
+  // Final Boss reveal: a full-screen video between Stage 9 and Stage 10, before the arena loads and
+  // the VS cards show. Ends on its own (or SKIP / Enter / Esc / pad A or B after a short guard)
+  const bossVideoScreen = document.getElementById('boss-video-screen');
+  const bossVideo = document.getElementById('boss-video');
+  const bossVideoHint = document.getElementById('boss-video-hint');
+  const btnSkipBossVideo = document.getElementById('btn-skip-boss-video');
+  const BOSS_VIDEO_SRC = 'assets/final_boss.mp4?v=1';
+  let bossVideoDone = null;
+  let bossVideoCanSkip = false;
+
+  function setBossVideoHint(kind) {
+    if (!bossVideoHint) return;
+    if (!kind) { bossVideoHint.classList.add('hidden'); return; }
+    bossVideoHint.textContent = kind === 'sound' ? 'TAP FOR SOUND' : 'TAP TO PLAY';
+    bossVideoHint.classList.remove('hidden');
+  }
+
+  function playBossVideo(onDone) {
+    if (!bossVideoScreen || !bossVideo) { onDone(); return; }
+    gameMode = 'BOSS_VIDEO';
+    bossVideoDone = onDone;
+    bossVideoCanSkip = false;
+    setTimeout(() => { bossVideoCanSkip = true; }, 1000);   // a mashed attack button can't skip it at once
     hudEl.classList.add('hidden');
-    showOnlyScreen(bossChallengeScreen);
-    SoundFX.playTransform(p2.data.id);
+    SoundFX.stopBGM();   // silence the music under the video (the boss theme starts with the fight)
+    bossVideoScreen.classList.remove('hidden');
+    if (bossVideo.getAttribute('src') !== BOSS_VIDEO_SRC) bossVideo.setAttribute('src', BOSS_VIDEO_SRC);
+    try { bossVideo.currentTime = 0; } catch {}
+    bossVideo.muted = false;
+    setBossVideoHint(null);
+    const pr = bossVideo.play();
+    if (pr && pr.catch) pr.catch(() => {
+      // sound refused (no recent gesture on some phones): play muted and offer a tap for sound
+      bossVideo.muted = true;
+      bossVideo.play().then(() => setBossVideoHint('sound')).catch(() => setBossVideoHint('play'));
+    });
   }
 
-  function acceptBossChallenge() {
-    SoundFX.playMenuConfirm();
-    SoundFX.startBossBGM();
-    startRound();
+  function finishBossVideo() {
+    if (!bossVideoDone) return;
+    const done = bossVideoDone;
+    bossVideoDone = null;
+    bossVideo.pause();
+    setBossVideoHint(null);
+    bossVideoScreen.classList.add('hidden');
+    done();
   }
 
-  document.addEventListener('pointerdown', () => SoundFX.resumeCurrentBGM(), { passive: true });
-  document.addEventListener('keydown', () => SoundFX.resumeCurrentBGM());
+  if (bossVideo) {
+    bossVideo.addEventListener('ended', finishBossVideo);
+    bossVideo.addEventListener('error', finishBossVideo);
+  }
+  if (btnSkipBossVideo) btnSkipBossVideo.addEventListener('click', (e) => { e.stopPropagation(); finishBossVideo(); });
+  if (bossVideoScreen) {
+    // taps on the video only wake sound / playback; the SKIP button skips
+    bossVideoScreen.addEventListener('pointerdown', (e) => {
+      if (btnSkipBossVideo && btnSkipBossVideo.contains(e.target)) return;
+      if (bossVideo.muted || bossVideo.paused) {
+        bossVideo.muted = false;
+        const pr = bossVideo.play();
+        if (pr && pr.catch) pr.catch(() => { bossVideo.muted = true; bossVideo.play().catch(() => {}); });
+        setBossVideoHint(null);
+      }
+    });
+  }
+
+  // (not under the Final Boss video: its own audio plays alone)
+  document.addEventListener('pointerdown', () => { if (gameMode !== 'BOSS_VIDEO') SoundFX.resumeCurrentBGM(); }, { passive: true });
+  document.addEventListener('keydown', () => { if (gameMode !== 'BOSS_VIDEO') SoundFX.resumeCurrentBGM(); });
 
   function goToStory() {
     SoundFX.startBGM();
@@ -4912,7 +4935,10 @@
           SoundFX.playWin();
           postMatchCallback = () => {
             arcadeStage++;
-            startMatch(p1.data, arcadeOpponents[arcadeStage - 1]);
+            const go = () => startMatch(p1.data, arcadeOpponents[arcadeStage - 1]);
+            // the Final Boss reveal plays first, before the last arena loads and the VS cards show
+            if (arcadeStage === ARCADE_FINAL) playBossVideo(go);
+            else go();
           };
           return;
         }
@@ -5841,7 +5867,7 @@
   // ---- Tekken-style world camera ----
   let lastInFightClass = null;
   // Test hook (only with ?debug=1 in the URL)
-  if (/[?&]debug=1/.test(location.search)) window.__br = { get p1() { return p1; }, get p2() { return p2; }, get view() { return VIEW; }, get ladder() { return arcadeOpponents.map((f) => f.id); }, get stage() { return arcadeStage; }, get mode() { return gameMode; }, fin(k) { startFinisher(p1, p2, k); }, lowGuard(v) { dummyLowGuard = !!v; }, set practice(v) { practiceMode = !!v; }, blockFx() { spawnBlockDust(p1.x + 34, p1.y - 130, -1); }, boxes() { return { hit: getActiveHitbox(p1), hurt: getHurtbox(p2), st: p1.state, t: p1.stateTimer, ox: p2.x, ost: p2.state, of: p2.facing, ob: p2.isBeast }; } };
+  if (/[?&]debug=1/.test(location.search)) window.__br = { get p1() { return p1; }, get p2() { return p2; }, get view() { return VIEW; }, get ladder() { return arcadeOpponents.map((f) => f.id); }, get stage() { return arcadeStage; }, set stage(v) { arcadeStage = v; }, get mode() { return gameMode; }, fin(k) { startFinisher(p1, p2, k); }, lowGuard(v) { dummyLowGuard = !!v; }, set practice(v) { practiceMode = !!v; }, blockFx() { spawnBlockDust(p1.x + 34, p1.y - 130, -1); }, boxes() { return { hit: getActiveHitbox(p1), hurt: getHurtbox(p2), st: p1.state, t: p1.stateTimer, ox: p2.x, ost: p2.state, of: p2.facing, ob: p2.isBeast }; } };
   function isFightView() {
     return (
       !!p1 &&
@@ -6020,7 +6046,7 @@
     const S3 = stage3d();
     if (!S3) return;
     let m = 'menu';
-    if (gameMode === 'VS' || gameMode === 'BOSS_INTRO') m = 'intro';
+    if (gameMode === 'VS') m = 'intro';
     else if (gameMode === 'FIGHT' || gameMode === 'ROUND_INTRO') m = 'fight';
     else if (gameMode === 'ROUND_END' || gameMode === 'POST_MATCH_BANNER' || gameMode === 'MATCH_END' || gameMode === 'VICTORY_CUTSCENE') m = 'ko';
     S3.setMode(m);
@@ -6276,8 +6302,8 @@
       // hold the VS cards until the new arena is on screen (slow connections)
       if (vsTimer <= 0 && !onlineRole && document.body.classList.contains('stage-swapping')) vsTimer = 1;
       if (vsTimer <= 0) {
-        if (arcadeStage === ARCADE_FINAL) showBossChallenge();
-        else startRound();
+        if (arcadeStage === ARCADE_FINAL) SoundFX.startBossBGM();   // the boss theme kicks in for the fight
+        startRound();
       }
     }
 
@@ -6372,7 +6398,7 @@
     }
     updateViewCamera();
     // Portrait phones: during a fight the screen splits into game view (top) + control deck (bottom)
-    const inFight = isFightView() || gameMode === 'VS' || gameMode === 'BOSS_INTRO';
+    const inFight = isFightView() || gameMode === 'VS';
     if (inFight !== lastInFightClass) { lastInFightClass = inFight; document.body.classList.toggle('in-fight', inFight); }
     syncStage3D();
     ctx.save();
