@@ -3282,7 +3282,8 @@
       const cfg = BEAST_FINISHERS[kind];
       // Hurricane Kick: the 4th rotation is the finisher kick whatever connected before it
       const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' || kind === 'btiger' ? (fighter.finSeg || 0) >= 2 : kind === 'screw' || kind === 'blaze' || kind === 'beak' ? (fighter.finSeg || 0) >= 4 : kind === 'slap' ? (fighter.finSeg || 0) >= 7 : kind === 'zane' || kind === 'mdrill' || kind === 'kungfu' || kind === 'ascent' ? (fighter.finSeg || 0) >= 4 : kind === 'whirl' ? (fighter.finSeg || 0) >= 5 : kind === 'snare' ? (fighter.finSeg || 0) >= 3 : kind === 'bloom' ? (fighter.finSeg || 0) >= 4 : kind === 'cyclone' ? (fighter.finSeg || 0) >= 2 : kind === 'volley' ? (fighter.finSeg || 0) >= 7 : (fighter.finHits || 0) >= cfg.hits - 1;
-      const d = final ? cfg.dmgFinal : cfg.dmgTick;
+      // (a config without one of the two - a projectile special - falls back to the other / its dmg)
+      const d = (final ? cfg.dmgFinal : cfg.dmgTick) || cfg.dmgFinal || cfg.dmgTick || cfg.dmg || [0, 0];
       let damage = Math.max(2, Math.round((d[0] + pwr * d[1]) * formMult));
       if (cfg.split) {
         // a single big hit split over `hits` connecting strikes: the shares always add up to the old total
@@ -5937,7 +5938,22 @@
     if (GP) GP.clearJust();
   }
 
+  // a bug in one frame is logged (once per message) and the game carries on instead of freezing
+  const loopErrorsSeen = new Set();
+  function reportLoopError(err) {
+    const k = String(err && err.message);
+    if (loopErrorsSeen.has(k)) return;
+    loopErrorsSeen.add(k);
+    console.error('[game loop]', err);
+  }
   function loop(now) {
+    requestAnimationFrame(loop);   // scheduled first: an exception below can no longer end the loop
+    try { loopBody(now); } catch (err) {
+      reportLoopError(err);
+      if (ctx.reset) ctx.reset();   // a draw that threw mid-way left ctx.save()s open
+    }
+  }
+  function loopBody(now) {
     if (GP && GP.enabled) GP.poll(handlePadMenu, handlePadStart);
     // Fixed 60 Hz simulation on every device: low frame rates no longer cause slow motion and
     // high-refresh monitors (120/144 Hz) no longer speed the fight up
@@ -5951,7 +5967,7 @@
       const stepMs = koSlowMoTimer > 0 ? baseStepMs * 3.0 : baseStepMs;
       // Up to 8 catch-up steps: real-time speed holds down to ~10 fps (no slow motion on weak phones)
       while (mobileAccumulator >= stepMs - 0.5 && steps < 8) {
-        stepSimulation();
+        try { stepSimulation(); } catch (err) { reportLoopError(err); }
         mobileAccumulator -= stepMs;
         if (mobileAccumulator < 0) mobileAccumulator = 0;
         steps++;
@@ -6010,7 +6026,6 @@
     }
     ctx.restore();
 
-    requestAnimationFrame(loop);
   }
 
   function drawTrophyCutscene(ctx, winner, time) {

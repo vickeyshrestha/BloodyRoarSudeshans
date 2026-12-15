@@ -791,7 +791,7 @@ const BEAST_FINISHERS = {
   //          The wave rides on its owner (pw* fields), so rollback snapshots carry it. The body
   //          itself never has a hitbox (su is never reached)
   gsurge: { su: 999, act: 0, rec: 0, hits: 1, reachDash: 9999, back: 14.2, backT: 40, slamAt: 48, fireAt: 56, total: 104,
-            speed0: 2.4, accel: 0.22, speed: 15, life: 160, dmg: [12, 1.0], chip: 0.25, freeze: 16, launchVx: 14, launchVy: -7,
+            speed0: 2.4, accel: 0.22, speed: 15, life: 160, dmg: [12, 1.0], dmgTick: [12, 1.0], dmgFinal: [12, 1.0], range: 0, height: 0, chip: 0.25, freeze: 16, launchVx: 14, launchVy: -7,
             name: 'GROUND SURGE!', color: '#ffd36b' },
   //  snare: Anita's Boot Snare (human chain, 3rd strike a KICK) - 4 chained kicks (front snap, high
   //         kick, chambered high kick, flying kick), one per `tick` landing `hitAt` in after its
