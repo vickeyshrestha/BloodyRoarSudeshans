@@ -87,8 +87,6 @@ const NPC = {
 
 // 3D spectators (static scans brought to life procedurally). split: one person per mesh.
 const CROWD_SOURCES = [
-  { file: 'people_group.glb', h: 1.74, split: true },
-  { file: 'kids_group.glb', h: 1.32, split: true },
   { file: 'ai_girl.glb', h: 1.66 },
   { file: 'dn.glb', h: 1.7 },
   { file: 'lxh.glb', h: 1.68 },
