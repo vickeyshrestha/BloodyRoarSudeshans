@@ -443,7 +443,7 @@
     'comboDisplayTimer', 'hitstunFrames', 'knockdownFrames', 'launchFrames', 'blockRecoil',
     'holdingBack', 'holdingDown', 'chainStep', 'beeChain', 'beeChainTimer', 'beeQueued',
     'drillHits', 'drillInvuln', 'finKind', 'finSeg', 'finHits', 'finTick', 'finDash', 'finLand',
-    'slamLanded', 'slamFrame', 'zT', 'zPhase', 'airAtk', 'airVx', 'drillGrind', 'drillTick', 'lastSideDir', 'prevSideBtn', 'sidewalking', 'ascLand', 'ascBlocked', 'volleyAir', 'volleyLand', 'pwActive', 'pwX', 'pwDir', 'pwT', 'pwPhase', 'wallBounce', 'juggle',
+    'slamLanded', 'slamFrame', 'zT', 'zPhase', 'airAtk', 'airVx', 'drillGrind', 'drillTick', 'lastSideDir', 'prevSideBtn', 'sidewalking', 'ascLand', 'ascBlocked', 'volleyAir', 'volleyLand', 'pwActive', 'pwX', 'pwDir', 'pwT', 'pwPhase', 'wallBounce', 'juggle', 'koFree',
     'prevInputMask', 'isCPU', 'aiCooldown', 'aiAction', 'aiReactionTimer', 'aiSideFrames'
   ];
 
@@ -2058,7 +2058,7 @@
       card.style.setProperty('--sky-mid', st.sky[1]);
       card.style.setProperty('--sky-low', st.sky[2]);
       card.style.setProperty('--accent', st.accent);
-      if (st.id) card.style.setProperty('--thumb', `url(assets/stage_thumbs/${st.id}.webp)`);
+      if (st.id) card.style.setProperty('--thumb', `url(assets/stage_thumbs/${st.id}.webp?v=20261214)`);
       card.innerHTML = `<span class="stage-card-num">${String(i + 1).padStart(2, '0')}</span><span class="stage-card-name">${escapeHtml(st.name)}</span><span class="stage-card-tag">${escapeHtml(st.tag)}</span>`;
       card.addEventListener('click', () => {
         if (stageSelectCtx && stageSelectCtx.readonly) return;
@@ -2312,6 +2312,7 @@
       f.beastGauge = practiceMode && idx === 0 ? 100 : 0; // practice: beast bar full (drains as usual)
       f.isBeast = false;
       f.state = 'idle';
+      f.koFree = false;
       f.stateFrame = 0;
       f.walkFrame = 0;
       f.hasHitThisAttack = false;
@@ -3487,14 +3488,14 @@
 
     if (f.state === 'knockdown') {
       f.knockdownFrames = (f.knockdownFrames || 0) - 1;
-      if (f.knockdownFrames <= 0) f.state = 'idle';
+      if (f.knockdownFrames <= 0) { f.state = 'idle'; f.facing = opponent.x >= f.x ? 1 : -1; }
       return;
     }
     if (f.state === 'hitstun') {
       f.beeChain = 0;
       f.chainStep = 0;
       f.hitstunFrames--;
-      if (f.hitstunFrames <= 0) f.state = 'idle';
+      if (f.hitstunFrames <= 0) { f.state = 'idle'; f.facing = opponent.x >= f.x ? 1 : -1; }
       return;
     }
     if (f.state === 'transform') {
@@ -3522,6 +3523,9 @@
     ) {
       const spec = getAttackSpec(f, f.state);
       f.stateFrame++;
+      // the opponent crossed over (jumped over / was jumped over) mid-strike: turn and keep swinging at them
+      // (a few px of dead zone so two fighters stacked on the same spot don't flicker)
+      if (Math.abs(opponent.x - f.x) > 12) f.facing = opponent.x >= f.x ? 1 : -1;
 
       if (
         !f.hasHitThisAttack &&
@@ -3989,7 +3993,8 @@
     attacker.hasHitThisAttack = true;
     // Chain fighters: this normal strike connected (hit OR block) -> it counts toward the 1-2-3 chain
     // standing and jump strikes count toward the 3-hit special; crouching strikes never do
-    if (chainType(attacker) && !rangedChain(attacker) && /^(punch|kick)$/.test(attacker.state)) {
+    const chainStrike = !!chainType(attacker) && !rangedChain(attacker) && /^(punch|kick)$/.test(attacker.state);
+    if (chainStrike) {
       attacker.beeChain = Math.min(2, (attacker.beeChain || 0) + 1);
       attacker.beeChainTimer = CHAIN_WINDOW;   // the next hit must be thrown within 2 s, or it counts as hit 1 again
     }
@@ -4054,8 +4059,10 @@
       // jump-in on a crouching fighter: big advantage, the attacker lands and recovers well before them
       if (attacker.airAtk && defenderCrouching) defender.hitstunFrames += 22;
       defender.hitFlash = 6;
-      defender.vx = attacker.facing * spec.knockback;
-      if (spec.heavy) defender.vy = -2.4;
+      // a chain-building strike only nudges them: knocked out of reach, the 2nd / 3rd strike would whiff
+      // and the special (Body Slam, Boot Snare...) could never come out
+      defender.vx = attacker.facing * (chainStrike && !attacker.airAtk ? Math.min(spec.knockback, 1.4) : spec.knockback);
+      if (spec.heavy && !(chainStrike && !attacker.airAtk)) defender.vy = -2.4;
       // Rock-Paper-Scissors: a jump KICK crashing onto a crouch always wins - knocked flat
       if (attacker.airAtk && attacker.state === 'kick' && defenderCrouching) {
         defender.state = 'knockdown';
@@ -4374,8 +4381,14 @@
         loser.heavyWallKO = true;
       }
     }
-    winner.state = 'victory';
-    if (winner.y >= STAGE.groundY) winner.vx = 0;
+    // a player-controlled winner keeps moving (walk, jump, swing at air) through the K.O. banner and
+    // strikes the victory pose when the round / YOU WIN banner comes up; a CPU winner poses right away
+    if (winner.isCPU) {
+      winner.state = 'victory';
+      if (winner.y >= STAGE.groundY) winner.vx = 0;
+    } else {
+      winner.koFree = true;
+    }
     winner.roundsWon++;
 
     lastRoundWinner = winner;
@@ -4475,7 +4488,20 @@
     };
   }
 
+  // the K.O. banner is over: a winner still under control now plants and strikes the victory pose
+  function plantKoWinners() {
+    [p1, p2].forEach((f) => {
+      if (!f.koFree) return;
+      f.koFree = false;
+      if (f.state === 'finisher') endFinisher(f);
+      f.noGravity = false;
+      f.state = 'victory';
+      f.stateFrame = 0;
+      if (f.y >= STAGE.groundY) f.vx = 0;
+    });
+  }
   function finishRoundTransition() {
+    plantKoWinners();
     if (onlineRole) { finishOnlineRound(); return; }
     if (versusMode) { finishVersusRound(); return; }
     if (practiceMode) {
@@ -5703,6 +5729,9 @@
             if (gameMode === 'FIGHT') {
               updateFighterInput(p1, p2);
               updateFighterInput(p2, p1);
+            } else if (gameMode === 'ROUND_END') {
+              if (p1.koFree) updateFighterInput(p1, p2);
+              if (p2.koFree) updateFighterInput(p2, p1);
             }
             applyPhysics(p1);
             applyPhysics(p2);
