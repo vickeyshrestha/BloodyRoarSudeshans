@@ -851,7 +851,7 @@ const SoundFX = (() => {
     playChooseFighter() {
       if (muted) return;
       if (!chooseFighterVoice) {
-        chooseFighterVoice = new Audio('assets/choose_fighter.wav');
+        chooseFighterVoice = new Audio('assets/choose_fighters.mp3');
         chooseFighterVoice.volume = 0.95;
       }
       chooseFighterVoice.muted = muted;

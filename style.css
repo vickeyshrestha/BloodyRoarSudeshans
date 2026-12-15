@@ -64,6 +64,9 @@ body {
   pointer-events: none;
 }
 .has-stage3d #arcade-frame { background: #000; }
+/* switching arenas: the old stage is blacked out at once and the new one fades in when ready */
+#stage3d-canvas { transition: opacity 0.5s ease-out; }
+body.stage-swapping #stage3d-canvas { opacity: 0; transition: none; }
 .has-stage3d #game-canvas { background: transparent !important; }
 .has-stage3d #vs-screen,
 .has-stage3d #stage-select-screen {

@@ -170,6 +170,7 @@
     }
   }
 
+  let stageSwapToken = 0;
   function pickStage(forcedIdx = null, forcedWeather = null) {
     const count = stageCount();
     let nextIdx;
@@ -202,7 +203,13 @@
     }
     if (S3 && S3.isActive()) {
       S3.setWeather(weatherSystem ? weatherSystem.preset : 'sunny');
-      S3.load(nextIdx);
+      // a different arena: black the old one out now (VS cards sit over a see-through screen)
+      // and fade the new one in once it is built - never a glimpse of the previous stage
+      const swapTok = ++stageSwapToken;
+      if (!S3.isLoaded(nextIdx)) document.body.classList.add('stage-swapping');
+      Promise.resolve(S3.load(nextIdx)).catch(() => {}).then(() => {
+        if (swapTok === stageSwapToken) document.body.classList.remove('stage-swapping');
+      });
       // Warm the cache for the arena most likely to come next (arcade ladder)
       if (stageDeck.length) S3.preload(stageDeck[stageDeck.length - 1]);
     }
@@ -6109,6 +6116,8 @@
 
     if (gameMode === 'VS') {
       vsTimer--;
+      // hold the VS cards until the new arena is on screen (slow connections)
+      if (vsTimer <= 0 && !onlineRole && document.body.classList.contains('stage-swapping')) vsTimer = 1;
       if (vsTimer <= 0) {
         if (arcadeStage === ARCADE_FINAL) showBossChallenge();
         else startRound();
