@@ -60,9 +60,10 @@ const NPC = {
   plagueDoctor: { file: 'plague_doctor.glb', fwd: 'z', size: 2.2, bright: 1.6, gait: { legs: 2, hip: 0.44, amp: 0.3, freq: 4.4 } },
   furnaceBull: { file: 'furnace_bull.glb', fwd: 'z', size: 4.6, ember: true, boxUV: 3, bright: 1.5, gait: { legs: 4, hip: 0.45, amp: 0.3, freq: 3.4 } },
   // rigged + clips (converted from FBX): roams with Idle / Sniff / Walk / Run blended by its speed
-  // high-detail photoreal woman (unrigged scan, arm weights baked in _ARMW): stands behind the
-  // arena, turns to the camera and waves hi / bye. Phones: same mesh, 2K maps instead of 4K
-  waver: { file: IS_MOBILE ? 'waving_woman_md.glb' : 'waving_woman_hd.glb', fwd: 'z', size: 1.72, pbr: true, wave: true },
+  // Aria (rigged character, Bento clips retargeted onto her own skeleton): a fan behind the fence who
+  // runs round to stay in the middle of the view and cheers, jumps, claps and shouts for the fight
+  aria: { file: IS_MOBILE ? 'aria_md.glb' : 'aria_hd.glb', fwd: 'z', size: 1.66, pbr: true, anim: 'km_idle_combat_bounce', moveAnim: 'run', walkV: 3.4, actsLoop: true, fan: true,
+    acts: ['km_cheer', 'km_jump_in_place', 'km_fist_pump', 'km_clap', 'shout', 'km_battle_cry', 'jump', 'km_taunt', 'km_victory', 'victory_celebration', 'km_point_forward', 'km_wave_hello', 'dance_05', 'cheer'] },
   // rigged armoured knight with sword clips (root motion stripped: the game walks him)
   knight: { file: IS_MOBILE ? 'knight_md.glb' : 'knight_hd.glb', fwd: 'z', size: 1.95, pbr: true, anim: 'idle_sword', idleAlt: 'km_warrior_idle_b_sword', moveAnim: 'km_walk_forward_sword', walkV: 1.45, acts: ['km_attack_slash_sword', 'km_parry_riposte_sword', 'victory_celebration_sword'] },
   // rigged witch (Ironhold Summit): glides about behind the fight and casts / brews / curses / cackles
@@ -100,7 +101,7 @@ const STAGES = [
     ],
     lights: [['#ff2fd2', 3.2, [-6, 3.5, -4], 26], ['#20e3ff', 3.0, [6, 3.5, -5], 26], ['#ffd9a0', 2.6, [0, 6, 3], 30]],
     npcs: [
-      { type: 'waver', mode: 'idle', pos: [0, 0, -14.2] },   // centre, behind the fence: waves to the players
+      { type: 'aria', mode: 'roam', x: [-2, 2], z: [-15, -14.5], speed: 3.2, turn: 3.2, pause: [7, 13], look: 0.1, faceArena: true, followView: { r: [14.0, 14.5], off: 0, spread: 0.12, rejoin: 1.0, tight: true } },   // fan behind the fence, kept centred
       { type: 'armoredTruck', mode: 'patrol', z: -11, x: [-13, 13], speed: 3.5 },
       { type: 'jet', mode: 'flyby', y: 42, z: -120, speed: 70, every: [7, 13] }
     ],
@@ -119,7 +120,7 @@ const STAGES = [
     pano: { file: 'manhattan_skydeck', rot: 0.15, shift: -0.09, zoom: 1.4, sunU: 0.43 }, 
     props: [],
     npcs: [
-      { type: 'waver', mode: 'idle', pos: [0, 0, -14.2] },   // centre, behind the fence: waves to the players
+      { type: 'aria', mode: 'roam', x: [-2, 2], z: [-15, -14.5], speed: 3.2, turn: 3.2, pause: [7, 13], look: 0.1, faceArena: true, followView: { r: [14.0, 14.5], off: 0, spread: 0.12, rejoin: 1.0, tight: true } },   // fan behind the fence, kept centred
       { type: 'chopper', mode: 'orbit', center: [-4, 7.5, -52], radius: [22, 8], speed: 0.16 },   // small loop that stays in frame
       // two military jets on low passes, well inside the frame
       { type: 'jet', mode: 'flyby', y: 7, z: -105, speed: 80, every: [1.5, 3.5], spread: 6 },
@@ -242,7 +243,7 @@ const STAGES = [
     pano: { file: 'london', rot: 0.17, shift: -0.105, zoom: 1.4, sunU: 0.4 }, 
     props: [],
     npcs: [
-      { type: 'waver', mode: 'idle', pos: [0, 0, -14.2] },   // centre, behind the fence: waves to the players
+      { type: 'aria', mode: 'roam', x: [-2, 2], z: [-15, -14.5], speed: 3.2, turn: 3.2, pause: [7, 13], look: 0.1, faceArena: true, followView: { r: [14.0, 14.5], off: 0, spread: 0.12, rejoin: 1.0, tight: true } },   // fan behind the fence, kept centred
       { type: 'tank', mode: 'patrol', z: -11, x: [-13, 13], speed: 2.6 },
       { type: 'excavator', mode: 'idle', pos: [-13, 0, -15], heading: 0.5 },
       { type: 'armoredTruck', mode: 'patrol', z: -17, x: [-20, 20], speed: 5, startDir: -1 },
@@ -2515,8 +2516,6 @@ const CROWD_MOVES_CALM = ['clap', 'dance', 'point', 'hop', 'clap', 'cheer', 'dan
 const CROWD_MOVES_HYPE = ['cheer', 'pump', 'jump', 'hop', 'spin', 'headbang', 'jump', 'clap', 'wave', 'cheer', 'dance', 'pump'];
 function buildCrowd(st, persons, ctx) {
   const g = new THREE.Group();
-  // the waving woman stands at the centre in full detail: no lower-detail double in the crowd
-  if (st.npcs && st.npcs.some((c) => c.type === 'waver')) persons = persons.filter((t) => t.userData.src !== 'dn.glb');
   if (!persons.length || st.crowd === false) return g;
   const count = IS_MOBILE ? 8 : 14;
   const order = persons.map((_, i) => i).sort(() => Math.random() - 0.5);
@@ -2857,7 +2856,6 @@ async function getTemplate(type) {
         if (def.wheels) extractWheels(gl.scene, def.fwd);
         if (def.flap) applyWingFlap(gl.scene, def);
         if (def.gait) applyLegGait(gl.scene, def);
-        if (def.wave) applyWave(gl.scene);
       } catch (e) { console.warn('[Stage3D] model rig failed', type, e); }
       markShared(gl.scene);
       return gl;
@@ -3134,90 +3132,27 @@ function applyLegGait(root, def) {
   }));
 }
 
-// ---- Waving woman ------------------------------------------------------------------------------
-// The scan has no skeleton: its right arm carries baked weights (_ARMW: x = upper arm incl. forearm,
-// y = forearm + hand) and is posed in the vertex shader by two matrices (shoulder, elbow) built
-// each frame in the model's own space (Y up, she faces +Z; the waving arm, her left, is on +X).
-const WAVE_J = { S: new THREE.Vector3(0.088, 0.862, 0.004), E: new THREE.Vector3(0.113, 0.725, 0.0) };
-const WAVE_LIFT = 2.5, WAVE_FWD = -0.25, WAVE_BEND = 0.28;   // shoulder raise, forward tilt, elbow bend (rad)
-const waveU = { uWaveS: { value: new THREE.Matrix4() }, uWaveF: { value: new THREE.Matrix4() } };
-const WAVE_GLSL = `uniform mat4 uWaveS; uniform mat4 uWaveF; attribute vec2 _armw;`;
-const WAVE_POS = `#include <begin_vertex>
-  { vec4 wp = vec4(transformed, 1.0); float wu = _armw.x, wf = min(_armw.y, wu);
-    transformed = (1.0 - wu) * transformed + (wu - wf) * (uWaveS * wp).xyz + wf * (uWaveF * wp).xyz; }`;
-const WAVE_NRM = `#include <beginnormal_vertex>
-  { float wu = _armw.x, wf = min(_armw.y, wu);
-    objectNormal = normalize((1.0 - wu) * objectNormal + (wu - wf) * mat3(uWaveS) * objectNormal + wf * mat3(uWaveF) * objectNormal);
-    #ifdef USE_TANGENT
-    objectTangent = normalize((1.0 - wu) * objectTangent + (wu - wf) * mat3(uWaveS) * objectTangent + wf * mat3(uWaveF) * objectTangent);
-    #endif
-  }`;
-function waveHook(sh) {
-  Object.assign(sh.uniforms, waveU);
-  sh.vertexShader = WAVE_GLSL + '\n' + sh.vertexShader.replace('#include <beginnormal_vertex>', WAVE_NRM).replace('#include <begin_vertex>', WAVE_POS);
-}
-function applyWave(root) {
-  root.updateMatrixWorld(true);
-  const rootInv = new THREE.Matrix4().copy(root.matrixWorld).invert();
-  const parts = [];
-  root.traverse((o) => { if (o.isMesh && o.geometry.attributes._armw) parts.push(o); });
-  parts.forEach((o) => {
-    // meshopt stores each part quantized with its own node offset/scale: bring the positions back to
-    // plain floats in the model's space so the shoulder / elbow pivots line up for every part
-    const L = new THREE.Matrix4().multiplyMatrices(rootInv, o.matrixWorld);
-    const src = o.geometry.attributes.position, pos = new Float32Array(src.count * 3), v = new THREE.Vector3();
-    for (let i = 0; i < src.count; i++) { v.fromBufferAttribute(src, i).applyMatrix4(L); pos[i * 3] = v.x; pos[i * 3 + 1] = v.y; pos[i * 3 + 2] = v.z; }
-    o.geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    o.geometry.computeBoundingBox(); o.geometry.computeBoundingSphere();
-    if (o.parent !== root) { root.add(o); }
-    o.position.set(0, 0, 0); o.quaternion.identity(); o.scale.set(1, 1, 1); o.updateMatrix();
-    [].concat(o.material).forEach((m) => { m.onBeforeCompile = waveHook; m.customProgramCacheKey = () => 'wave'; m.needsUpdate = true; });
-    // the shadow follows the raised arm too
-    const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-    dm.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, waveU); sh.vertexShader = WAVE_GLSL + '\n' + sh.vertexShader.replace('#include <begin_vertex>', WAVE_POS); };
-    dm.customProgramCacheKey = () => 'wave-depth';
-    o.customDepthMaterial = dm;
-    o.geometry.userData.waveDepth = dm;   // clones do not copy customDepthMaterial: spawnNPC re-attaches it
-    o.frustumCulled = false;   // the raised arm leaves the rest-pose bounds
-  });
-}
-const _wq = new THREE.Quaternion(), _wq2 = new THREE.Quaternion(), _wv = new THREE.Vector3(), _wn = new THREE.Vector3();
-const _wm = new THREE.Matrix4(), _wm2 = new THREE.Matrix4();
-// raise (0.7 s) -> wave (about 3 s) -> lower (0.7 s) -> rest (2-4 s), then again
-function updateWave(n, dt) {
-  if (!n.wave) n.wave = { t: 0, rest: 1 + Math.random() * 2, yaw: null };
-  const W = n.wave;
-  W.t += dt;
-  const UP = 0.7, WAVE = 3.1, DOWN = 0.7, cyc = UP + WAVE + DOWN + W.rest;
-  if (W.t > cyc) { W.t -= cyc; W.rest = 2 + Math.random() * 2; }
-  const t = W.t;
-  const ease = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
-  const r = t < UP ? ease(t / UP) : t < UP + WAVE ? 1 : ease(1 - (t - UP - WAVE) / DOWN);
-  const waveK = t < UP ? 0 : t < UP + WAVE ? Math.min(1, (t - UP) / 0.3, (UP + WAVE - t) / 0.3) : 0;
-  const sw = Math.sin((t - UP) * Math.PI * 2 * 1.4) * waveK;
-  // shoulder: the whole arm goes up above the head (about Z, out to the side), a touch forward toward
-  // the camera (about Y), and sways a little with the wave
-  _wq.setFromAxisAngle(_wv.set(0, 0, 1), (WAVE_LIFT + 0.12 * sw) * r);
-  _wq2.setFromAxisAngle(_wv.set(0, 1, 0), WAVE_FWD * r);
-  _wq2.multiply(_wq);
-  const S = WAVE_J.S, E = WAVE_J.E;
-  const Ms = waveU.uWaveS.value;
-  Ms.makeTranslation(S.x, S.y, S.z).multiply(_wm.makeRotationFromQuaternion(_wq2)).multiply(_wm2.makeTranslation(-S.x, -S.y, -S.z));
-  // elbow: nearly straight, the forearm and hand wave side to side in the same plane
-  const E2 = _wv.copy(E).applyMatrix4(Ms);
-  _wq2.setFromAxisAngle(_wn.set(0, 1, 0), WAVE_FWD * r);
-  _wn.set(0, 0, 1).applyQuaternion(_wq2).normalize();
-  _wq.setFromAxisAngle(_wn, (WAVE_BEND + 0.38 * sw) * r);
-  waveU.uWaveF.value.makeTranslation(E2.x, E2.y, E2.z).multiply(_wm.makeRotationFromQuaternion(_wq)).multiply(_wm2.makeTranslation(-E2.x, -E2.y, -E2.z)).multiply(Ms);
-  // always face the camera (the players), turning smoothly as the arena swings round
-  const o = n.obj;
-  if (o.parent && camera) {
-    const p = o.parent.worldToLocal(_wv.copy(camera.position));
-    const goal = Math.atan2(p.x - o.position.x, p.z - o.position.z);
-    if (W.yaw === null) W.yaw = goal;
-    let d = goal - W.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
-    W.yaw += d * Math.min(1, dt * 3);
-    o.rotation.y = W.yaw;
+// A cheering fan's face (morph targets): mouth wide open shouting on the loud moves (and while she
+// runs in), a grin otherwise, and a blink every few seconds
+const FAN_LOUD = /cheer|shout|battle_cry|fist_pump|victory|taunt|jump/;
+function updateFanFace(n, R, dt) {
+  if (!n.face) {
+    n.face = [];
+    n.obj.traverse((o) => { if (o.morphTargetDictionary && o.morphTargetInfluences) n.face.push(o); });
+    n.blinkAt = n.t + 2 + Math.random() * 3;
+  }
+  const acting = R.actFor !== undefined && n.t >= R.actAt && n.t < R.actUntil;
+  const loud = (acting && FAN_LOUD.test(R.actFor)) || R.v > 0.5;
+  // shouts come in bursts: open-close a couple of times a second
+  const yell = loud ? 0.55 + 0.45 * Math.max(0, Math.sin(n.t * 7.5)) : 0;
+  const k = Math.min(1, dt * 10);
+  let blink = 0;
+  if (n.t > n.blinkAt) { const bt = n.t - n.blinkAt; blink = bt < 0.14 ? Math.sin((bt / 0.14) * Math.PI) : 0; if (bt >= 0.14) n.blinkAt = n.t + 2 + Math.random() * 4; }
+  const want = { jawOpen: yell * 0.8, mouthStretchLeft: yell * 0.5, mouthStretchRight: yell * 0.5, mouthUpperUpLeft: yell * 0.35, mouthUpperUpRight: yell * 0.35,
+    mouthSmileLeft: loud ? 0.25 : 0.55, mouthSmileRight: loud ? 0.25 : 0.55, eyeBlinkLeft: blink, eyeBlinkRight: blink };
+  for (const m of n.face) for (const [name, v] of Object.entries(want)) {
+    const i = m.morphTargetDictionary[name]; if (i === undefined) continue;
+    m.morphTargetInfluences[i] += (v - m.morphTargetInfluences[i]) * (name.startsWith('eye') ? 1 : k);
   }
 }
 
@@ -3279,7 +3214,6 @@ async function spawnNPC(cfg, ctx) {
       o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
     });
   }
-  if (def.wave) model.traverse((o) => { if (o.isMesh && o.geometry.userData.waveDepth) { o.customDepthMaterial = o.geometry.userData.waveDepth; o.frustumCulled = false; } });
   if (def.castGlow) {   // spell light at her hands, lit while she casts
     inst.glow = new THREE.PointLight(def.castGlow, 0, 7, 2);
     inst.glow.position.set(0, def.size * 0.8, 1.3);
@@ -4189,7 +4123,8 @@ function updateRoam(n, dt) {
     if (d > 1e-3 && d < min) { const k = ((min - d) / d) * Math.min(1, dt * 3); o.position.x += ex * k; o.position.z += ez * k; }
   }
   if (fv) {   // stays in the ring of valley floor round the arena
-    const rr = Math.hypot(o.position.x, o.position.z), cl = Math.max(fv.r[0] - 2, Math.min(fv.r[1] + 2, rr));
+    const m2 = fv.tight ? 0.3 : 2;   // tight: a narrow lane (e.g. between the fence and the crowd)
+    const rr = Math.hypot(o.position.x, o.position.z), cl = Math.max(fv.r[0] - m2, Math.min(fv.r[1] + m2, rr));
     if (rr > 1e-3 && cl !== rr) { o.position.x *= cl / rr; o.position.z *= cl / rr; }
   } else {
     o.position.x = Math.max(c.x[0] - 2, Math.min(c.x[1] + 2, o.position.x));
@@ -4206,14 +4141,19 @@ function updateRoam(n, dt) {
     if (d.acts) {
       if (R.v >= 0.15 || R.state !== 'pause') R.actFor = undefined;
       else {
+        // actsLoop: one move straight after another for as long as she stands there
+        if (d.actsLoop && R.actFor !== undefined && n.t >= R.actUntil) R.actFor = undefined;
         if (R.actFor === undefined) {
-          R.actFor = d.acts[Math.floor(Math.random() * d.acts.length)];
+          let next = d.acts[Math.floor(Math.random() * d.acts.length)];
+          if (next === R.lastAct) next = d.acts[(d.acts.indexOf(next) + 1) % d.acts.length];
+          R.actFor = R.lastAct = next;
           const a = n.actions[R.actFor];
-          R.actAt = n.t + 0.8; R.actUntil = R.actAt + (a ? a.getClip().duration - 0.2 : 0);
+          R.actAt = n.t + (d.actsLoop ? 0.25 : 0.8); R.actUntil = R.actAt + (a ? a.getClip().duration - 0.2 : 0);
         }
         if (n.t >= R.actAt && n.t < R.actUntil) want = R.actFor;
       }
     }
+    if (d.fan) updateFanFace(n, R, dt);
     if (n.glow) {
       const casting = R.actFor !== undefined && n.t >= R.actAt && n.t < R.actUntil && !/cackle|crow_call/.test(R.actFor);
       const goal = casting ? 0.9 + Math.sin(n.t * 9) * 0.3 + Math.sin(n.t * 23) * 0.12 : 0;
@@ -4253,7 +4193,6 @@ function updateNPCs(dt) {
     const c = n.cfg;
     const o = n.obj;
     n.t += dt;
-    if (n.def.wave) updateWave(n, dt);
     // faint furnace breath
     if (n.emberMats) { const k = 0.5 + 0.22 * Math.sin(n.t * 1.9) + 0.08 * Math.sin(n.t * 7.3); n.emberMats.forEach((m) => { m.emissiveIntensity = k; }); }
     if (n.rig) updateProcRig(n, dt, c.mode === 'roam' ? (n.moveK || 0) : c.mode === 'patrol' && !n.roaring);
