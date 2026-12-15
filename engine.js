@@ -1280,117 +1280,328 @@
     }
   });
 
-  // Build Character Select Cards
+  // ===================== Character Select (arcade board on painted frames) =====================
+  // Two painted frames (16:9 landscape / 9:16 portrait) are swapped by the screen's own shape; the
+  // board is fitted inside it (contain) and every slot / ring is placed in % of the frame (style.css).
+  // Human faces fill the roster; each fighter's beast face sits in the matching slot of the lower
+  // rows. Cursor, timer, picks and music all live outside the layout, so resizing or rotating the
+  // phone never resets them.
+  const csStage = document.getElementById('cs-stage');
+  const csTimerEl = selectScreen.querySelector('.cs-timer');
+  const csTimerNum = document.getElementById('cs-timer-num');
+  const csModeText = document.getElementById('cs-mode-text');
+  const csRing = {
+    1: { ring: selectScreen.querySelector('.cs-ring-p1'), cv: document.getElementById('cs-ring-p1'), name: document.getElementById('cs-p1-name'), beast: document.getElementById('cs-p1-beast'), lock: document.getElementById('cs-p1-lock'), shown: null },
+    2: { ring: selectScreen.querySelector('.cs-ring-p2'), cv: document.getElementById('cs-ring-p2'), name: document.getElementById('cs-p2-name'), beast: document.getElementById('cs-p2-beast'), lock: document.getElementById('cs-p2-lock'), shown: null }
+  };
+  const csWait = document.getElementById('cs-p2-wait');
+  const csBadgeP2 = document.getElementById('cs-badge-p2');
+  // slot layouts in % of the frame: landscape = 14 columns x 2 rows, portrait = 8/8/8/6 grid
+  const CS_LAYOUT = {
+    land: {
+      cols: Array.from({ length: 14 }, (_, i) => ((284 + 165.7 * i - 67) / 2720) * 100),
+      rows: [(1108 / 1530) * 100, (1295 / 1530) * 100]
+    },
+    port: {
+      cols: Array.from({ length: 8 }, (_, i) => ((187 + 165 * i - 67) / 1530) * 100),
+      rows: [1191, 1384, 1578, 1772].map((y) => (y / 2720) * 100)
+    }
+  };
+  let csOrient = 'land';
+  let csSlots = [];              // { el, idx (fighter or -1), beast }
+  let csTimerLeft = 30;
+  let csTimerId = null;
+  let csHold = false;            // both picks made: inputs locked for the 3 s hold
+  let csHoldTimer = null;
+  let csRouletteId = null;
+  let csCpuIdx = -1;             // arcade CPU pick shown on the board
+  let csCpuLanded = false;
+  let arcadePreparedFor = null;  // the ladder built at lock-in (its first opponent is the CPU pick)
+
+  // where fighter i sits: landscape top row (beast below); portrait rows 1-2 (8 + 6 centred), beasts rows 3-4
+  function csPos(i, beast) {
+    if (csOrient === 'land') return { r: beast ? 1 : 0, c: i };
+    const r0 = beast ? 2 : 0;
+    return i < 8 ? { r: r0, c: i } : { r: r0 + 1, c: i - 7 };
+  }
+
+  function csFit() {
+    const w = selectScreen.clientWidth, h = selectScreen.clientHeight;
+    if (!w || !h) return;
+    const orient = w >= h ? 'land' : 'port';
+    const ar = orient === 'land' ? 16 / 9 : 9 / 16;
+    const sw = Math.min(w, h * ar), sh = sw / ar;
+    selectScreen.style.setProperty('--cs-w', `${sw}px`);
+    selectScreen.style.setProperty('--cs-h', `${sh}px`);
+    if (orient !== csOrient || !selectScreen.classList.contains('cs-' + orient)) {
+      csOrient = orient;
+      selectScreen.classList.toggle('cs-land', orient === 'land');
+      selectScreen.classList.toggle('cs-port', orient === 'port');
+      csPlaceSlots();
+    }
+  }
+
+  function csPlaceSlots() {
+    const L = CS_LAYOUT[csOrient];
+    const used = new Set();
+    csSlots.forEach((s) => {
+      if (s.idx < 0) { s.el.style.display = 'none'; return; }
+      const { r, c } = csPos(s.idx, s.beast);
+      used.add(r + ':' + c);
+      s.el.style.display = '';
+      s.el.style.left = L.cols[c] + '%';
+      s.el.style.top = L.rows[r] + '%';
+    });
+    // the frame's spare slots (portrait) show as sealed
+    rosterGrid.querySelectorAll('.cs-slot.sealed').forEach((el) => el.remove());
+    L.rows.forEach((top, r) => {
+      L.cols.forEach((left, c) => {
+        if (csOrient === 'port' && r === 3 && (c === 0 || c === 7)) return;   // the art has no slot there
+        if (used.has(r + ':' + c)) return;
+        const el = document.createElement('div');
+        el.className = 'cs-slot sealed';
+        el.style.left = left + '%';
+        el.style.top = top + '%';
+        rosterGrid.appendChild(el);
+      });
+    });
+  }
+
+  function redrawOnLoad(key, fn) {
+    const entry = SPRITE_CACHE[key];
+    if (entry && !entry.loaded && !entry.error) entry.img.addEventListener('load', fn, { once: true });
+  }
+
   function buildRoster() {
     rosterGrid.innerHTML = '';
+    csSlots = [];
     FIGHTERS.forEach((f, idx) => {
-      const card = document.createElement('div');
-      card.className = 'fighter-card' + (idx === selectedIndex ? ' selected' : '');
-      card.dataset.index = idx;
-
-      const wrap = document.createElement('div');
-      wrap.className = 'card-portrait-wrap';
-
-      const c = document.createElement('canvas');
-      c.className = 'card-portrait';
-      c.width = 96;
-      c.height = 96;
-      drawPortrait(c, f, false);
-
-      const beastMini = document.createElement('canvas');
-      beastMini.className = 'card-beast-mini';
-      beastMini.width = 40;
-      beastMini.height = 40;
-      beastMini.title = `Beast: ${f.beastName}`;
-      drawPortrait(beastMini, f, true);
-
-      // Redraw portraits automatically if PNG sprites finish loading (skip human if photo exists)
-      ['human', 'beast'].forEach((form) => {
-        if (form === 'human' && f.portraitSrc) return;
-        const entry = SPRITE_CACHE[`${f.id}_${form}`];
-        if (entry && !entry.loaded && !entry.error) {
-          entry.img.addEventListener('load', () => {
-            drawPortrait(form === 'human' ? c : beastMini, f, form === 'beast');
-          });
-        }
+      [false, true].forEach((beast) => {
+        const el = document.createElement('div');
+        el.className = (beast ? 'cs-slot beast' : 'cs-slot fighter-card');
+        el.dataset.index = idx;
+        const c = document.createElement('canvas');
+        c.width = 120;
+        c.height = 142;
+        drawPortrait(c, f, beast);
+        if (beast || !f.portraitSrc) redrawOnLoad(`${f.id}_${beast ? 'beast' : 'human'}`, () => drawPortrait(c, f, beast));
+        el.appendChild(c);
+        el.insertAdjacentHTML('beforeend', '<span class="cs-tag t1">1P</span><span class="cs-tag t2">2P</span>');
+        el.title = beast ? `${f.name} - ${f.beastName}` : f.name;
+        el.addEventListener('click', (e) => csSlotPress(idx, e));
+        el.addEventListener('dblclick', () => { if (!csHold && selectedIndex === idx) startMatchFromSelect(); });
+        rosterGrid.appendChild(el);
+        csSlots.push({ el, idx, beast });
       });
-
-      wrap.appendChild(c);
-      wrap.appendChild(beastMini);
-
-      const info = document.createElement('div');
-      info.className = 'card-info';
-      info.innerHTML = `
-        <div class="card-name">${f.name}</div>
-        <div class="card-beast">Beast: ${f.beastName}</div>
-        <div class="stat-row"><span>SPD</span><div class="stat-bar"><div class="stat-bar-fill" style="width:${f.stats.speed * 10}%"></div></div></div>
-        <div class="stat-row"><span>PWR</span><div class="stat-bar"><div class="stat-bar-fill" style="width:${f.stats.power * 10}%"></div></div></div>
-        <div class="stat-row"><span>RNG</span><div class="stat-bar"><div class="stat-bar-fill" style="width:${f.stats.range * 10}%"></div></div></div>
-      `;
-
-      card.appendChild(wrap);
-      card.appendChild(info);
-
-      card.addEventListener('click', () => {
-        selectedIndex = idx;
-        SoundFX.playMenuSelect();
-        updateSelectUI();
-      });
-      card.addEventListener('dblclick', startMatchFromSelect);
-
-      rosterGrid.appendChild(card);
     });
+    csPlaceSlots();
     updateSelectUI();
   }
 
-  function updateSelectHeader() {
-    const h = selectScreen.querySelector('.select-header h2');
-    if (h) {
-      h.textContent = practiceMode
-        ? (versusSelectPhase === 1 ? 'PRACTICE \u2022 SELECT YOUR FIGHTER' : 'PRACTICE \u2022 SELECT CPU OPPONENT')
-        : !versusMode
-        ? 'SELECT YOUR FIGHTER'
-        : versusSelectPhase === 1 ? 'PLAYER 1 \u2022 SELECT YOUR FIGHTER' : 'PLAYER 2 \u2022 SELECT YOUR FIGHTER';
+  // tap / click a slot: highlight it; a second touch on the highlighted fighter locks it in
+  // (mouse: double-click or SELECT)
+  function csSlotPress(idx, e) {
+    if (gameMode !== 'SELECT' || csHold) return;
+    if (onlineRole && onlineLocalPick) return;
+    const touchy = e && (e.pointerType === 'touch' || e.pointerType === 'pen' || (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents));
+    if (selectedIndex === idx) {
+      if (touchy) startMatchFromSelect();
+      return;
     }
+    selectedIndex = idx;
+    SoundFX.playMenuSelect();
+    updateSelectUI();
+  }
+
+  // the big ring: the fighter's full-body beast form, fitted and floor-aligned inside the circle
+  function csDrawRing(side, f) {
+    const R = csRing[side];
+    if (R.shown === f) return;
+    R.shown = f;
+    const ctx = R.cv.getContext('2d');
+    const W = R.cv.width, H = R.cv.height;
+    ctx.clearRect(0, 0, W, H);
+    R.ring.classList.toggle('empty', !f);
+    if (!f) { R.name.textContent = ''; R.beast.textContent = ''; return; }
+    const g = ctx.createRadialGradient(W / 2, H * 0.45, W * 0.05, W / 2, H * 0.5, W * 0.62);
+    g.addColorStop(0, (f.palette && f.palette.accent ? f.palette.accent : '#c9a14a') + '66');
+    g.addColorStop(0.55, '#1a1a22');
+    g.addColorStop(1, '#07080b');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    // floor glow
+    const fl = ctx.createRadialGradient(W / 2, H * 0.86, 4, W / 2, H * 0.86, W * 0.32);
+    fl.addColorStop(0, 'rgba(255, 210, 120, 0.28)');
+    fl.addColorStop(1, 'rgba(255, 210, 120, 0)');
+    ctx.fillStyle = fl;
+    ctx.fillRect(0, H * 0.7, W, H * 0.3);
+    const img = getFighterSprite(f.id, true, '') || getFighterSprite(f.id, true, '_walk');
+    if (img) {
+      const iw = img.naturalWidth, ih = img.naturalHeight;
+      const sc = Math.min((W * 0.8) / iw, (H * 0.78) / ih);
+      const dw = iw * sc, dh = ih * sc;
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.6)';
+      ctx.shadowBlur = 18;
+      ctx.drawImage(img, (W - dw) / 2, H * 0.9 - dh, dw, dh);
+      ctx.restore();
+    } else {
+      drawPortrait(R.cv, f, true);
+      redrawOnLoad(`${f.id}_beast`, () => { if (R.shown === f) { R.shown = null; csDrawRing(side, f); } });
+    }
+    R.cv.classList.remove('cs-swap');
+    void R.cv.offsetWidth;
+    R.cv.classList.add('cs-swap');
+    R.name.textContent = f.name;
+    R.beast.textContent = f.beastName;
+  }
+
+  function csSetLock(side, on) {
+    const R = csRing[side];
+    R.lock.classList.toggle('hidden', !on);
+    R.ring.classList.toggle('locked', !!on);
+  }
+
+  function updateSelectHeader() {
+    const twoPick = versusMode || practiceMode;
+    const shortTxt = onlineRole ? 'ONLINE' : practiceMode ? (versusSelectPhase === 1 ? 'PRACTICE \u2022 1P' : 'PRACTICE \u2022 CPU')
+      : versusMode ? (versusSelectPhase === 1 ? 'VERSUS \u2022 1P' : 'VERSUS \u2022 2P') : 'ARCADE';
+    const fullTxt = onlineRole
+      ? 'ONLINE \u2022 SELECT YOUR FIGHTER'
+      : practiceMode
+      ? (versusSelectPhase === 1 ? 'PRACTICE \u2022 SELECT YOUR FIGHTER' : 'PRACTICE \u2022 SELECT CPU OPPONENT')
+      : versusMode
+      ? (versusSelectPhase === 1 ? 'VERSUS \u2022 PLAYER 1 SELECT' : 'VERSUS \u2022 PLAYER 2 SELECT')
+      : 'ARCADE \u2022 SELECT YOUR FIGHTER';
+    csModeText.innerHTML = `<span class="cs-full">${fullTxt}</span><span class="cs-short">${shortTxt}</span>`;
     selectScreen.classList.toggle('versus', versusMode);
-    selectScreen.classList.toggle('versus-p2', versusMode && versusSelectPhase === 2);
+    selectScreen.classList.toggle('versus-p2', twoPick && versusSelectPhase === 2);
+    csBadgeP2.textContent = versusMode || onlineRole ? '2P' : 'CPU';
+    csBadgeP2.classList.toggle('is-2p', !!(versusMode || onlineRole));
     const dev = document.getElementById('select-versus-devices');
     if (dev) dev.textContent = versusMode ? versusDeviceLabel() : '';
     updateSelectUI();
   }
 
   function updateSelectUI() {
-    const cards = rosterGrid.querySelectorAll('.fighter-card');
-    const p1Pick = (versusMode || practiceMode) && versusSelectPhase === 2 && versusP1Data ? FIGHTERS.indexOf(versusP1Data) : -1;
-    cards.forEach((card, i) => {
-      card.classList.toggle('selected', i === selectedIndex);
-      card.classList.toggle('p1-pick', i === p1Pick);
+    const twoPick = versusMode || practiceMode;
+    const p2Phase = twoPick && versusSelectPhase === 2;
+    const p1Pick = p2Phase && versusP1Data ? FIGHTERS.indexOf(versusP1Data) : -1;
+    csSlots.forEach((s) => {
+      s.el.classList.toggle('cur', !p2Phase && s.idx === selectedIndex);
+      s.el.classList.toggle('taken', s.idx === p1Pick);
+      s.el.classList.toggle('p2cur', p2Phase && s.idx === selectedIndex);
+      s.el.classList.toggle('cpucur', csCpuIdx >= 0 && s.idx === csCpuIdx);
+      s.el.classList.toggle('cpu-landed', csCpuLanded && s.idx === csCpuIdx);
     });
     const f = FIGHTERS[selectedIndex];
     selName.textContent = f.name;
     selBeast.textContent = `Beast: ${f.beastName}`;
     selDesc.textContent = f.desc;
+    // rings: left = 1P (cursor, or the locked pick), right = 2P / CPU
+    if (p2Phase) {
+      csDrawRing(1, versusP1Data);
+      csDrawRing(2, f);
+    } else {
+      csDrawRing(1, f);
+      const remote = onlineRole && onlineRemotePick ? getFighterById(onlineRemotePick) : null;
+      csDrawRing(2, csCpuIdx >= 0 ? FIGHTERS[csCpuIdx] : remote);
+    }
+    csWait.classList.toggle('hidden', !!csRing[2].shown);
   }
 
-  function handleSelectKey(code) {
-    let next = selectedIndex;
-    const cols = window.innerWidth <= 900 ? 2 : 4;
-    if (code === 'ArrowRight') next = (selectedIndex + 1) % FIGHTERS.length;
-    else if (code === 'ArrowLeft') next = (selectedIndex - 1 + FIGHTERS.length) % FIGHTERS.length;
-    else if (code === 'ArrowDown') next = (selectedIndex + cols) % FIGHTERS.length;
-    else if (code === 'ArrowUp') next = (selectedIndex - cols + FIGHTERS.length) % FIGHTERS.length;
-    else if (code === 'Enter' || code === 'Space') {
-      startMatchFromSelect();
-      return;
-    } else if (code === 'Escape') {
-      if ((versusMode || practiceMode) && versusSelectPhase === 2) {
-        versusSelectPhase = 1;
-        SoundFX.playMenuSelect();
-        updateSelectHeader();
-      } else {
-        goToMenu();
+  // ---- 30 s countdown (offline modes; online shows its own 20 s pick clock here) ----
+  function csShowTime(sec) {
+    csTimerNum.textContent = String(Math.max(0, sec)).padStart(2, '0');
+    csTimerEl.classList.toggle('low', sec <= 5 && sec > 0 && !csHold);
+    csTimerEl.classList.toggle('done', csHold);
+  }
+  function csStopTimer() {
+    if (csTimerId) { clearInterval(csTimerId); csTimerId = null; }
+  }
+  function csStartTimer() {
+    csStopTimer();
+    csTimerLeft = 30;
+    csShowTime(csTimerLeft);
+    if (onlineRole) return;
+    csTimerId = setInterval(() => {
+      if (gameMode !== 'SELECT' || csHold) { csStopTimer(); return; }
+      if (isPaused) return;
+      csTimerLeft--;
+      csShowTime(csTimerLeft);
+      if (csTimerLeft <= 0) {
+        csStopTimer();
+        startMatchFromSelect();   // time up: the highlighted fighter is locked in
       }
-      return;
+    }, 1000);
+  }
+
+  function csResetPicks() {
+    if (csHoldTimer) { clearTimeout(csHoldTimer); csHoldTimer = null; }
+    if (csRouletteId) { clearInterval(csRouletteId); csRouletteId = null; }
+    csHold = false;
+    csCpuIdx = -1;
+    csCpuLanded = false;
+    selectScreen.classList.remove('cs-hold');
+    csSetLock(1, (versusMode || practiceMode) && versusSelectPhase === 2 && !!versusP1Data);
+    csSetLock(2, false);
+    csRing[1].shown = undefined;
+    csRing[2].shown = undefined;
+  }
+
+  // both fighters chosen: stop the clock, lock inputs, hold the board 3 s, then move on
+  function csHoldThen(next) {
+    csHold = true;
+    csStopTimer();
+    csShowTime(csTimerLeft);
+    selectScreen.classList.add('cs-hold');
+    csHoldTimer = setTimeout(() => {
+      csHoldTimer = null;
+      if (gameMode !== 'SELECT') return;
+      next();
+    }, 3000);
+  }
+
+  // arcade: the CPU opponent (the ladder's first fight) is drawn the moment 1P locks in - a quick
+  // roulette over the roster that snaps onto the pick and reveals its beast in the right ring
+  function csCpuRoulette(target, done) {
+    const n = FIGHTERS.length;
+    let steps = 0;
+    const total = 12;
+    csCpuIdx = Math.floor(Math.random() * n);
+    csCpuLanded = false;
+    updateSelectUI();
+    csRouletteId = setInterval(() => {
+      steps++;
+      if (steps >= total) {
+        clearInterval(csRouletteId);
+        csRouletteId = null;
+        csCpuIdx = target;
+        csCpuLanded = true;
+        updateSelectUI();
+        csSetLock(2, true);
+        SoundFX.playMenuConfirm();
+        done();
+        return;
+      }
+      let k = Math.floor(Math.random() * n);
+      if (k === csCpuIdx) k = (k + 1) % n;
+      csCpuIdx = k;
+      SoundFX.playMenuSelect();
+      updateSelectUI();
+    }, 60);
+  }
+
+  function csMove(code) {
+    const n = FIGHTERS.length;
+    let next = selectedIndex;
+    if (code === 'ArrowRight') next = (selectedIndex + 1) % n;
+    else if (code === 'ArrowLeft') next = (selectedIndex - 1 + n) % n;
+    else if (csOrient === 'port' && (code === 'ArrowDown' || code === 'ArrowUp')) {
+      // portrait: two face rows (8 over 6, centred) - up / down hops between them by column
+      const { r, c } = csPos(selectedIndex, false);
+      if (r === 0) next = Math.min(13, 7 + Math.max(1, Math.min(6, c)));
+      else next = c;
     }
     if (next !== selectedIndex) {
       selectedIndex = next;
@@ -1398,6 +1609,34 @@
       updateSelectUI();
     }
   }
+
+  function handleSelectKey(code) {
+    if (csHold) return;
+    if (onlineRole && onlineLocalPick) return;
+    if (code === 'Enter' || code === 'Space') {
+      startMatchFromSelect();
+      return;
+    }
+    if (code === 'Escape') {
+      if ((versusMode || practiceMode) && versusSelectPhase === 2) {
+        versusSelectPhase = 1;
+        versusP1Data = null;
+        SoundFX.playMenuSelect();
+        csResetPicks();
+        csStartTimer();
+        updateSelectHeader();
+      } else {
+        goToMenu();
+      }
+      return;
+    }
+    csMove(code);
+  }
+
+  if (window.ResizeObserver) new ResizeObserver(() => csFit()).observe(selectScreen);
+  window.addEventListener('resize', csFit);
+  document.getElementById('cs-prev').addEventListener('click', () => { if (gameMode === 'SELECT' && !csHold && !(onlineRole && onlineLocalPick)) csMove('ArrowLeft'); });
+  document.getElementById('cs-next').addEventListener('click', () => { if (gameMode === 'SELECT' && !csHold && !(onlineRole && onlineLocalPick)) csMove('ArrowRight'); });
 
   function showOnlyScreen(screen) {
     [
@@ -1972,7 +2211,9 @@
     onlineSelectStatus.classList.remove('hidden');
     const localTxt = onlineLocalPick ? 'LOCKED' : 'SELECTING';
     const remoteTxt = onlineRemotePick ? 'READY' : 'SELECTING...';
-    const timePart = typeof secLeft === 'number' ? `TIME: ${secLeft}s • ` : '';
+    const timePart = '';
+    if (typeof secLeft === 'number') csShowTime(secLeft);
+    if (gameMode === 'SELECT') updateSelectUI();
     onlineSelectStatus.textContent = `${timePart}YOU: ${localTxt} • OPPONENT: ${remoteTxt}`;
   }
 
@@ -2079,7 +2320,10 @@
     gameMode = 'SELECT';
     hudEl.classList.add('hidden');
     showOnlyScreen(selectScreen);
+    csFit();
+    csResetPicks();
     updateSelectHeader();
+    csStartTimer();
   }
 
   function showMatchEndScreen(title, subtitle) {
@@ -2100,21 +2344,27 @@
   }
 
   function startMatchFromSelect() {
+    if (gameMode !== 'SELECT' || csHold) return;
     SoundFX.playMenuConfirm();
     if (onlineRole) {
       lockOnlineFighterPick();
+      csSetLock(1, true);
       return;
     }
-    if (versusMode) {
+    if (versusMode || practiceMode) {
       if (versusSelectPhase === 1) {
         versusP1Data = FIGHTERS[selectedIndex];
         versusSelectPhase = 2;
+        csSetLock(1, true);
         updateSelectHeader();
+        csStartTimer();             // a fresh 30 s for the second pick
         return;
       }
       const p1Data = versusP1Data;
       const p2Data = FIGHTERS[selectedIndex];
-      openStageSelect({
+      csSetLock(2, true);
+      updateSelectUI();
+      csHoldThen(() => openStageSelect(versusMode ? {
         kicker: 'VERSUS \u2022 CHOOSE THE BATTLEGROUND',
         onConfirm: (idx) => {
           nextStageIdx = idx;
@@ -2122,19 +2372,7 @@
           startMatch(p1Data, p2Data);
         },
         onBack: () => goToSelect()
-      });
-      return;
-    }
-    if (practiceMode) {
-      if (versusSelectPhase === 1) {
-        versusP1Data = FIGHTERS[selectedIndex];
-        versusSelectPhase = 2;
-        updateSelectHeader();
-        return;
-      }
-      const p1Data = versusP1Data;
-      const p2Data = FIGHTERS[selectedIndex];
-      openStageSelect({
+      } : {
         kicker: 'PRACTICE \u2022 CHOOSE THE ARENA',
         onConfirm: (idx) => {
           nextStageIdx = idx;
@@ -2143,14 +2381,23 @@
           startMatch(p1Data, p2Data);
         },
         onBack: () => goToSelect()
-      });
+      }));
       return;
     }
+    // arcade: lock 1P, draw the CPU opponent at once (the ladder's first fight), hold 3 s
     const playerFighter = FIGHTERS[selectedIndex];
-    openStageSelect({
-      kicker: 'ARCADE • CHOOSE YOUR FIRST BATTLEGROUND',
-      onConfirm: (idx) => startArcadeLadder(playerFighter, idx),
-      onBack: () => goToSelect()
+    csSetLock(1, true);
+    csHold = true;
+    csStopTimer();
+    csShowTime(csTimerLeft);
+    selectScreen.classList.add('cs-hold');
+    buildArcadeLadder(playerFighter);
+    csCpuRoulette(FIGHTERS.indexOf(arcadeOpponents[0]), () => {
+      csHoldThen(() => openStageSelect({
+        kicker: 'ARCADE • CHOOSE YOUR FIRST BATTLEGROUND',
+        onConfirm: (idx) => startArcadeLadder(playerFighter, idx),
+        onBack: () => goToSelect()
+      }));
     });
   }
 
@@ -2288,6 +2535,18 @@
     liveMatchScore = 0;
     arcadeStartTime = Date.now();
     OnlineManager.logPlayerVisit({ playerName, mode: 'arcade', fighterId: playerFighter.id });
+    // the select screen already drew this run's ladder (its first fight is the CPU pick shown there)
+    if (arcadePreparedFor !== playerFighter) buildArcadeLadder(playerFighter);
+    arcadePreparedFor = null;
+    arcadeStage = 1;
+    const totalStages = stageCount();
+    const exclude = typeof firstStageIdx === 'number' ? firstStageIdx : -1;
+    stageDeck = shuffleArray(Array.from({ length: totalStages }, (_, i) => i).filter((i) => i !== exclude));
+    nextStageIdx = typeof firstStageIdx === 'number' ? firstStageIdx : null;
+    startMatch(playerFighter, arcadeOpponents[0]);
+  }
+
+  function buildArcadeLadder(playerFighter) {
     // 10-stage ladder. Stage 1: Sunmaya, Suwas or Vickey at random (never the player's own fighter).
     // Stages 2-9: shuffled roster, no mirror matches and no repeats. Stage 10: Vickey, the Final Boss
     // (the only fighter who can appear twice, and the only mirror - when the player is Vickey).
@@ -2298,12 +2557,7 @@
     const middle = [];
     for (let i = 0; middle.length < ARCADE_FINAL - 2 && pool.length; i++) middle.push(pool[i % pool.length]);
     arcadeOpponents = [first, ...middle, boss];
-    arcadeStage = 1;
-    const totalStages = stageCount();
-    const exclude = typeof firstStageIdx === 'number' ? firstStageIdx : -1;
-    stageDeck = shuffleArray(Array.from({ length: totalStages }, (_, i) => i).filter((i) => i !== exclude));
-    nextStageIdx = typeof firstStageIdx === 'number' ? firstStageIdx : null;
-    startMatch(playerFighter, arcadeOpponents[0]);
+    arcadePreparedFor = playerFighter;
   }
 
   function createFighterState(data, x, facing, isCPU) {

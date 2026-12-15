@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>Bloody Roar: Sudeshans</title>
-  <link rel="stylesheet" href="style.css?v=20261222a" />
+  <link rel="stylesheet" href="style.css?v=20261222c" />
 </head>
 <body>
   <!-- Launch sequence (intro.js): presents card -> SUDESHANS ROAR title -> press start -> main menu -->
@@ -415,25 +415,43 @@
       </div>
 
       <!-- Character Select Overlay -->
-      <div id="select-screen" class="screen-overlay hidden">
-        <div class="select-header">
-          <h2>SELECT YOUR FIGHTER</h2>
-          <p>Click a fighter card or use <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> &amp; <kbd>Enter</kbd></p>
-          <p id="select-versus-devices" class="select-versus-devices"></p>
-          <p id="online-select-status" class="online-status hidden" style="margin-top:4px;"></p>
-        </div>
-        <div id="roster-grid" class="roster-grid"></div>
-        <div class="select-footer">
-          <div id="selected-preview-info" class="selected-preview-info">
-            <span id="sel-name" class="sel-name">Munna Thapa</span>
-            <span class="sel-sep">&bull;</span>
-            <span id="sel-beast" class="sel-beast">Beast: Bengal Tiger</span>
-            <span class="sel-sep">&bull;</span>
-            <span id="sel-desc" class="sel-desc">Agile high jumper with powerful horn &amp; kick knockback.</span>
+      <!-- Character Select: arcade-style board on painted frames (16:9 landscape / 9:16 portrait art,
+           swapped by the screen's own shape). Everything is placed in % of the frame, so circles stay
+           round and the layout never squashes -->
+      <div id="select-screen" class="screen-overlay hidden cs-screen">
+        <div id="cs-stage" class="cs-stage">
+          <div class="cs-ring cs-ring-p1">
+            <canvas id="cs-ring-p1" class="cs-ring-art" width="640" height="640"></canvas>
+            <div class="cs-ring-shade"></div>
+            <div class="cs-badge cs-badge-p1">1P</div>
+            <div id="cs-p1-lock" class="cs-lock hidden">LOCKED</div>
+            <div class="cs-plate"><div id="cs-p1-name" class="cs-plate-name"></div><div id="cs-p1-beast" class="cs-plate-beast"></div></div>
           </div>
-          <div style="display:flex; gap:10px;">
-            <button id="btn-select-menu" class="arcade-btn secondary">MAIN MENU</button>
-            <button id="btn-confirm-fighter" class="arcade-btn primary">FIGHT!</button>
+          <div class="cs-ring cs-ring-p2">
+            <canvas id="cs-ring-p2" class="cs-ring-art" width="640" height="640"></canvas>
+            <div class="cs-ring-shade"></div>
+            <div id="cs-p2-wait" class="cs-wait">?</div>
+            <div id="cs-badge-p2" class="cs-badge cs-badge-p2">CPU</div>
+            <div id="cs-p2-lock" class="cs-lock hidden">LOCKED</div>
+            <div class="cs-plate"><div id="cs-p2-name" class="cs-plate-name"></div><div id="cs-p2-beast" class="cs-plate-beast"></div></div>
+          </div>
+          <div class="cs-mode select-header"><h2 id="cs-mode-text">SELECT YOUR FIGHTER</h2></div>
+          <div class="cs-timer"><div class="cs-timer-label">TIME</div><div id="cs-timer-num" class="cs-timer-num">30</div></div>
+          <div id="roster-grid" class="cs-grid"></div>
+          <button id="cs-prev" class="cs-arrow cs-arrow-l" type="button" aria-label="Previous fighter"></button>
+          <button id="cs-next" class="cs-arrow cs-arrow-r" type="button" aria-label="Next fighter"></button>
+          <div class="cs-info">
+            <div id="selected-preview-info" class="cs-sel">
+              <span id="sel-name" class="sel-name">Munna Thapa</span>
+              <span id="sel-beast" class="sel-beast">Beast: Bengal Tiger</span>
+              <span id="sel-desc" class="sel-desc"></span>
+            </div>
+            <p id="select-versus-devices" class="select-versus-devices"></p>
+            <p id="online-select-status" class="online-status hidden"></p>
+            <div class="cs-buttons">
+              <button id="btn-select-menu" class="arcade-btn secondary">BACK</button>
+              <button id="btn-confirm-fighter" class="arcade-btn primary">SELECT</button>
+            </div>
           </div>
         </div>
       </div>
@@ -568,7 +586,7 @@
   <script src="intro.js?v=20261218a"></script>
   <script src="ai.js?v=20261221a"></script>
   <script src="gamepad.js?v=20261221a"></script>
-  <script src="engine.js?v=20261222a"></script>
+  <script src="engine.js?v=20261222c"></script>
   <script type="importmap">{ "imports": { "three": "./lib/three/three.module.min.js" } }</script>
   <script type="module" src="stage3d.js?v=20261221a"></script>
 </body>

@@ -2859,3 +2859,206 @@ body.versus-match #hud-score-box { display: none; }
   background: #000;
   cursor: pointer;
 }
+
+/* ===========================================================================
+   Character Select: arcade board on painted frames
+   #select-screen gets .cs-land (16:9 art) or .cs-port (9:16 art) from its own shape; #cs-stage is
+   the frame fitted inside (contain) and every piece is placed in % of it. --u = 1% of frame width.
+   =========================================================================== */
+#select-screen.cs-screen {
+  padding: 0;
+  overflow: hidden;
+  justify-content: center;
+  align-items: center;
+  background: radial-gradient(ellipse at 50% 40%, #9b968e 0%, #8d8981 55%, #6f6b65 100%);
+}
+.cs-stage {
+  position: relative;
+  flex: 0 0 auto;
+  width: var(--cs-w, 100%);
+  height: var(--cs-h, 100%);
+  background: center / 100% 100% no-repeat;
+  --u: calc(var(--cs-w, 1000px) / 100);
+  font-family: inherit;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.cs-land .cs-stage { background-image: url('assets/select_frame_land.webp?v=1'); }
+.cs-port .cs-stage { background-image: url('assets/select_frame_port.webp?v=1'); }
+
+/* ---- big beast rings ---- */
+.cs-ring { position: absolute; border-radius: 50%; }
+.cs-land .cs-ring-p1 { left: 4.89%; top: 7.52%; width: 30.15%; height: 53.59%; }
+.cs-land .cs-ring-p2 { left: 64.71%; top: 7.58%; width: 30.15%; height: 53.59%; }
+.cs-port .cs-ring-p1 { left: 6.27%; top: 13.27%; width: 38.69%; height: 21.76%; }
+.cs-port .cs-ring-p2 { left: 54.77%; top: 13.24%; width: 38.69%; height: 21.76%; }
+.cs-ring-art {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 42%, #3a3d4a 0%, #15161d 70%, #07080b 100%);
+}
+.cs-ring-art.cs-swap { animation: csSwap 0.26s ease-out; }
+@keyframes csSwap { from { opacity: 0.25; transform: scale(0.94); } to { opacity: 1; transform: scale(1); } }
+/* the painted rim's dark inner shadow, redrawn over the art so it sits *inside* the ring */
+.cs-ring-shade {
+  position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  box-shadow: inset 0 0 calc(var(--u) * 2.6) calc(var(--u) * 0.9) rgba(0, 0, 0, 0.92), inset 0 0 0 calc(var(--u) * 0.25) rgba(0, 0, 0, 0.85);
+}
+.cs-ring.locked .cs-ring-shade { animation: csLockFlash 0.7s ease-out; }
+@keyframes csLockFlash {
+  0% { box-shadow: inset 0 0 calc(var(--u) * 6) calc(var(--u) * 3) rgba(255, 236, 160, 0.95); }
+  100% { box-shadow: inset 0 0 calc(var(--u) * 2.6) calc(var(--u) * 0.9) rgba(0, 0, 0, 0.92), inset 0 0 0 calc(var(--u) * 0.25) rgba(0, 0, 0, 0.85); }
+}
+.cs-wait {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: calc(var(--u) * 11); font-weight: 900; color: rgba(255, 214, 120, 0.22);
+  text-shadow: 0 0 calc(var(--u) * 2) rgba(0, 0, 0, 0.8);
+  animation: csWaitPulse 1.6s ease-in-out infinite;
+  pointer-events: none;
+}
+.cs-port .cs-wait { font-size: calc(var(--u) * 20); }
+@keyframes csWaitPulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+
+/* beveled gold arcade lettering (plates, badges, timer) */
+.cs-plate-name, .cs-badge, .cs-timer-num, .cs-lock, .cs-mode h2 {
+  background: linear-gradient(180deg, #fff6c9 0%, #f7d36b 38%, #c98a1c 62%, #f3cf6a 100%);
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: calc(var(--u) * 0.06) #5a1a0e;
+  filter: drop-shadow(0 calc(var(--u) * 0.18) 0 #3b0d06) drop-shadow(0 0 calc(var(--u) * 0.5) rgba(0, 0, 0, 0.7));
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+.cs-plate {
+  position: absolute; left: 10%; right: 10%; bottom: 7%;
+  padding: calc(var(--u) * 0.5) calc(var(--u) * 0.8);
+  text-align: center;
+  background: linear-gradient(180deg, rgba(70, 14, 10, 0.92), rgba(28, 6, 4, 0.94));
+  border: calc(var(--u) * 0.22) solid #d9a441;
+  border-radius: calc(var(--u) * 0.8);
+  box-shadow: 0 0 0 calc(var(--u) * 0.12) #5a1a0e, 0 calc(var(--u) * 0.4) calc(var(--u) * 1) rgba(0, 0, 0, 0.6), inset 0 calc(var(--u) * 0.2) 0 rgba(255, 220, 140, 0.25);
+  pointer-events: none;
+}
+.cs-plate-name { font-size: calc(var(--u) * 1.75); line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; }
+.cs-plate-beast { font-size: calc(var(--u) * 1.05); font-weight: 800; letter-spacing: 0.12em; color: #ffd88a; text-transform: uppercase; margin-top: calc(var(--u) * 0.15); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cs-port .cs-plate { left: 6%; right: 6%; bottom: 5%; padding: calc(var(--u) * 0.8) calc(var(--u) * 1); }
+.cs-port .cs-plate-name { font-size: calc(var(--u) * 3.6); }
+.cs-port .cs-plate-beast { font-size: calc(var(--u) * 2.4); }
+.cs-plate:empty, .cs-ring.empty .cs-plate { display: none; }
+.cs-badge {
+  position: absolute; left: 50%; top: 4%; transform: translateX(-50%);
+  font-size: calc(var(--u) * 2.4); padding: 0 calc(var(--u) * 0.6);
+  pointer-events: none;
+}
+.cs-badge-p2.is-2p { background-image: linear-gradient(180deg, #e8f6ff 0%, #7cc8ff 40%, #2a78c9 62%, #8fd0ff 100%); }
+.cs-port .cs-badge { display: none; }          /* the portrait art already prints 1P / 2P-CPU */
+.cs-lock {
+  position: absolute; left: 50%; top: 44%;
+  transform: translate(-50%, -50%) rotate(-12deg);
+  font-size: calc(var(--u) * 3.4);
+  padding: calc(var(--u) * 0.2) calc(var(--u) * 1);
+  border: calc(var(--u) * 0.3) solid #f3cf6a; border-radius: calc(var(--u) * 0.6);
+  box-shadow: 0 0 calc(var(--u) * 1.5) rgba(255, 200, 80, 0.55);
+  animation: csStamp 0.32s cubic-bezier(.2, 1.6, .4, 1);
+  pointer-events: none;
+}
+.cs-port .cs-lock { font-size: calc(var(--u) * 6); }
+@keyframes csStamp { from { transform: translate(-50%, -50%) rotate(-12deg) scale(2.2); opacity: 0; } to { transform: translate(-50%, -50%) rotate(-12deg) scale(1); opacity: 1; } }
+
+/* ---- mode line + timer ---- */
+.cs-mode { position: absolute; text-align: center; margin: 0; pointer-events: none; }
+.cs-mode h2 { margin: 0; font-size: calc(var(--u) * 1.35); letter-spacing: 0.14em; white-space: nowrap; text-shadow: none; }
+.cs-land .cs-mode { left: 33%; width: 34%; top: 13.2%; }
+.cs-port .cs-mode { left: 32.2%; width: 35.4%; top: 40.45%; height: 2.15%; display: flex; align-items: center; justify-content: center; }
+.cs-port .cs-mode h2 { font-size: calc(var(--u) * 2.1); }
+#select-screen.versus-p2 .cs-mode h2 { color: transparent; background-image: linear-gradient(180deg, #e8f6ff 0%, #7cc8ff 40%, #2a78c9 62%, #8fd0ff 100%); }
+.cs-timer {
+  position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  pointer-events: none;
+}
+.cs-land .cs-timer { left: 40.44%; top: 21.57%; width: 19.12%; height: 27.45%; }
+.cs-port .cs-timer { left: 37%; width: 26%; top: 74.6%; height: 7%; }
+.cs-timer-label { font-size: calc(var(--u) * 1.2); font-weight: 900; letter-spacing: 0.4em; color: #6b1c10; text-shadow: 0 1px 0 rgba(255, 240, 200, 0.6); margin-bottom: calc(var(--u) * -0.4); }
+.cs-timer-num { font-size: calc(var(--u) * 9); line-height: 1; font-variant-numeric: tabular-nums; }
+.cs-port .cs-timer-label { font-size: calc(var(--u) * 2.2); }
+.cs-port .cs-timer-num { font-size: calc(var(--u) * 11); }
+.cs-timer.low .cs-timer-num { background-image: linear-gradient(180deg, #ffe0d0 0%, #ff7a52 40%, #b3200c 62%, #ff8a66 100%); animation: csTick 1s steps(1) infinite; }
+.cs-timer.done .cs-timer-num { opacity: 0.55; }
+@keyframes csTick { 0% { transform: scale(1.12); } 30% { transform: scale(1); } }
+
+/* ---- roster slots ---- */
+.cs-grid { position: absolute; inset: 0; pointer-events: none; }
+.cs-slot {
+  position: absolute; padding: 0; margin: 0; border: 0;
+  background: #15161d; overflow: hidden; cursor: pointer;
+  pointer-events: auto;
+  box-shadow: inset 0 0 calc(var(--u) * 0.6) rgba(0, 0, 0, 0.9);
+}
+.cs-land .cs-slot { width: 4.93%; height: 10.26%; }
+.cs-port .cs-slot { width: 8.76%; height: 5.96%; }
+.cs-slot canvas { display: block; width: 100%; height: 100%; filter: saturate(0.85) brightness(0.82); transition: filter 0.12s; }
+.cs-slot.beast canvas { filter: saturate(0.7) brightness(0.62); }
+.cs-slot.sealed { cursor: default; background: linear-gradient(160deg, #2a2420, #120f0d); }
+.cs-slot.sealed::after { content: ''; position: absolute; inset: 22%; border-radius: 50%; border: calc(var(--u) * 0.18) solid rgba(201, 145, 60, 0.35); }
+.cs-slot.cur canvas, .cs-slot.p2cur canvas, .cs-slot.cpucur canvas, .cs-slot.taken canvas { filter: none; }
+/* cursors: 1P gold/red, 2P & CPU blue; outlines sit just inside the painted gold slot border */
+.cs-slot::before {
+  content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  border: calc(var(--u) * 0.32) solid transparent;
+}
+.cs-slot.cur::before { border-color: #ffd34d; box-shadow: inset 0 0 calc(var(--u) * 1.2) rgba(255, 70, 30, 0.9); animation: csCursor 0.7s ease-in-out infinite alternate; }
+.cs-slot.p2cur::before, .cs-slot.cpucur::before { border-color: #64c4ff; box-shadow: inset 0 0 calc(var(--u) * 1.2) rgba(40, 140, 255, 0.95); animation: csCursor 0.7s ease-in-out infinite alternate; }
+.cs-slot.taken::before { border-color: #ffd34d; box-shadow: inset 0 0 calc(var(--u) * 1.4) rgba(255, 200, 60, 0.9); animation: none; }
+.cs-slot.cpucur.cpu-landed::before { animation: none; box-shadow: inset 0 0 calc(var(--u) * 1.6) rgba(80, 170, 255, 1); }
+@keyframes csCursor { from { opacity: 0.75; } to { opacity: 1; } }
+.cs-tag {
+  position: absolute; z-index: 3; top: 2%; font-size: calc(var(--u) * 0.95); font-weight: 900; line-height: 1;
+  padding: calc(var(--u) * 0.12) calc(var(--u) * 0.28); border-radius: calc(var(--u) * 0.25);
+  color: #1b0a04; background: #ffd34d; display: none; pointer-events: none;
+}
+.cs-port .cs-tag { font-size: calc(var(--u) * 1.8); }
+.cs-tag.t1 { left: 3%; }
+.cs-tag.t2 { right: 3%; background: #64c4ff; color: #04121f; }
+.cs-slot.cur .cs-tag.t1, .cs-slot.taken .cs-tag.t1 { display: block; }
+.cs-slot.p2cur .cs-tag.t2, .cs-slot.cpucur .cs-tag.t2 { display: block; }
+
+/* ---- arrows (painted) : invisible hit areas ---- */
+.cs-arrow { position: absolute; background: transparent; border: 0; padding: 0; cursor: pointer; border-radius: 30%; }
+.cs-arrow:active { background: rgba(255, 220, 120, 0.18); }
+.cs-land .cs-arrow { top: 78.76%; width: 3.31%; height: 10.78%; }
+.cs-land .cs-arrow-l { left: 3.24%; }
+.cs-land .cs-arrow-r { left: 93.46%; }
+.cs-port .cs-arrow { top: 54.56%; width: 5.49%; height: 6.25%; }
+.cs-port .cs-arrow-l { left: 0.72%; }
+.cs-port .cs-arrow-r { left: 93.79%; }
+
+/* ---- info + buttons ---- */
+.cs-info { position: absolute; display: flex; flex-direction: column; align-items: center; text-align: center; gap: calc(var(--u) * 0.3); }
+.cs-land .cs-info { left: 36.5%; width: 27%; top: 52.4%; height: 15.8%; justify-content: center; }
+.cs-port .cs-info { left: 6%; width: 88%; top: 81.4%; height: 16%; justify-content: flex-start; gap: calc(var(--u) * 0.8); }
+.cs-sel { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 0.15); }
+.cs-sel .sel-name { font-size: calc(var(--u) * 1.5); font-weight: 900; color: #3b0d06; letter-spacing: 0.06em; text-transform: uppercase; text-shadow: 0 1px 0 rgba(255, 240, 210, 0.7); }
+.cs-sel .sel-beast { font-size: calc(var(--u) * 1.0); font-weight: 800; color: #7a2a12; letter-spacing: 0.1em; text-transform: uppercase; }
+.cs-sel .sel-desc { display: none; }
+.cs-port .cs-sel .sel-name { font-size: calc(var(--u) * 3.6); }
+.cs-port .cs-sel .sel-beast { font-size: calc(var(--u) * 2.5); }
+.cs-port .cs-sel .sel-desc { display: block; font-size: calc(var(--u) * 2.5); line-height: 1.3; color: #2b211b; font-weight: 600; max-width: 96%; }
+#select-screen .select-versus-devices, #select-screen .online-status {
+  margin: 0; font-size: calc(var(--u) * 0.95); font-weight: 800; letter-spacing: 0.06em; color: #3b0d06;
+}
+#select-screen .select-versus-devices:empty { display: none; }
+.cs-port .select-versus-devices, .cs-port #online-select-status { font-size: calc(var(--u) * 2.3); }
+.cs-buttons { display: flex; gap: calc(var(--u) * 0.8); margin-top: calc(var(--u) * 0.3); }
+.cs-buttons .arcade-btn {
+  font-size: calc(var(--u) * 1.1); padding: calc(var(--u) * 0.45) calc(var(--u) * 1.6);
+  border-radius: calc(var(--u) * 0.5); min-width: 0; letter-spacing: 0.12em;
+}
+.cs-port .cs-buttons { gap: calc(var(--u) * 3); margin-top: auto; }
+.cs-port .cs-buttons .arcade-btn { font-size: calc(var(--u) * 3.4); padding: calc(var(--u) * 1.6) calc(var(--u) * 6); border-radius: calc(var(--u) * 1.6); }
+#select-screen.cs-hold .cs-buttons .arcade-btn, #select-screen.cs-hold .cs-arrow { opacity: 0.45; pointer-events: none; }
+
+.cs-mode .cs-short { display: none; }
+.cs-port .cs-mode .cs-full { display: none; }
+.cs-port .cs-mode .cs-short { display: inline; }
+.cs-lock { top: 62%; }
