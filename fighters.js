@@ -64,8 +64,14 @@ const FIGHTERS = [
     id: 'dinesh',
     name: 'Dinesh Sapkota',
     beastName: 'Mole',
-    // 14-pose photo sheet for the human form (baseline roster height)
+    // 14-pose photo sheet for the human form (baseline roster height). Human chain (confirmed contact;
+    // crouching strikes never count): a 3rd strike that is a PUNCH fires the Ground Surge - he springs
+    // well back, slams a fist into the floor and sends a ground-skimming energy wave at the opponent
+    // (jump it, or block it LOW: crouch + back = chip damage). A 3rd kick stays a normal kick.
     humanSheet: true,
+    humanChain: { window: 60, punch: 'gsurge' },
+    humanExtra: ['_gs1', '_gs2', '_gs3', '_gs4', '_gs5', '_gs6', '_gs7', '_gs8',
+                 '_gsw1', '_gsw2', '_gsw3', '_gsw4', '_gsb1', '_gsb2', '_gsb3', '_gsb4'],
     // Mole: photoreal 14-pose beast sheet + 8 special poses. Beast branching chain (confirmed contact;
     // crouching strikes never count): a 3rd strike that is a PUNCH fires the 8-hit Hundred Palm Barrage,
     // a KICK fires the 5-hit Burrow Drill (a spinning claw rush). Every hit or guarded hit freezes both
@@ -770,6 +776,15 @@ const BEAST_FINISHERS = {
   slap: { su: 8, act: 56, rec: 16, hits: 8, tick: 7, drive: 1.1, range: 190, hold: 140, height: 200, top: 250, reachDash: 105,
           dmgTick: [1.5, 0.2], dmgFinal: [7, 0.7], launchVx: 20, launchVy: -6, launch: 45, stop: 0,
           freeze: 12, name: 'HUNDRED PALM BARRAGE!', color: '#ffe08a' },
+  //  gsurge: Dinesh's Ground Surge (human chain, 3rd strike a PUNCH) - steps a long way back (back px
+  //          per frame for backT frames), knee-slams his fist into the floor (slamAt), and at fireAt
+  //          launches a ground-skimming energy wave (speed px/frame, up to travel px) that blasts on
+  //          contact: a hit knocks the opponent back (dmg), a crouch + back guard takes chip only.
+  //          The wave rides on its owner (pw* fields), so rollback snapshots carry it. The body
+  //          itself never has a hitbox (su is never reached)
+  gsurge: { su: 999, act: 0, rec: 0, hits: 1, reachDash: 9999, back: 10.5, backT: 22, slamAt: 30, fireAt: 38, total: 86,
+            speed: 9.5, travel: 1100, dmg: [12, 1.0], chip: 0.25, freeze: 16, launchVx: 14, launchVy: -7,
+            name: 'GROUND SURGE!', color: '#ffd36b' },
   //  snare: Anita's Boot Snare (human chain, 3rd strike a KICK) - 4 chained kicks (front snap, high
   //         kick, chambered high kick, flying kick), one per `tick` landing `hitAt` in after its
   //         chamber pose; every kick that connects or is guarded freezes both fighters 0.2 s (16 sim
@@ -1719,6 +1734,17 @@ function drawSheetFighter(ctx, f, globalTime) {
         } else {
           img = pose('_zane8') || idle;
         }
+      } else if (kindF === 'gsurge') {
+        // Ground Surge: step back x2 -> knee slam -> floor spark -> wave launch -> surge -> recover -> guard
+        if (fr < cfg.backT) {
+          img = pose(fr < cfg.backT * 0.45 ? '_gs1' : '_gs2') || idle;
+          rot = -3 * deg; offsetY = -Math.sin((fr / cfg.backT) * Math.PI) * 10;   // a long hop back
+        } else if (fr < cfg.slamAt) img = pose('_gs3') || idle;
+        else if (fr < cfg.fireAt) { img = pose('_gs4') || idle; sy = 0.98; }
+        else if (fr < cfg.fireAt + 12) img = pose('_gs5') || idle;
+        else if (fr < cfg.fireAt + 24) img = pose('_gs6') || idle;
+        else if (fr < cfg.fireAt + 38) img = pose('_gs7') || idle;
+        else img = pose('_gs8') || idle;
       } else if (kindF === 'snare') {
         // Boot Snare: guard -> (chamber) front snap kick -> (knee chamber) high kick -> (knee chamber)
         // high kick -> (chamber) flying kick -> recover

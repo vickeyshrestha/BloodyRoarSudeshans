@@ -443,7 +443,7 @@
     'comboDisplayTimer', 'hitstunFrames', 'knockdownFrames', 'launchFrames', 'blockRecoil',
     'holdingBack', 'holdingDown', 'chainStep', 'beeChain', 'beeChainTimer', 'beeQueued',
     'drillHits', 'drillInvuln', 'finKind', 'finSeg', 'finHits', 'finTick', 'finDash', 'finLand',
-    'slamLanded', 'slamFrame', 'zT', 'zPhase', 'airAtk', 'airVx', 'drillGrind', 'drillTick', 'lastSideDir', 'prevSideBtn', 'sidewalking', 'ascLand', 'ascBlocked', 'volleyAir', 'volleyLand', 'wallBounce', 'juggle',
+    'slamLanded', 'slamFrame', 'zT', 'zPhase', 'airAtk', 'airVx', 'drillGrind', 'drillTick', 'lastSideDir', 'prevSideBtn', 'sidewalking', 'ascLand', 'ascBlocked', 'volleyAir', 'volleyLand', 'pwActive', 'pwX', 'pwDir', 'pwT', 'pwPhase', 'wallBounce', 'juggle',
     'prevInputMask', 'isCPU', 'aiCooldown', 'aiAction', 'aiReactionTimer', 'aiSideFrames'
   ];
 
@@ -643,6 +643,7 @@
   let versusMode = false;
   // PRACTICE: pick a fighter + a CPU dummy that never moves; beast bar starts full, no timer
   let practiceMode = false;
+  let dummyLowGuard = false;   // debug (?debug=1): the practice dummy holds crouch + back
   let versusSelectPhase = 1; // 1 = P1 picking, 2 = P2 picking
   let versusP1Data = null;
   const PLAYER_INPUT = [{ held: new Set(), just: new Set() }, { held: new Set(), just: new Set() }];
@@ -2344,6 +2345,7 @@
       f.aiMind = null;
       f.aiSideFrames = 0;
       f.prevInputMask = 0;
+      f.pwActive = 0;          // Ground Surge wave in flight (rides on its owner)
     });
 
     particles = [];
@@ -2703,6 +2705,32 @@
         }
       }
       if (fr > 220) endFinisher(f);
+      return;
+    }
+    if (kind === 'gsurge') {
+      // Ground Surge (Dinesh): long step back, knee-slam the floor, launch the ground wave, recover
+      const fr = f.stateFrame;
+      if (fr === 1) f.facing = opponent.x >= f.x ? 1 : -1;
+      if (fr < cfg.backT) {
+        f.vx = -f.facing * cfg.back * (fr < cfg.backT * 0.7 ? 1 : 0.45);
+        if (fr % 6 === 0 && !simResimulating) spawnDust(f.x + f.facing * 16, STAGE.groundY);
+      } else f.vx *= 0.5;
+      if (fr === cfg.slamAt && !simResimulating) {
+        SoundFX.playFinisher('fireburst');
+        spawnDust(f.x + f.facing * 40, STAGE.groundY);
+        spawnHitSparks(f.x + f.facing * 46, STAGE.groundY - 6, '#ffd36b', 12);
+        shakeFrames = Math.max(shakeFrames, 8);
+        shakeIntensity = Math.max(shakeIntensity, 4);
+      }
+      if (fr === cfg.fireAt) {
+        f.pwActive = 1;
+        f.pwPhase = 0;        // 0 travelling, 1 blasting
+        f.pwT = 0;
+        f.pwDir = f.facing;
+        f.pwX = f.x + f.facing * 70;
+        if (!simResimulating) SoundFX.playFinisher('fireblast');
+      }
+      if (fr >= cfg.total) endFinisher(f);
       return;
     }
     if (kind === 'volley') {
@@ -3569,7 +3597,8 @@
       kick = just.has('KeyS');
       transform = just.has('KeyX');
     } else if (practiceMode) {
-      // practice dummy: stands still, never attacks, blocks or transforms
+      // practice dummy: stands still, never attacks, blocks or transforms (debug: can hold a low guard)
+      if (dummyLowGuard) { down = true; if (f.facing === 1) left = true; else right = true; }
     } else {
       const ai = computeCPUInput(f, opponent);
       left = ai.left;
@@ -3745,6 +3774,8 @@
         if (!f.slamLanded || f.slamFrame > cfg.act) return null;
       } else if (fk === 'beak') {
         if (f.beakPhase !== 'dive' && f.beakPhase !== 'peck') return null;
+      } else if (fk === 'gsurge') {
+        return null;                                   // the wave does the hitting, not the body
       } else if (fk === 'zane' || fk === 'mdrill') {
         if (f.zPhase !== 'dash' && f.zPhase !== 'strike') return null;
       } else if (fk === 'hishou') {
@@ -3790,6 +3821,114 @@
   function boxesIntersect(a, b) {
     if (!a || !b) return false;
     return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  }
+
+  // ---- Ground Surge wave (Dinesh) -------------------------------------------------------------------
+  // A low wave skimming the floor: frozen with the fighters while a hit-freeze holds, then it travels
+  // `speed` px/frame. On contact (or at the end of its run / the arena edge) it turns into a blast:
+  // a hit knocks the opponent back; a LOW guard (crouch + back) takes chip damage only. Jump it.
+  const GS_BLAST_FRAMES = 22;
+  function groundWaveBox(f) {
+    return { x: f.pwX - 58, y: STAGE.groundY - 105, w: 116, h: 105 };
+  }
+  function updateGroundWave(owner, defender) {
+    if (!owner || !owner.pwActive) return;
+    const cfg = BEAST_FINISHERS.gsurge;
+    owner.pwT++;
+    if (owner.pwPhase === 1) {
+      if (owner.pwT >= GS_BLAST_FRAMES) owner.pwActive = 0;
+      return;
+    }
+    if (fighterFreeze > 0) { owner.pwT--; return; }   // travels only while the fighters move
+    owner.pwX += owner.pwDir * cfg.speed;
+    if (!simResimulating && owner.pwT % 5 === 0) spawnDust(owner.pwX - owner.pwDir * 30, STAGE.groundY);
+    const atEdge = owner.pwX < STAGE.leftBound + 40 || owner.pwX > STAGE.rightBound - 40;
+    if (owner.pwT * cfg.speed >= cfg.travel || atEdge) { groundWaveBlast(owner); return; }
+    if (gameMode !== 'FIGHT') return;
+    const juggling = defender.state === 'knockdown' && defender.juggle > 0;
+    if (defender.state === 'ko' || defender.state === 'transform' || (defender.state === 'knockdown' && !juggling)) return;
+    if (defender.sideEvade > 0 || defender.drillInvuln > 0) return;
+    if (!boxesIntersect(groundWaveBox(owner), getHurtbox(defender))) return;
+    groundWaveHit(owner, defender, cfg);
+  }
+  function groundWaveBlast(owner) {
+    owner.pwPhase = 1;
+    owner.pwT = 0;
+    if (simResimulating) return;
+    SoundFX.playFinisher('thunder');
+    shockwaves.push({ x: owner.pwX, y: STAGE.groundY - 30, r: 10, maxR: 130, color: '#ffd36b', alpha: 0.9 });
+    shakeFrames = Math.max(shakeFrames, 10);
+    shakeIntensity = Math.max(shakeIntensity, 5);
+  }
+  function groundWaveHit(owner, defender, cfg) {
+    const dir = owner.pwDir;
+    const grounded = defender.y >= STAGE.groundY - 1;
+    // only a LOW guard stops it: holding crouch + back while standing free
+    const lowGuard = grounded && defender.holdingBack && defender.holdingDown && !(pendingKO && pendingKO.loser === defender) &&
+      (defender.state === 'idle' || defender.state === 'walk' || defender.state === 'crouch' || defender.state === 'block');
+    const formMult = owner.isBeast ? 1.45 : 0.3;
+    const dmg = Math.max(3, Math.round((cfg.dmg[0] + owner.data.stats.power * cfg.dmg[1]) * formMult));
+    const ix = defender.x - dir * 20, iy = STAGE.groundY - 60;
+    owner.pwX = defender.x - dir * 30;             // the blast goes off at their feet
+    if (lowGuard) {
+      const chip = Math.max(1, Math.round(dmg * cfg.chip));
+      defender.state = 'block';
+      defender.vx = 0;
+      defender.blockRecoil = 10;
+      defender.guardSlide = dir * 5;
+      defender.health = Math.max(0, defender.health - chip);
+      defender.beastGauge = Math.min(100, defender.beastGauge + 4.5);
+      if (!simResimulating) {
+        SoundFX.playBlock();
+        spawnBlockDust(ix, iy, dir);
+        spawnFloatingText(defender.x, defender.y - 150, 'BLOCK!', '#d9dee6');
+        spawnFloatingText(defender.x, defender.y - 125, `-${chip}`, '#c8ccd6');
+      }
+    } else {
+      defender.health = Math.max(0, defender.health - dmg);
+      defender.noGravity = false;
+      defender.state = 'knockdown';
+      defender.knockdownFrames = 70;
+      defender.launchFrames = 34;
+      defender.vx = dir * cfg.launchVx;
+      defender.vy = cfg.launchVy;
+      defender.hitFlash = 8;
+      owner.comboCount++;
+      owner.comboDisplayTimer = 75;
+      if (owner === p1) liveMatchScore += dmg * 10;
+      if (!defender.isBeast) defender.beastGauge = Math.min(100, defender.beastGauge + 5);
+      if (!simResimulating) {
+        SoundFX.playImpact('punch', true);
+        SoundFX.playHitVoice(defender.data.id, defender.isBeast);
+        spawnHitSparks(ix, iy, '#ffd36b', 16);
+        spawnHitSparks(ix, iy, '#bfe8ff', 8);
+        if (gameOptions.bloodGore) spawnBloodSpray(ix, iy - 40, dir, 14);
+        spawnFloatingText(defender.x, defender.y - 148, `-${dmg}`, '#e04f5f');
+      }
+    }
+    fighterFreeze = Math.max(fighterFreeze, cfg.freeze);   // 0.2 s hold on hit or guard
+    groundWaveBlast(owner);
+    if (defender.health <= 0 && !pendingKO) handleKO(owner, defender);
+  }
+  function drawGroundWave(c, f) {
+    if (!f || !f.pwActive || typeof getFighterSprite !== 'function') return;
+    let suf;
+    if (f.pwPhase === 0) {
+      // grows through travel 1-4, then keeps surging (2-3-4-3)
+      suf = f.pwT < 16 ? '_gsw' + (1 + Math.floor(f.pwT / 4)) : '_gsw' + [2, 3, 4, 3][Math.floor(f.pwT / 4) % 4];
+    } else suf = '_gsb' + Math.min(4, 1 + Math.floor(f.pwT / (GS_BLAST_FRAMES / 4)));
+    const img = getFighterSprite(f.data.id, false, suf);
+    if (!img || !img.naturalWidth) return;
+    const idle = getFighterSprite(f.data.id, false, '');
+    const k = 260 / ((idle && idle.naturalHeight) || 456);   // same pixel scale as his body sprites
+    const w = img.naturalWidth * k, h = img.naturalHeight * k;
+    c.save();
+    c.translate(f.pwX, STAGE.groundY + 4);
+    c.scale(f.pwDir, 1);
+    if (f.pwPhase === 1 && f.pwT > GS_BLAST_FRAMES * 0.75) c.globalAlpha = Math.max(0, 1 - (f.pwT - GS_BLAST_FRAMES * 0.75) / (GS_BLAST_FRAMES * 0.25));
+    // the wave's leading edge rides at pwX (its sprite crest is on the right)
+    c.drawImage(img, f.pwPhase === 0 ? -w * 0.7 : -w / 2, -h, w, h);
+    c.restore();
   }
 
   function checkAttackHit(attacker, defender, spec) {
@@ -5267,7 +5406,7 @@
   // ---- Tekken-style world camera ----
   let lastInFightClass = null;
   // Test hook (only with ?debug=1 in the URL)
-  if (/[?&]debug=1/.test(location.search)) window.__br = { get p1() { return p1; }, get p2() { return p2; }, get view() { return VIEW; }, get ladder() { return arcadeOpponents.map((f) => f.id); }, get stage() { return arcadeStage; }, get mode() { return gameMode; }, fin(k) { startFinisher(p1, p2, k); }, blockFx() { spawnBlockDust(p1.x + 34, p1.y - 130, -1); } };
+  if (/[?&]debug=1/.test(location.search)) window.__br = { get p1() { return p1; }, get p2() { return p2; }, get view() { return VIEW; }, get ladder() { return arcadeOpponents.map((f) => f.id); }, get stage() { return arcadeStage; }, get mode() { return gameMode; }, fin(k) { startFinisher(p1, p2, k); }, lowGuard(v) { dummyLowGuard = !!v; }, blockFx() { spawnBlockDust(p1.x + 34, p1.y - 130, -1); } };
   function isFightView() {
     return (
       !!p1 &&
@@ -5531,6 +5670,8 @@
               if (roundTimer === 0) handleTimeOver();
             }
           }
+          updateGroundWave(p1, p2);
+          updateGroundWave(p2, p1);
           if (fighterFreeze > 0) {
             fighterFreeze--;
           } else {
@@ -5803,6 +5944,8 @@
       applyWorldTransform(ctx);
       drawClippedFighter(ctx, p1, globalTime);
       drawClippedFighter(ctx, p2, globalTime);
+      drawGroundWave(ctx, p1);
+      drawGroundWave(ctx, p2);
       drawDebugBoxes();
       renderEffects();
       ctx.restore();
