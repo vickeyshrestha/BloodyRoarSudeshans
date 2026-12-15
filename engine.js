@@ -1902,6 +1902,7 @@
   const creditsRollEl = document.getElementById('credits-roll');
   const creditsThanksEl = document.getElementById('credits-thanks');
   function restartCreditsRoll() {
+    preloadEndCard();
     if (creditsThanksEl) creditsThanksEl.classList.add('hidden');
     if (!creditsRollEl) return;
     creditsRollEl.style.visibility = '';
@@ -1912,8 +1913,52 @@
   if (creditsRollEl) {
     creditsRollEl.addEventListener('animationend', () => {
       creditsRollEl.style.visibility = 'hidden';
-      if (creditsThanksEl) creditsThanksEl.classList.remove('hidden');
+      if (creditsCutscene.classList.contains('hidden')) return;
+      showEndCard();
     });
+  }
+
+  // End card: once the credits have rolled, the "Thank you for playing" card fills the screen for 5 s,
+  // fades slowly out (the ending music with it), then the game starts over from the launch intro
+  // ("VICKEY ENTERTAINMENT presents")
+  const endCard = document.getElementById('end-card');
+  const endCardImg = document.getElementById('end-card-img');
+  const endCardFallback = document.getElementById('end-card-fallback');
+  const END_CARD_SRC = 'assets/thank_you_card.webp?v=1';
+  let endCardRunning = false;
+  function preloadEndCard() {
+    if (endCardImg && !endCardImg.getAttribute('src')) endCardImg.setAttribute('src', END_CARD_SRC);
+  }
+  if (endCardImg) endCardImg.addEventListener('error', () => {
+    endCardImg.style.display = 'none';
+    if (endCardFallback) endCardFallback.classList.remove('hidden');
+  });
+  function showEndCard() {
+    if (!endCard || endCardRunning) return;
+    endCardRunning = true;
+    preloadEndCard();
+    gameMode = 'END_CARD';
+    endCard.classList.remove('hidden', 'in', 'out');
+    void endCard.offsetWidth;
+    endCard.classList.add('in');
+    setTimeout(() => {
+      endCard.classList.add('out');
+      // the ending music fades with the card
+      const v = creditsEndingVideo;
+      const v0 = v ? v.volume : 0;
+      const t0 = performance.now();
+      const fade = () => {
+        const k = Math.min(1, (performance.now() - t0) / 2400);
+        if (v) v.volume = Math.max(0, v0 * (1 - k));
+        try { SoundFX.stopBGM(); } catch {}
+        if (k < 1) requestAnimationFrame(fade);
+      };
+      fade();
+      setTimeout(() => {
+        // back to the very beginning: a fresh start replays the launch intro
+        location.reload();
+      }, 2700);
+    }, 900 + 5000);
   }
 
   function openStandaloneCredits() {

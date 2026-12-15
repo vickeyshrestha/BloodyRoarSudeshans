@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>Bloody Roar: Sudeshans</title>
-  <link rel="stylesheet" href="style.css?v=20261222c" />
+  <link rel="stylesheet" href="style.css?v=20261222d" />
 </head>
 <body>
   <!-- Launch sequence (intro.js): presents card -> SUDESHANS ROAR title -> press start -> main menu -->
@@ -31,6 +31,11 @@
       <button id="btn-press-start" class="press-start-btn" type="button">PRESS START / TOUCH HERE</button>
       <div class="roar-copy">&copy; 2026 A GAME BY VICKEY SHRESTHA &bull; ALL RIGHTS RESERVED</div>
     </div>
+  </div>
+  <!-- End card: after the credits roll, shown 5 s, fades out, then the game loops back to the launch intro -->
+  <div id="end-card" class="end-card hidden">
+    <img id="end-card-img" class="end-card-img" alt="Thank you for playing! Sudeshans Roar: New Breeds from Class 2060" />
+    <div id="end-card-fallback" class="end-card-fallback hidden"><span>THANK YOU FOR PLAYING!</span><small>SUDESHANS ROAR</small></div>
   </div>
   <!-- Arcade: the Final Boss reveal plays full screen between Stage 9 and Stage 10, before the arena loads -->
   <div id="boss-video-screen" class="boss-video-screen hidden">
@@ -586,7 +591,7 @@
   <script src="intro.js?v=20261218a"></script>
   <script src="ai.js?v=20261221a"></script>
   <script src="gamepad.js?v=20261221a"></script>
-  <script src="engine.js?v=20261222c"></script>
+  <script src="engine.js?v=20261222d"></script>
   <script type="importmap">{ "imports": { "three": "./lib/three/three.module.min.js" } }</script>
   <script type="module" src="stage3d.js?v=20261221a"></script>
 </body>
