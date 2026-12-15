@@ -141,6 +141,8 @@ const FIGHTERS = [
     humanSheet: true,
     humanChain: { window: 60, kick: 'tatsu', punch: 'shoryu' },
     humanExtra: ['_tatsu1', '_tatsu2', '_tatsu3', '_tatsu4', '_shoryu1', '_shoryu2', '_shoryu3', '_shoryu4'],
+    // human walk: 14-frame guard-up stride cycle (_walk01.._walk14), dist = world px per full cycle
+    walkCycle: { frames: 14, dist: 120 },
     // Black Panther: 14-pose sheet + 8 special poses. Beast branching chain: 3rd input a PUNCH ->
     // Tornado Claw (spinning rising multi-slash launcher), a KICK -> Soaring Kick (diagonal
     // straight-legged flying kick)
