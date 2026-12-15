@@ -288,6 +288,7 @@ const FIGHTERS = [
     humanExtra: ['_blaze1', '_blaze2', '_blaze3', '_blaze4', '_blaze5', '_blaze6', '_blaze7', '_blaze8'],
     beastSheet: true,
     beastFinisher: 'kungfu',
+    beastWalkCycle: { frames: 14, dist: 152 },   // Saadhu guard-up stride (_walk01.._walk14, beast form)
     beastExtra: ['_jump_punch', '_jump_kick', '_hit', '_kf1', '_kf2', '_kf3', '_kf4', '_kf5', '_kft1', '_kft2', '_kfrec'],
     portraitSrc: 'assets/Beemal.jpg',
     desc: 'Leather-jacketed street fighter: a 3rd-punch chain ignites Blazing Ascent, a 5-hit flaming uppercut. Awakens into Saadhu The Monk.',
@@ -484,7 +485,7 @@ function getFighterById(id) {
 // Actions: '' (idle), '_punch', '_kick' for both 'human' and 'beast' forms
 const SPRITE_CACHE = {};
 const SPRITE_BITMAPS = new WeakMap();
-const SPRITE_VERSION = '27';
+const SPRITE_VERSION = '28';
 
 // Pre-decoded ImageBitmaps are kept only for the two fighters in the current match plus shared
 // (non-fighter) sprites. Decoding all ~440 sprites up front pins ~285 MB of pixels, which gets the
