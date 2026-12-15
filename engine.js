@@ -2665,7 +2665,8 @@
       if (f.stateFrame > 200) endFinisher(f);
       return;
     }
-    if (kind === 'ascent' || kind === 'whirl') {
+    if (kind === 'ascent' || kind === 'whirl' || kind === 'bloom' || kind === 'cyclone') {
+      // (also Anita's Kangaroo Skyward Bloom / Outback Cyclone)
       // (also Sarin's Whirlwind Rush: 6 hopping rush kicks on the same frame plan)
       // Skyclaw Ascent (Sunil's Billaa): crouch, then 5 rising high kicks (one per `tick`, landing `hitAt`
       // in), each springing him higher; if the opponent is guarding he hangs at kick height instead of
@@ -2680,12 +2681,14 @@
         const seg = Math.min(cfg.hits - 1, Math.floor(rel / cfg.tick));
         f.finSeg = seg;
         f.vx = f.facing * (f.ascBlocked ? cfg.drive * 0.4 : cfg.drive);
+        // cfg.hold: fly at them but stop a leg's length short (the foot lands, not the body)
+        if (cfg.hold) f.vx = Math.max(-cfg.drive, Math.min(cfg.drive, (opponent.x - f.facing * cfg.hold * getFighterScale(f) - f.x) * 0.4 + (opponent.vx || 0)));
         if (k === 0) {
           f.vy = f.ascBlocked ? cfg.guardVy : cfg.climbVy[seg];
           f.hasHitThisAttack = true;
           if (seg === 0) spawnDust(f.x, STAGE.groundY);
         }
-        if (k === cfg.hitAt) { f.hasHitThisAttack = false; SoundFX.playFinisher(kind === 'whirl' ? 'kickwhoosh' : 'spin'); }
+        if (k === cfg.hitAt) { f.hasHitThisAttack = false; SoundFX.playFinisher(kind === 'ascent' ? 'spin' : 'kickwhoosh'); }
         if (k >= cfg.hitAt && !f.hasHitThisAttack) {
           checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
           if (f.hasHitThisAttack) f.finHits++;
@@ -2747,19 +2750,23 @@
       if (fr >= cfg.su + cfg.act + cfg.rec) endFinisher(f);
       return;
     }
-    if (kind === 'kungfu') {
+    if (kind === 'kungfu' || kind === 'snare') {
+      // (also Anita's Boot Snare: 4 chained kicks)
       // Kung Fu Combo (Beemal's monk): 5 strikes, one per `tick`, each landing `hitAt` frames in (after
       // its wind-up pose), creeping forward to stay on the opponent; the 5th is the power strike
       const fr = f.stateFrame;
+      const holdAt = cfg.hold ? cfg.hold * getFighterScale(f) : 0;
       if (fr < cfg.su) {
         f.vx = f.finDash || 0;
+        if (holdAt && Math.abs(opponent.x - f.x) <= holdAt) f.vx = 0;   // already at leg's length
       } else if (fr < cfg.su + cfg.act) {
         const rel = fr - cfg.su;
         const k = rel % cfg.tick;
         f.finSeg = Math.min(cfg.hits - 1, Math.floor(rel / cfg.tick));
-        f.vx = f.facing * cfg.drive;
+        // cfg.hold: keep a leg's length away so the boots land on them (not the hips)
+        f.vx = holdAt ? (opponent.x - f.facing * holdAt - f.x) * 0.4 + (opponent.vx || 0) : f.facing * cfg.drive;
         if (k === 0) f.hasHitThisAttack = true;            // disarmed through the wind-up
-        if (k === cfg.hitAt) { f.hasHitThisAttack = false; SoundFX.playFinisher('whiff'); }
+        if (k === cfg.hitAt) { f.hasHitThisAttack = false; SoundFX.playFinisher(kind === 'snare' ? 'kickwhoosh' : 'whiff'); }
         if (k >= cfg.hitAt && !f.hasHitThisAttack) {
           checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
           if (f.hasHitThisAttack) f.finHits++;
@@ -3234,7 +3241,7 @@
       const kind = fighter.finKind || fighter.data.beastFinisher;
       const cfg = BEAST_FINISHERS[kind];
       // Hurricane Kick: the 4th rotation is the finisher kick whatever connected before it
-      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' || kind === 'btiger' ? (fighter.finSeg || 0) >= 2 : kind === 'screw' || kind === 'blaze' || kind === 'beak' ? (fighter.finSeg || 0) >= 4 : kind === 'slap' ? (fighter.finSeg || 0) >= 7 : kind === 'zane' || kind === 'mdrill' || kind === 'kungfu' || kind === 'ascent' ? (fighter.finSeg || 0) >= 4 : kind === 'whirl' ? (fighter.finSeg || 0) >= 5 : kind === 'volley' ? (fighter.finSeg || 0) >= 7 : (fighter.finHits || 0) >= cfg.hits - 1;
+      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' || kind === 'btiger' ? (fighter.finSeg || 0) >= 2 : kind === 'screw' || kind === 'blaze' || kind === 'beak' ? (fighter.finSeg || 0) >= 4 : kind === 'slap' ? (fighter.finSeg || 0) >= 7 : kind === 'zane' || kind === 'mdrill' || kind === 'kungfu' || kind === 'ascent' ? (fighter.finSeg || 0) >= 4 : kind === 'whirl' ? (fighter.finSeg || 0) >= 5 : kind === 'snare' ? (fighter.finSeg || 0) >= 3 : kind === 'bloom' ? (fighter.finSeg || 0) >= 4 : kind === 'cyclone' ? (fighter.finSeg || 0) >= 2 : kind === 'volley' ? (fighter.finSeg || 0) >= 7 : (fighter.finHits || 0) >= cfg.hits - 1;
       const d = final ? cfg.dmgFinal : cfg.dmgTick;
       let damage = Math.max(2, Math.round((d[0] + pwr * d[1]) * formMult));
       if (cfg.split) {
@@ -3267,8 +3274,8 @@
         slap: kind === 'slap',
         zane: kind === 'zane' || kind === 'mdrill',
         mdrill: kind === 'mdrill',
-        kungfu: kind === 'kungfu',
-        ascent: kind === 'ascent' || kind === 'whirl',
+        kungfu: kind === 'kungfu' || kind === 'snare',
+        ascent: kind === 'ascent' || kind === 'whirl' || kind === 'bloom' || kind === 'cyclone',
         whirl: kind === 'whirl',
         volley: kind === 'volley',
         freeze: cfg.freeze || 0,   // fighter-only freeze per connecting hit (sim frames)

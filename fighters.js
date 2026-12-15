@@ -413,6 +413,44 @@ const FIGHTERS = [
       beastHorn: '#c8202a',
       eye: '#ffcf6b'
     }
+  },
+  {
+    id: 'anita',
+    name: 'Anita Galami',
+    beastName: 'Kangaroo',
+    // Human: photo-real 14-pose sheet (military tactical kit) + 8 Boot Snare poses. Human chain
+    // (confirmed contact; crouching strikes never count): a 3rd strike that is a KICK fires the Boot
+    // Snare - 4 chained kicks, each (hit or guarded) freezing both fighters 0.2 s, the 4th a flying
+    // kick that launches them back. A 3rd punch stays a normal punch.
+    // Beast: Kangaroo, 14-pose sheet + 8 special poses. Branching chain: 3rd strike a PUNCH ->
+    // Skyward Bloom (rising knee launch, backflip, overhead kick flurry - both fly high, 5 hits);
+    // a KICK -> Outback Cyclone (3-hit acrobatic flying kick, the 3rd blasting them far across the
+    // stage). 0.2 s freeze on every hit / guard.
+    humanSheet: true,
+    humanChain: { window: 60, kick: 'snare' },
+    humanExtra: ['_snare1', '_snare2', '_snare3', '_snare4', '_snare5', '_snare6', '_snare7', '_snare8'],
+    beastSheet: true,
+    beastChain: { window: 60, punch: 'bloom', kick: 'cyclone' },
+    beastFinisher: 'bloom',
+    beastExtra: ['_jump_punch', '_jump_kick', '_hit', '_bloom1', '_bloom2', '_bloom3', '_bloom4', '_cyc1', '_cyc2', '_cyc3', '_cyc4'],
+    tail: true,
+    portraitSrc: 'assets/Anita.jpg',
+    desc: 'Tactical kickboxer: a 3rd chained kick springs the 4-kick Boot Snare. Awakens as a Kangaroo with the Skyward Bloom and the Outback Cyclone.',
+    stats: { speed: 8, power: 7, range: 7, health: 102, jumpForce: -14.6, scale: 0.98 },
+    palette: {
+      skin: '#c89a74',
+      skinShadow: '#8a6244',
+      hair: '#111014',
+      top: '#3d4430',
+      topShadow: '#22261b',
+      pants: '#1c1c20',
+      accent: '#c9b27a',
+      beastMain: '#b97a45',
+      beastDark: '#6f4626',
+      beastLight: '#e3b386',
+      beastHorn: '#2a2320',
+      eye: '#f0b24a'
+    }
   }
 ];
 
@@ -591,7 +629,7 @@ const SHEET_ATTACK = {
 // [punch, kick, low_punch, low_kick]. Measured from the sprites (alpha bbox + the strike lunge); the engine
 // stretches a normal strike's hitbox out to this so a strike that visibly lands, lands. (0: a beast chain
 // fighter whose standing strikes use its _strike poses - keeps the default reach)
-const SHEET_REACH = {"munna":{"human":[132,168,126,150],"beast":[0,0,153,194]},"nirbhaya":{"human":[122,165,117,156],"beast":[163,192,153,185]},"dinesh":{"human":[131,163,128,161],"beast":[160,182,148,198]},"sumit":{"human":[134,177,127,163],"beast":[0,0,137,178]},"vickey":{"human":[133,167,125,165],"beast":[151,187,154,191]},"adheesh":{"human":[143,199,139,176],"beast":[184,193,162,203]},"krishna":{"human":[133,168,127,158],"beast":[137,181,135,152]},"sunil":{"human":[131,170,101,166],"beast":[153,185,135,192]},"beemal":{"human":[130,173,129,168],"beast":[114,171,129,179]},"suwas":{"human":[136,174,132,157],"beast":[168,195,146,183]},"sunmaya":{"human":[129,158,127,168],"beast":[163,163,131,177]},"ibu":{"human":[139,179,127,167],"beast":[0,0,106,201]},"sarin":{"human":[135,176,128,164],"beast":[154,187,141,170]}};
+const SHEET_REACH = {"munna":{"human":[132,168,126,150],"beast":[0,0,153,194]},"nirbhaya":{"human":[122,165,117,156],"beast":[163,192,153,185]},"dinesh":{"human":[131,163,128,161],"beast":[160,182,148,198]},"sumit":{"human":[134,177,127,163],"beast":[0,0,137,178]},"vickey":{"human":[133,167,125,165],"beast":[151,187,154,191]},"adheesh":{"human":[143,199,139,176],"beast":[184,193,162,203]},"krishna":{"human":[133,168,127,158],"beast":[137,181,135,152]},"sunil":{"human":[131,170,101,166],"beast":[153,185,135,192]},"beemal":{"human":[130,173,129,168],"beast":[114,171,129,179]},"suwas":{"human":[136,174,132,157],"beast":[168,195,146,183]},"sunmaya":{"human":[129,158,127,168],"beast":[163,163,131,177]},"ibu":{"human":[139,179,127,167],"beast":[0,0,106,201]},"sarin":{"human":[135,176,128,164],"beast":[154,187,141,170]},"anita":{"human":[133,161,127,163],"beast":[151,183,129,177]}};
 const SHEET_FLOOR_Y = 487;
 const MDRILL_LIFT = 88;   // Burrow Drill: the drilling mole flies this high, claws level with the chest
 
@@ -732,6 +770,28 @@ const BEAST_FINISHERS = {
   slap: { su: 8, act: 56, rec: 16, hits: 8, tick: 7, drive: 1.1, range: 190, hold: 140, height: 200, top: 250, reachDash: 105,
           dmgTick: [1.5, 0.2], dmgFinal: [7, 0.7], launchVx: 20, launchVy: -6, launch: 45, stop: 0,
           freeze: 12, name: 'HUNDRED PALM BARRAGE!', color: '#ffe08a' },
+  //  snare: Anita's Boot Snare (human chain, 3rd strike a KICK) - 4 chained kicks (front snap, high
+  //         kick, chambered high kick, flying kick), one per `tick` landing `hitAt` in after its
+  //         chamber pose; every kick that connects or is guarded freezes both fighters 0.2 s (16 sim
+  //         frames); the 4th launches them back. Driven by the 'kungfu' engine path
+  snare: { su: 6, act: 56, rec: 16, hits: 4, tick: 14, hitAt: 5, drive: 1.5, hold: 165, range: 215, height: 240, top: 255, reachDash: 110,
+           dmgTick: [2.5, 0.25], dmgFinal: [8, 0.8], launchVx: 22, launchVy: -8, launch: 50, stop: 0,
+           freeze: 16, name: 'BOOT SNARE!', color: '#dfe6c4' },
+  //  bloom: Anita's Kangaroo Skyward Bloom (beast chain, 3rd strike a PUNCH) - a rising knee that
+  //         launches both of them high (climbVy[0]), a backflip kick, then an overhead kick flurry,
+  //         each hit carrying the opponent up with her (5 hits, 0.2 s freeze per hit / guard); the
+  //         5th knocks them away, she drops and lands. Driven by the 'ascent' engine path
+  bloom: { su: 8, act: 50, rec: 0, hits: 5, tick: 10, hitAt: 3, drive: 2.0, range: 165, height: 310, top: 310, reachDash: 70,
+           climbVy: [-13, -4.6, -4.6, -4.6, -5.2], guardVy: -2.3, land: 12,
+           dmgTick: [2.5, 0.25], dmgFinal: [8, 0.8], launchVx: 22, launchVy: -3, launch: 50, stop: 0,
+           freeze: 16, name: 'SKYWARD BLOOM!', color: '#ffc27a' },
+  //  cyclone: Anita's Kangaroo Outback Cyclone (beast chain, 3rd strike a KICK) - springs into an
+  //           acrobatic flying kick: 2 spinning kicks and a straight flying kick (3 hits, 0.2 s
+  //           freeze per hit / guard); the 3rd blasts them far across the stage. 'ascent' path
+  cyclone: { su: 7, act: 30, rec: 0, hits: 3, tick: 10, hitAt: 3, drive: 5.5, hold: 150, range: 200, height: 250, top: 270, reachDash: 90,
+             climbVy: [-4.6, -3.2, -3.8], guardVy: -2.0, land: 14,
+             dmgTick: [3, 0.3], dmgFinal: [9, 0.9], launchVx: 34, launchVy: -8, launch: 60, stop: 0,
+             freeze: 16, name: 'OUTBACK CYCLONE!', color: '#fff1c2' },
   //  ascent: Sunil's Billaa Skyclaw Ascent (beast chain, any 3rd strike) - crouch (su), then 5 rising high
   //          kicks, one per `tick`, each springing him higher (climbVy) and carrying the opponent up;
   //          every connecting / guarded kick freezes both fighters 0.18 s (freeze 14 sim frames). The
@@ -1658,6 +1718,71 @@ function drawSheetFighter(ctx, f, globalTime) {
           rot = -4 * deg * (1 - zt / 12);
         } else {
           img = pose('_zane8') || idle;
+        }
+      } else if (kindF === 'snare') {
+        // Boot Snare: guard -> (chamber) front snap kick -> (knee chamber) high kick -> (knee chamber)
+        // high kick -> (chamber) flying kick -> recover
+        const WIND = ['_snare1', '_snare4', '_snare4', '_snare6'], HIT = ['_snare2', '_snare3', '_snare5', '_snare7'];
+        if (fr < cfg.su) {
+          const p = fr / cfg.su;
+          img = pose('_snare1') || idle;
+          offsetX = -6 * p; sy = 1 - 0.02 * p;
+        } else if (fr < cfg.su + cfg.act) {
+          const rel = fr - cfg.su;
+          const seg = Math.min(3, Math.floor(rel / cfg.tick));
+          const k = rel % cfg.tick;
+          const chamber = k < cfg.hitAt;
+          img = pose(chamber ? WIND[seg] : HIT[seg]) || idle;
+          const strike = Math.max(0, k - cfg.hitAt) / (cfg.tick - cfg.hitAt);
+          offsetX = chamber ? -5 * (k / cfg.hitAt) : Math.sin(Math.min(1, strike * 1.6) * Math.PI * 0.5) * (seg === 3 ? 20 : 10) * (1 - strike * 0.5);
+          if (seg === 3 && !chamber) offsetY = -Math.sin(Math.min(1, strike * 1.3) * Math.PI) * 26;   // the flying kick leaves the floor
+          rot = (seg === 3 ? -3 : -1.5) * deg * (chamber ? k / cfg.hitAt : 1 - strike * 0.6);
+          ghosts = !chamber;
+          if (seg === 3 && !chamber) wind = { y0: 0.3, y1: 0.75, back: 0.2, k: 0.7 };
+        } else {
+          const p = Math.min(1, (fr - cfg.su - cfg.act) / cfg.rec);
+          img = pose(p < 0.35 ? '_snare7' : '_snare8') || idle;
+          offsetX = 10 * (1 - p);
+        }
+      } else if (kindF === 'bloom' || kindF === 'cyclone') {
+        // Skyward Bloom: crouch -> rising knee -> backflip -> overhead flurry x3 -> descend -> land
+        // Outback Cyclone: crouch -> spinning kick x2 -> flying kick -> descend -> land
+        const bloom = kindF === 'bloom';
+        if (fr < cfg.su) {
+          const p = fr / cfg.su;
+          img = pose(bloom ? '' : '_cyc1') || idle;
+          sy = 1 - 0.08 * p; sx = 1 + 0.04 * p;
+        } else if (fr < cfg.su + cfg.act) {
+          const rel = fr - cfg.su;
+          const seg = Math.min(cfg.hits - 1, Math.floor(rel / cfg.tick));
+          const k = (rel % cfg.tick) / cfg.tick;
+          ghosts = true;
+          if (bloom) {
+            if (seg === 0) { img = pose('_bloom1') || idle; rot = (-4 - 3 * Math.sin(k * Math.PI)) * deg; }
+            else if (seg === 1) {
+              img = pose('_bloom2') || idle;               // backflip: one full turn about the waist
+              pivotY = 0.5; rot = (k - 0.5) * -2 * Math.PI;
+            } else {
+              img = pose('_bloom3') || idle;               // overhead kick flurry
+              rot = (Math.sin(k * Math.PI * 2) * 5 - 3) * deg;
+              offsetX = Math.sin(k * Math.PI) * 10;
+            }
+            wind = { y0: 0.25, y1: 0.75, back: 0.18, k: 0.55 };
+          } else {
+            img = pose(seg < 2 ? '_cyc2' : '_cyc3') || idle;
+            if (seg < 2) { rot = (Math.sin(k * Math.PI * 2) * 6) * deg; sx = 1 + Math.sin(k * Math.PI) * 0.04; }
+            else { rot = -2 * deg; offsetX = Math.sin(Math.min(1, k * 1.5) * Math.PI * 0.5) * 18; }
+            offsetX += Math.sin(k * Math.PI) * 6;
+            wind = { y0: 0.25, y1: 0.8, back: 0.2, k: 1, spiral: seg < 2 };
+          }
+        } else if (!f.ascLand) {
+          img = pose(bloom ? '_bloom4' : '_cyc3') || idle;
+          rot = 3 * deg;
+        } else {
+          const p = Math.min(1, f.ascLand / cfg.land);
+          img = pose(bloom ? '_bloom4' : '_cyc4') || idle;
+          if (bloom && p > 0.5) img = idle;
+          sy = 1 - 0.07 * (1 - p); sx = 1 + 0.04 * (1 - p);   // landing squash easing out
         }
       } else if (kindF === 'whirl') {
         // Whirlwind Rush: crouch -> rush kicks 1-6 (spinning) -> descend (air) -> recover (landed)

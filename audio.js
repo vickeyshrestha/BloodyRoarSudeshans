@@ -179,7 +179,7 @@ const SoundFX = (() => {
     vickey_death: 'assets/sfx/vickey_ko_voice.wav'
   };
   // Fighters whose synthesized kiai / grunts are pitched up to a female register
-  const FEMALE_VOICES = new Set(['sunmaya']);
+  const FEMALE_VOICES = new Set(['sunmaya', 'anita']);   // (their KO also plays the female death cry)
   const voicePitch = (id) => (FEMALE_VOICES.has(id) ? 1.75 : 1);
   const sampleBytes = {};
   const samples = {};
@@ -905,7 +905,7 @@ const SoundFX = (() => {
     // KO call only on a real knockout; a time-over just gets the low impact thud
     playKO(voice = true, loserId = '') {
       // the knocked-out fighter's death cry: her own for Sunmaya, otherwise one of two at random
-      if (!muted && voice && !(loserId === 'sunmaya' && playSample('sunmaya_death', 1.15)) && !(loserId === 'vickey' && playSample('vickey_death', 1.15))) {
+      if (!muted && voice && !(FEMALE_VOICES.has(loserId) && playSample('sunmaya_death', 1.15)) && !(loserId === 'vickey' && playSample('vickey_death', 1.15))) {
         playSample(Math.random() < 0.5 ? 'death' : 'death2', 1.1);
       }
       if (!muted && (!voice || playSample('ko', 1.25))) {
