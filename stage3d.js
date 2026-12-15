@@ -302,7 +302,8 @@ const STAGES = [
     pano: { file: 'gothic_hamlet', rot: 0.25, shift: 0.0, zoom: 1.8, sunU: 0.6 }, 
     props: [{ file: 'elderbloom.glb', fit: ['x', 110], pos: [8, 1.05, -88], rotY: 0.2, groundAt: 1.0,
       // landscape tiles nearest the arena slope up through the fight floor (a bare raised slab)
-      dropMeshes: ['LandscapeComponent_43_1', 'LandscapeComponent_44_1', 'LandscapeComponent_45_1'] }],
+      dropMeshes: ['LandscapeComponent_43_1', 'LandscapeComponent_44_1', 'LandscapeComponent_45_1'],
+      twoSided: ['Roof', 'Wooden_Beam', 'Brick_Wall', 'Modular_Building_Door', 'Modular_Fence'] }],
     lights: [['#ffb46b', 1.4, [-WALL_X, 2.8, -1], 12, 'flicker']],
     npcs: [
       { type: 'rhino', mode: 'patrol', front: true, z: -15.5, x: [-12, 12], speed: 2.2 },
@@ -2266,6 +2267,8 @@ async function buildStage(idx, token) {
       drop.forEach((o) => o.parent.remove(o));
     }
     if (p.retex) retexture(obj, p.retex);
+    // single-sided roof / wall cards seen from behind get culled and the sky shows through: render both faces
+    if (p.twoSided) obj.traverse((o) => { if (o.isMesh) [].concat(o.material).forEach((m) => { if (m && p.twoSided.some((k) => m.name.includes(k))) m.side = THREE.DoubleSide; }); });
     thinInstances(obj, p.instCap || (IS_MOBILE ? 25000 : 45000));
     if (used.has(p.file)) obj = obj.clone(true);
     used.add(p.file);
