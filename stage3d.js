@@ -82,6 +82,9 @@ const NPC = {
   elfGirl: { file: IS_MOBILE ? 'elfgirl_md.glb' : 'elfgirl_hd.glb', fwd: 'z', size: 1.6, pbr: true, anim: 'km_idle_combat_bounce', acts: ['km_cheer', 'km_jump_in_place', 'km_fist_pump', 'km_clap', 'shout', 'km_battle_cry', 'jump', 'km_taunt', 'km_victory', 'victory_celebration', 'km_point_forward', 'km_wave_hello', 'dance_05', 'cheer'] },
   // rigged kunoichi (own walk / run; Bento idles retargeted): prowls behind the Kyoto fence
   kunoichi: { file: IS_MOBILE ? 'kunoichi_md.glb' : 'kunoichi_hd.glb', fwd: 'z', size: 1.68, pbr: true, anim: 'km_idle_relaxed', idleAlt: 'km_sneak_inplace', moveAnim: 'walk', walkV: 1.4, runAnim: 'run', runV: 4.2 },
+  // rigged stone golem (own walk / run; Bento idles retargeted): strides round behind the Swan Lake crowd
+  golem: { file: IS_MOBILE ? 'golem_md.glb' : 'golem_hd.glb', fwd: 'z', size: 3.8, pbr: true, anim: 'km_warrior_idle_b_inplace', idleAlt: 'km_idle_relaxed', moveAnim: 'walk', walkV: 1.9, runAnim: 'run', runV: 5.2,
+    acts: ['km_victory', 'angry_01'] },
   dog: { file: 'german_shepherd.glb', fwd: 'z', size: 1.15, anim: 'Idle', idleAlt: 'Sniff', moveAnim: 'Walk', walkV: 1.3, runAnim: 'Run', runV: 4.6 }
 };
 
@@ -183,7 +186,10 @@ const STAGES = [
     floor: { tex: 'floor_mossy', tile: [3.0, 2.4], bright: 1.25, elevated: true, size: [150, 150] }, edge: 'hedge',
     pano: { file: 'schwerin', rot: 0.24, shift: -0.14, zoom: 4.2, sunU: 0.28, fade: [24, 72] }, 
     props: [],
-    npcs: [],
+    npcs: [
+      // stone golem behind the spectators: walks / runs round to stay in the middle of the view
+      { type: 'golem', mode: 'roam', x: [-2, 2], z: [-19.5, -18.5], speed: 1.9, burst: 1.6, turn: 1.2, pause: [5, 10], look: 0.15, faceArena: true, followView: { r: [18.5, 19.5], off: 0, spread: 0.14, rejoin: 1.0, runFar: 2.5 } }
+    ],
     weather: ['sunny', 'sunny', 'rain'], accent: '#ffcf8a'
   },
   {
@@ -4101,6 +4107,7 @@ function updateRoam(n, dt) {
       }
       R.state = 'go';
       R.burst = c.burst ? 0.75 + Math.random() * c.burst : 0.85 + Math.random() * 0.3;
+      if (fv && fv.runFar && R.follow) R.burst = fv.runFar;   // far from the view centre: run to catch up
       R.timeout = 30;
     }
   } else {
