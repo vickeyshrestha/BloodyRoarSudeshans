@@ -23,33 +23,40 @@ const OnlineManager = (() => {
     ]
   };
 
+  // The owner's own connection: never logged, never counted
+  const OWNER_IPS = ['35.134.126.17'];
+  let cachedIp = null;
+  // "City, Region, Country" + the visitor's IP (the traffic table has no IP column, so the admin
+  // screen reads it back from the location text: "City, Region, Country · 1.2.3.4")
   async function fetchPlayerLocation() {
     if (cachedLocation) return cachedLocation;
+    const pick = (city, region, country, ip) => {
+      const parts = [city, region !== city ? region : null, country].filter(Boolean);
+      if (!parts.length && !ip) return null;
+      cachedIp = ip || null;
+      return (parts.length ? parts.join(', ') : 'Unknown') + (ip ? ' · ' + ip : '');
+    };
     try {
       const res = await fetch('https://ipapi.co/json/', { signal: AbortSignal.timeout(3000) });
       if (res.ok) {
         const j = await res.json();
-        const parts = [j.city, j.country_name].filter(Boolean);
-        if (parts.length) {
-          cachedLocation = parts.join(', ');
-          return cachedLocation;
-        }
+        const v = pick(j.city, j.region, j.country_name, j.ip);
+        if (v) { cachedLocation = v; return cachedLocation; }
       }
     } catch {}
     try {
       const res2 = await fetch('https://ipwho.is/', { signal: AbortSignal.timeout(3000) });
       if (res2.ok) {
         const j2 = await res2.json();
-        const parts = [j2.city, j2.country].filter(Boolean);
-        if (parts.length) {
-          cachedLocation = parts.join(', ');
-          return cachedLocation;
-        }
+        const v = pick(j2.city, j2.region, j2.country, j2.ip);
+        if (v) { cachedLocation = v; return cachedLocation; }
       }
     } catch {}
     cachedLocation = 'Unknown';
     return cachedLocation;
   }
+  function isOwnerIp(ip) { return !!ip && OWNER_IPS.includes(String(ip).trim()); }
+  function ipOfLocation(loc) { const m = /·\s*([0-9a-f.:]+)\s*$/i.exec(loc || ''); return m ? m[1] : null; }
 
   function isExcludedGeoLocation(loc) {
     if (!loc) return false;
@@ -92,7 +99,7 @@ const OnlineManager = (() => {
   async function submitHighScore({ playerName, fighterId, mode, score, wins, clearTime = null }) {
     const sb = getClient();
     if (!sb || !playerName) return false;
-    const loc = await fetchPlayerLocation();
+    const loc = (await fetchPlayerLocation()).replace(/\s*·\s*[0-9a-f.:]+\s*$/i, '');   // public board: city only, never the IP
     const { error } = await sb.from('br_high_scores').insert({
       player_name: playerName.slice(0, 24),
       fighter_id: fighterId,
@@ -460,7 +467,7 @@ const OnlineManager = (() => {
     const sb = getClient();
     if (!sb) return false;
     const loc = await fetchPlayerLocation();
-    if (isExcludedGeoLocation(loc)) return false;
+    if (isExcludedGeoLocation(loc) || isOwnerIp(cachedIp)) return false;
     const { error } = await sb.from('br_traffic_logs').insert({
       player_name: (playerName || 'Guest').slice(0, 24),
       mode: mode || 'arcade',
@@ -479,7 +486,11 @@ const OnlineManager = (() => {
       .order('created_at', { ascending: false })
       .limit(limit);
     if (error) return [];
-    return data || [];
+    // split the IP back out of the location text; drop the owner's own visits
+    return (data || []).map((l) => {
+      const ip = ipOfLocation(l.location);
+      return { ...l, ip, place: ip ? l.location.replace(/\s*·\s*[0-9a-f.:]+\s*$/i, '') : l.location };
+    }).filter((l) => !isOwnerIp(l.ip) && !isExcludedGeoLocation(l.place));
   }
 
   async function deleteTrafficLogAsAdmin(username, password, id) {
@@ -489,7 +500,23 @@ const OnlineManager = (() => {
     return !error;
   }
 
+  // permanent deletes on an admin table: a batch of row ids, or every row
+  async function deleteRowsAsAdmin(username, password, table, ids) {
+    const adminSb = getAdminClient(username, password);
+    if (!adminSb || !ids.length) return false;
+    const { error } = await adminSb.from(table).delete().in('id', ids);
+    return !error;
+  }
+  async function clearTableAsAdmin(username, password, table) {
+    const adminSb = getAdminClient(username, password);
+    if (!adminSb) return false;
+    const { error } = await adminSb.from(table).delete().not('id', 'is', null);
+    return !error;
+  }
+
   return {
+    deleteRowsAsAdmin,
+    clearTableAsAdmin,
     fetchHighScores,
     submitHighScore,
     verifyAdminLogin,

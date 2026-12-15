@@ -942,6 +942,25 @@
   btnAdminTabScores.addEventListener('click', () => switchAdminTab('scores'));
   btnAdminTabTraffic.addEventListener('click', () => switchAdminTab('traffic'));
   btnAdminRefreshTraffic.addEventListener('click', loadAdminTraffic);
+  // batch delete (ticked rows) and clear-all, both permanent
+  const selectedIds = (list) => [...list.querySelectorAll('input.admin-sel:checked')].map((c) => (/^\d+$/.test(c.dataset.id) ? +c.dataset.id : c.dataset.id));
+  const adminBatch = async (list, table, reload) => {
+    if (!adminSession) return;
+    const ids = selectedIds(list);
+    if (!ids.length) { alert('Tick the rows to delete first.'); return; }
+    if (!confirm(`Permanently delete ${ids.length} selected row(s)?`)) return;
+    await OnlineManager.deleteRowsAsAdmin(adminSession.username, adminSession.password, table, ids);
+    await reload();
+  };
+  document.getElementById('btn-admin-del-scores').addEventListener('click', () => adminBatch(adminScoresList, 'br_high_scores', loadAdminScores));
+  document.getElementById('btn-admin-del-traffic').addEventListener('click', () => adminBatch(adminTrafficList, 'br_traffic_logs', loadAdminTraffic));
+  document.getElementById('btn-admin-clear-traffic').addEventListener('click', async () => {
+    if (!adminSession || !confirm('Permanently delete ALL traffic rows?')) return;
+    await OnlineManager.clearTableAsAdmin(adminSession.username, adminSession.password, 'br_traffic_logs');
+    await loadAdminTraffic();
+  });
+  // one 'visit' row per game launch (the owner's own IP is never logged)
+  setTimeout(() => { try { OnlineManager.logPlayerVisit({ playerName, mode: 'visit' }); } catch {} }, 1500);
   btnScoresRefresh.addEventListener('click', loadLeaderboard);
   btnScoresBack.addEventListener('click', goToMenu);
 
@@ -1500,29 +1519,58 @@
   async function loadAdminTraffic() {
     if (!adminSession) return;
     adminTrafficList.innerHTML = '<div class="empty-msg">Loading player traffic...</div>';
-    const logs = await OnlineManager.fetchTrafficLogsAsAdmin(adminSession.username, adminSession.password, 60);
+    const logs = await OnlineManager.fetchTrafficLogsAsAdmin(adminSession.username, adminSession.password, 1000);
     if (!logs.length) {
       adminTrafficSummary.textContent = '0 recorded visits yet.';
       adminTrafficList.innerHTML = '<div class="empty-msg">No traffic logs yet.</div>';
       return;
     }
-    const uniqueCountries = new Set(logs.map((l) => l.location || 'Unknown'));
-    adminTrafficSummary.textContent = `Recent Visits: ${logs.length} | Distinct Locations: ${uniqueCountries.size}`;
-    adminTrafficList.innerHTML = '';
-    logs.forEach((l) => {
+    // a person = an IP address (older rows from before IPs were recorded fall back to name + city)
+    const who = (l) => l.ip || `${(l.player_name || '').toLowerCase()}|${l.place || ''}`;
+    const people = new Set(logs.map(who));
+    const online = logs.filter((l) => l.mode === 'online');
+    const onlinePeople = new Set(online.map(who));
+    const cities = new Set(logs.map((l) => l.place || 'Unknown'));
+    const since = new Date(logs[logs.length - 1].created_at).toLocaleDateString();
+    adminTrafficSummary.innerHTML =
+      `Since ${escapeHtml(since)}: <strong>${people.size}</strong> unique people &bull; <strong>${onlinePeople.size}</strong> played online (${online.length} online matches) &bull; ` +
+      `${logs.length} visits &bull; ${cities.size} cities`;
+    // per-person summary first (most recent first), then the raw log
+    const byPerson = new Map();
+    for (const l of logs) {
+      const k = who(l);
+      const e = byPerson.get(k) || { names: new Set(), place: l.place, ip: l.ip, last: l.created_at, visits: 0, online: 0, arcade: 0 };
+      if (l.player_name) e.names.add(l.player_name);
+      e.visits++; if (l.mode === 'online') e.online++; if (l.mode === 'arcade') e.arcade++;
+      byPerson.set(k, e);
+    }
+    adminTrafficList.innerHTML = '<div class="empty-msg" style="text-align:left;">PEOPLE</div>';
+    for (const e of byPerson.values()) {
+      const row = document.createElement('div');
+      row.className = 'score-row';
+      row.innerHTML = `
+        <span><span class="score-player-name">${escapeHtml([...e.names].join(', ') || 'Guest')}</span> &bull; ${escapeHtml(e.place || 'Unknown')}</span>
+        <span class="score-loc">IP <strong>${escapeHtml(e.ip || '?')}</strong> &bull; ${e.visits} visits &bull; ${e.arcade} arcade &bull; ${e.online} online &bull; last ${escapeHtml(new Date(e.last).toLocaleString())}</span>`;
+      adminTrafficList.appendChild(row);
+    }
+    const hdr = document.createElement('div');
+    hdr.className = 'empty-msg'; hdr.style.textAlign = 'left'; hdr.textContent = 'ALL VISITS';
+    adminTrafficList.appendChild(hdr);
+    logs.slice(0, 200).forEach((l) => {
       const dt = l.created_at ? new Date(l.created_at).toLocaleString() : '';
       const fighterName = l.fighter_id ? getFighterById(l.fighter_id).name : '-';
       const row = document.createElement('div');
       row.className = 'score-row';
       row.innerHTML = `
-        <span><span class="score-player-name">${escapeHtml(l.player_name)}</span> (<span class="score-char-name">${escapeHtml(fighterName)}</span>) &bull; ${escapeHtml(l.mode.toUpperCase())}</span>
+        <span><input type="checkbox" class="admin-sel" data-id="${escapeHtml(String(l.id))}" style="margin-right:8px;"><span class="score-player-name">${escapeHtml(l.player_name)}</span> (<span class="score-char-name">${escapeHtml(fighterName)}</span>) &bull; ${escapeHtml((l.mode || '').toUpperCase())}</span>
         <span style="display:flex; align-items:center; gap:8px;">
-          <span class="score-loc"><strong>${escapeHtml(l.location || 'Unknown')}</strong> &bull; ${escapeHtml(dt)}</span>
+          <span class="score-loc"><strong>${escapeHtml(l.place || 'Unknown')}</strong> &bull; ${escapeHtml(l.ip || '?')} &bull; ${escapeHtml(dt)}</span>
           <button class="mini-btn" style="background:#7a1622; border-color:#ff4d6d;">DELETE</button>
         </span>
       `;
       row.querySelector('button').addEventListener('click', async () => {
         if (!adminSession) return;
+        if (!confirm('Permanently delete this row?')) return;
         const deleted = await OnlineManager.deleteTrafficLogAsAdmin(adminSession.username, adminSession.password, l.id);
         if (deleted) await loadAdminTraffic();
       });
@@ -1542,11 +1590,12 @@
       const row = document.createElement('div');
       row.className = 'score-row';
       row.innerHTML = `
-        <span><strong>${escapeHtml(r.player_name)}</strong> (${escapeHtml(getFighterById(r.fighter_id).name)}) &bull; ${r.score} PTS (${r.mode.toUpperCase()})</span>
+        <span><input type="checkbox" class="admin-sel" data-id="${escapeHtml(String(r.id))}" style="margin-right:8px;"><strong>${escapeHtml(r.player_name)}</strong> (${escapeHtml(getFighterById(r.fighter_id).name)}) &bull; ${r.score} PTS (${r.mode.toUpperCase()})</span>
         <button class="mini-btn" style="background:#7a1622; border-color:#ff4d6d;">DELETE</button>
       `;
       row.querySelector('button').addEventListener('click', async () => {
         if (!adminSession) return;
+        if (!confirm('Permanently delete this row?')) return;
         const deleted = await OnlineManager.deleteHighScoreAsAdmin(adminSession.username, adminSession.password, r.id);
         if (deleted) await loadAdminScores();
       });
@@ -1555,7 +1604,7 @@
   }
 
   async function handleAdminClearAll() {
-    if (!adminSession) return;
+    if (!adminSession || !confirm('Permanently delete ALL high scores?')) return;
     await OnlineManager.clearAllHighScoresAsAdmin(adminSession.username, adminSession.password);
     await loadAdminScores();
   }
@@ -1940,6 +1989,7 @@
     versusMode = false;
     practiceMode = false;
     resetRollbackState(onlineMatchSeed);
+    OnlineManager.logPlayerVisit({ playerName, mode: 'online', fighterId: (onlineRole === 'guest' ? guestF : hostF).id });
     startMatch(hostF, guestF, weather);
   }
 
