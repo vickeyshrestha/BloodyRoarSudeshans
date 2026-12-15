@@ -312,6 +312,9 @@ const FIGHTERS = [
     humanSheet: true,
     humanChain: { window: 60, kick: 'tiger', punch: 'tiger' },
     humanExtra: ['_tiger1', '_tiger2', '_tiger3', '_tiger4', '_tiger5', '_tiger6', '_tiger7', '_tiger8'],
+    // human walk: a 14-frame guard-up stride cycle (_walk01.._walk14). dist = world px one full cycle
+    // covers, so the feet stay planted at any speed; walking backwards plays it in reverse
+    walkCycle: { frames: 14, dist: 145 },
     // Monkey: 14-pose Muay Thai beast sheet + 8 special poses. Beast branching chain (60-frame window,
     // confirmed contact): 3rd input a KICK -> Tiger Kick (3 flying knees), a PUNCH -> Screw Upper
     // (5-hit spinning uppercut that raises a sky-high tornado). Every hit freezes both fighters 0.2 s
@@ -544,6 +547,7 @@ function preloadAllSprites() {
   // 14-pose human sheets: the extra key poses beyond the classic set
   FIGHTERS.forEach((f) => {
     if (f.humanSheet) HUMAN_SHEET_EXTRA.concat(f.humanExtra || []).forEach((a) => loadSpriteKey(`${f.id}_human${a}`));
+    if (f.walkCycle) for (let k = 1; k <= f.walkCycle.frames; k++) loadSpriteKey(`${f.id}_human_walk${String(k).padStart(2, '0')}`);
     if (f.beastSheet) BEAST_SHEET_EXTRA.concat(f.beastExtra || []).forEach((a) => loadSpriteKey(`${f.id}_beast${a}`));
   });
 
@@ -1538,6 +1542,22 @@ function drawSheetFighter(ctx, f, globalTime) {
 
     case 'walk': {
       const back = f.vx * f.facing < -0.01;
+      const wc = !beast && f.data.walkCycle;
+      if (wc) {
+        // full stride cycle, advanced by the distance actually covered so the feet never skate
+        // (sidewalking round the arena has no x travel: it strides at the plain walk pace)
+        const resumed = now - (f.__wT || 0) > 150;   // just started walking: no stale travel
+        const dt = resumed ? 0 : Math.min(0.1, (now - f.__wT) / 1000);
+        f.__wT = now;
+        const dx = resumed ? 0 : Math.abs(f.x - f.__wX);
+        f.__wX = f.x;
+        const travel = f.sidewalking && dx < 0.5 ? dt * 300 : Math.min(dx, 40);
+        f.__wPh = ((f.__wPh || 0) + travel / wc.dist) % 1;
+        let k = Math.floor(f.__wPh * wc.frames) % wc.frames;
+        if (back) k = wc.frames - 1 - k;
+        img = pose('_walk' + String(k + 1).padStart(2, '0')) || pose(back ? '_walk_back' : '_walk') || idle;
+        break;
+      }
       const wf = f.walkFrame || 0;
       const step = Math.floor(wf / 9) % 2 === 1;
       img = step ? (pose(back ? '_walk_back' : '_walk') || idle) : idle;
