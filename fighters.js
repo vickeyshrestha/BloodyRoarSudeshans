@@ -5,6 +5,7 @@ const FIGHTERS = [
     id: 'munna',
     name: 'Munna Thapa',
     humanSheet: true,
+    walkCycle: { frames: 14, dist: 158 }, // filmed guard-up walk, head-swapped to his own face
     // Bengal Tiger: 14-pose sheet; chain claw slash -> cross slash -> Rising Scrape Up launcher
     beastSheet: true,
     beastFinisher: 'rise',
@@ -664,6 +665,88 @@ const MDRILL_LIFT = 88;   // Burrow Drill: the drilling mole flies this high, cl
 // Airstream trailing behind a fast-moving body (local sprite space: facing +x, feet at y 0).
 // Wispy white streaks of different lengths stream backwards; `spiral` adds a twisting vortex
 // (Burrow Drill). Drawn behind the sprite.
+// Bee flight air, kept quiet so it reads as real air rather than a cartoon effect.
+// Downwash: thin pressure rings spreading over the floor under her wings, plus dust motes skittering
+// outward (floor space, unflipped)
+function drawBeeDownwash(ctx, hover, air, gt) {
+  const k = Math.min(1, (hover || 0) / 40);
+  ctx.save();
+  for (let j = 0; j < 3; j++) {
+    const ph = (gt * 0.045 + j / 3) % 1;
+    const rx = 34 + ph * 92, ry = 6 + ph * 9;
+    const a = 0.16 * k * Math.sin(Math.PI * ph);
+    if (a < 0.01) continue;
+    ctx.strokeStyle = `rgba(214,206,190,${a.toFixed(3)})`;
+    ctx.lineWidth = 2.4 - ph * 1.4;
+    ctx.beginPath();
+    ctx.ellipse(-air.dx * 2, 3, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 14; i++) {
+    const r = ((i * 0.6180339 + air.seed * 0.13) % 1);
+    const ph = (gt * (0.012 + r * 0.01) + r) % 1;
+    const side = i % 2 ? 1 : -1;
+    const x = side * (18 + ph * (70 + r * 50)) - air.dx * 4 * ph;
+    const y = 4 - Math.sin(Math.PI * ph) * (3 + r * 7);
+    const a = 0.42 * k * Math.sin(Math.PI * ph) * (0.5 + r * 0.5);
+    if (a < 0.02) continue;
+    ctx.fillStyle = `rgba(196,184,160,${a.toFixed(3)})`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, 1.6 + r * 1.6, 1 + r, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// Wake: soft, blurred wisps of disturbed air peeling off the wings and trailing behind her as she
+// moves (sprite space, after the facing flip; air.v > 0 = moving the way she faces)
+function drawBeeWake(ctx, w, h, air, gt) {
+  const spd = Math.min(1, Math.abs(air.v) / 4);
+  const back = air.v >= 0 ? -1 : 1;           // trails opposite to travel
+  ctx.save();
+  ctx.lineCap = 'round';
+  // always: a faint downdraft column under the wings
+  for (let i = 0; i < 5; i++) {
+    const ph = (gt * 0.03 + i / 5) % 1;
+    const x = -w * 0.12 + Math.sin(i * 2.3 + gt * 0.05) * w * 0.12;
+    const y0 = -h * (0.58 - ph * 0.6);
+    const a = 0.07 * Math.sin(Math.PI * ph);
+    const g = ctx.createLinearGradient(0, y0 - 26, 0, y0 + 26);
+    g.addColorStop(0, 'rgba(235,240,245,0)');
+    g.addColorStop(0.5, `rgba(235,240,245,${a.toFixed(3)})`);
+    g.addColorStop(1, 'rgba(235,240,245,0)');
+    ctx.strokeStyle = g;
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(x, y0 - 26);
+    ctx.lineTo(x + Math.sin(gt * 0.07 + i) * 4, y0 + 26);
+    ctx.stroke();
+  }
+  // moving: long low-alpha streaks behind her body and wings
+  if (spd > 0.05) {
+    for (let i = 0; i < 7; i++) {
+      const r = (i * 0.6180339) % 1;
+      const ph = (gt * 0.06 + r) % 1;
+      const y = -h * (0.28 + r * 0.5);
+      const x0 = back * (w * 0.22 + ph * w * 0.5);
+      const len = w * (0.35 + r * 0.4) * spd;
+      const a = 0.16 * spd * Math.sin(Math.PI * ph);
+      if (a < 0.01) continue;
+      const g = ctx.createLinearGradient(x0, 0, x0 + back * len, 0);
+      g.addColorStop(0, `rgba(240,244,248,${a.toFixed(3)})`);
+      g.addColorStop(1, 'rgba(240,244,248,0)');
+      ctx.strokeStyle = g;
+      ctx.lineWidth = 3 + r * 5;
+      const wave = Math.sin(gt * 0.2 + i * 1.7) * 3;
+      ctx.beginPath();
+      ctx.moveTo(x0, y);
+      ctx.quadraticCurveTo(x0 + back * len * 0.5, y + wave, x0 + back * len, y - wave);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 function drawWindTrail(ctx, w, h, wind, gt) {
   ctx.save();
   ctx.lineCap = 'round';
@@ -1233,6 +1316,7 @@ function drawSpriteFighter(
   ctx.ellipse(0, 3, shadowW, 10 * shadowScale, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+  if (fx && fx.beeAir) { ctx.save(); ctx.translate(0, heightAboveFloor); drawBeeDownwash(ctx, fx.hover, fx.beeAir, globalTime); ctx.restore(); }
 
   // Ganesha subtle warm spiritual aura in Beast form (skip expensive radial gradient on mobile)
   if (isBeast && data.id === 'dinesh') {
@@ -1413,6 +1497,7 @@ function drawSpriteFighter(
   if (skewX) ctx.transform(1, 0, skewX, 1, 0, 0);
 
   if (fx && fx.wind) drawWindTrail(ctx, drawW, drawH, fx.wind, globalTime);
+  if (fx && fx.beeAir) drawBeeWake(ctx, drawW, drawH, fx.beeAir, globalTime);
 
   // Bee wings: two pairs of clearly visible veined wings beating behind her back (~7 beats/s at rest,
   // faster in the Drill Talon), each with a faint smear trailing the stroke
@@ -2321,8 +2406,16 @@ function drawSheetFighter(ctx, f, globalTime) {
     // hovering a little off the floor with a slow bob (drawn only: her hitboxes stay put, so her
     // punches and kicks reach exactly as before; the shadow stays on the floor to show the gap)
     if (!/^drill_/.test(f.state)) {
-      beeHover = 24 + Math.sin(globalTime * 0.09) * 4;
+      // ~40 px up while gliding; she dips back to ~26 px for her strikes so the fist still meets the
+      // opponent on screen (the hit itself never depended on this: the hover is drawn only)
+      const want = /punch|kick|special|finisher|strike|grab|throw/.test(f.state) ? 26 : 40;
+      f.__beeH = f.__beeH == null ? want : f.__beeH + (want - f.__beeH) * 0.18;
+      beeHover = f.__beeH + Math.sin(globalTime * 0.09) * 4;
       offsetY -= beeHover;
+      // air speed for the wake (smoothed |dx| per frame)
+      const dx = f.__beeLX == null ? 0 : f.x - f.__beeLX;
+      f.__beeLX = f.x;
+      f.__beeV = (f.__beeV || 0) * 0.85 + dx * 0.15;
     }
   }
 
@@ -2345,7 +2438,7 @@ function drawSheetFighter(ctx, f, globalTime) {
   const rel = (img.naturalHeight || 1) / (idle.naturalHeight || 1);
   const fxOpts = { offsetX, offsetY, rot, sx, sy, skewX, alpha, tint, tintAlpha, pivotY };
   if (beast && f.data.drillTalon) fxOpts.wings = { rate: wingRate, drill };
-  if (beeHover) fxOpts.hover = beeHover;
+  if (beeHover) { fxOpts.hover = beeHover; fxOpts.beeAir = { v: (f.__beeV || 0) * f.facing, dx: f.__beeV || 0, seed: f.animOffset || 0 }; }
   if (wind) fxOpts.wind = wind;
   if (ghosts && f.__trail) {
     const fin = BEAST_FINISHERS[finKindOf(f)];
