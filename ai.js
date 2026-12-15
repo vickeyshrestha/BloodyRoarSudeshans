@@ -189,6 +189,15 @@
       }
     } else if (m.proj && !player.pwActive) m.proj = null;
 
+    // ---- the player sidestepped in range: answer with the tracking low sweep (one roll per sidestep) ----
+    if (player.sideEvade > 0 && !busy && grounded) {
+      if (!m.stepSeen) {
+        m.stepSeen = true;
+        const C = { easy: 0.15, medium: 0.3, hard: 0.45, brutal: 0.6 }[env.difficulty] || 0.3;
+        if (dist <= spec(cpu, 'low_kick').range + 10 && Math.random() < C) { out.kick = true; out.down = true; return out; }
+      }
+    } else if (player.sideEvade <= 0) m.stepSeen = false;
+
     // ---- Beast Mode: save the gauge for a strategic moment ----
     // Urges are per second and add up; transforming point-blank launches the opponent across
     // the arena, so it doubles as a combo breaker when the player is pressing in close.
@@ -219,7 +228,8 @@
         const sideC = T.sidestepChance + spammy * 0.15;
         const blockC = T.blockChance + spammy * 0.12 + (playerBeast ? 0.22 : 0) + (m.state === S.DEFEND ? 0.25 : 0);
         if (/^low_/.test(player.state) && (dist <= kickHit || (dist >= 230 && dist <= 330)) && Math.random() < 0.35 + 0.5 * lowy) { jumpKick(dist <= kickHit ? 0 : 1); return out; }
-        if (r < sideC) { side(randi(12, 18)); return out; }
+        // the low sweep tracks a sidestep: never try to step round it
+        if (r < sideC && player.state !== 'low_kick') { side(randi(12, 18)); return out; }
         if (r < sideC + blockC) { go(S.DEFEND, randi(20, 34)); m.guardUntil = m.swing; }
       }
       if (m.state === S.DEFEND && m.guardUntil === m.swing && live) { walk(-1); return out; }   // holding back = guard

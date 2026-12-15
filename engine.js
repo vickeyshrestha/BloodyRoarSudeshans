@@ -451,7 +451,7 @@
     'holdingBack', 'holdingDown', 'chainStep', 'beeChain', 'beeChainTimer', 'beeQueued',
     'drillHits', 'drillInvuln', 'finKind', 'finSeg', 'finHits', 'finTick', 'finDash', 'finLand',
     'slamLanded', 'slamFrame', 'zT', 'zPhase', 'airAtk', 'airVx', 'drillGrind', 'drillTick', 'lastSideDir', 'prevSideBtn', 'sidewalking', 'ascLand', 'ascBlocked', 'volleyAir', 'volleyLand', 'pwActive', 'pwX', 'pwDir', 'pwT', 'pwPhase', 'pwKind', 'wallBounce', 'juggle', 'koFree', 'koLanding',
-    'prevInputMask', 'isCPU', 'aiCooldown', 'aiAction', 'aiReactionTimer', 'aiSideFrames'
+    'prevInputMask', 'bufA', 'bufS', 'comboTaken', 'comboFin', 'isCPU', 'aiCooldown', 'aiAction', 'aiReactionTimer', 'aiSideFrames'
   ];
 
   function createEmptySnapshot() {
@@ -2356,6 +2356,7 @@
     if (window.Stage3D && window.Stage3D.resetFence) window.Stage3D.resetFence();
     [p1, p2].forEach((f, idx) => {
       f.sideEvade = 0;
+      f.bufA = 0; f.bufS = 0; f.comboTaken = 0; f.comboFin = false;
       f.sideBurst = 0;
       f.sideMode = 0;
       f.pendingJump = 0;
@@ -3645,16 +3646,18 @@
         let qa = false, qk = false, qd = false;
         if (!f.isCPU) {
           const inp = inputOf(f);
-          qa = inp.just.has('KeyA');
-          qk = inp.just.has('KeyS');
+          qa = inp.just.has('KeyA') || f.bufA > 0;
+          qk = inp.just.has('KeyS') || f.bufS > 0;
+          if (qa || qk) { f.bufA = 0; f.bufS = 0; }
           qd = inp.held.has('ArrowDown');
         } else if (f.stateFrame > spec.startup) {
           const ai = computeCPUInput(f, opponent);
           qa = ai.punch; qk = ai.kick; qd = ai.down;
         }
         if (qa || qk) f.beeQueued = qk ? (qd ? 'low_kick' : 'kick') : qd ? 'low_punch' : 'punch';
-      } else if (!f.isCPU && (f.state === 'punch' || f.state === 'low_punch') && inputOf(f).just.has('KeyS')) {
+      } else if (!f.isCPU && (f.state === 'punch' || f.state === 'low_punch') && (inputOf(f).just.has('KeyS') || f.bufS > 0)) {
         f.comboQueued = true;
+        f.bufS = 0;
       }
 
       const total = spec.startup + spec.active + spec.recovery;
@@ -3713,8 +3716,9 @@
       down = held.has('ArrowDown') || just.has('ArrowDown');
       sidePress = just.has('KeyD');
       sideHeld = held.has('KeyD') || sidePress;
-      punch = just.has('KeyA');
-      kick = just.has('KeyS');
+      // buffered presses: a button hit up to INPUT_BUFFER frames early still fires now
+      punch = just.has('KeyA') || f.bufA > 0;
+      kick = !punch && (just.has('KeyS') || f.bufS > 0);
       transform = just.has('KeyX');
     } else if (practiceMode) {
       // practice dummy: stands still, never attacks, blocks or transforms (debug: can hold a low guard)
@@ -3755,11 +3759,13 @@
     }
 
     if (punch) {
+      f.bufA = 0;
       beginAttack(f, down && grounded ? 'low_punch' : 'punch', grounded, opponent);
       return;
     }
 
     if (kick) {
+      f.bufS = 0;
       beginAttack(f, down && grounded ? 'low_kick' : 'kick', grounded, opponent);
       return;
     }
@@ -4002,7 +4008,7 @@
     const lowGuard = grounded && defender.holdingBack && defender.holdingDown && !(pendingKO && pendingKO.loser === defender) &&
       (defender.state === 'idle' || defender.state === 'walk' || defender.state === 'crouch' || defender.state === 'block');
     const formMult = owner.isBeast ? 1.45 : 0.3;
-    const dmg = Math.max(3, Math.round((cfg.dmg[0] + owner.data.stats.power * cfg.dmg[1]) * formMult));
+    let dmg = Math.max(3, Math.round((cfg.dmg[0] + owner.data.stats.power * cfg.dmg[1]) * formMult));
     const ix = defender.x - dir * 20, iy = STAGE.groundY - 60;
     owner.pwX = defender.x - dir * 30;             // the blast goes off at their feet
     if (lowGuard) {
@@ -4020,6 +4026,7 @@
         spawnFloatingText(defender.x, defender.y - 125, `-${chip}`, '#c8ccd6');
       }
     } else {
+      dmg = comboScaled(owner, defender, dmg);
       defender.health = Math.max(0, defender.health - dmg);
       defender.noGravity = false;
       defender.state = 'knockdown';
@@ -4120,7 +4127,7 @@
     const guard = grounded && defender.holdingBack && !(pendingKO && pendingKO.loser === defender) &&
       (defender.state === 'idle' || defender.state === 'walk' || defender.state === 'crouch' || defender.state === 'block');
     const formMult = owner.isBeast ? 1.45 : 0.3;
-    const dmg = Math.max(4, Math.round((cfg.dmg[0] + owner.data.stats.power * cfg.dmg[1]) * formMult));
+    let dmg = Math.max(4, Math.round((cfg.dmg[0] + owner.data.stats.power * cfg.dmg[1]) * formMult));
     const ix = defender.x - dir * 24, iy = STAGE.groundY - cfg.ballY * getFighterScale(owner);
     owner.pwX = defender.x - dir * 40;             // bursts against their body
     if (guard) {
@@ -4138,6 +4145,7 @@
         spawnFloatingText(defender.x, defender.y - 125, `-${chip}`, '#c8ccd6');
       }
     } else {
+      dmg = comboScaled(owner, defender, dmg);
       defender.health = Math.max(0, defender.health - dmg);
       defender.noGravity = false;
       defender.state = 'knockdown';
@@ -4230,13 +4238,41 @@
     c.restore();
   }
 
+  // Input buffer: an A / S press is remembered for INPUT_BUFFER frames, so a button hit a little
+  // early (during recovery, hit-stun or the hit-freeze) still comes out the moment the fighter can act.
+  // The count only runs while the fighters move, so a press during a hit-freeze is never lost.
+  const INPUT_BUFFER = 8;
+  function recordInputBuffer(f, frozen) {
+    if (!f || f.isCPU) return;
+    const just = inputOf(f).just;
+    if (just.has('KeyA')) f.bufA = INPUT_BUFFER; else if (!frozen && f.bufA > 0) f.bufA--;
+    if (just.has('KeyS')) f.bufS = INPUT_BUFFER; else if (!frozen && f.bufS > 0) f.bufS--;
+  }
+  // Combo scaling: each further hit while the opponent is still reeling (hit-stun / launched) does
+  // 10% less, down to 30%. All the strikes of one special move share one step, so a special that
+  // opens a combo keeps its full damage and one used as a combo ender is scaled as a single hit.
+  function comboScaled(attacker, defender, dmg) {
+    const reeling = defender.state === 'hitstun' || defender.state === 'knockdown';
+    const special = attacker.state === 'finisher' || /^drill/.test(attacker.state);
+    if (!reeling) defender.comboTaken = 0;
+    else if (!(special && defender.comboFin)) defender.comboTaken = (defender.comboTaken || 0) + 1;
+    defender.comboFin = special;
+    return Math.max(1, Math.round(dmg * Math.max(0.3, 1 - 0.1 * defender.comboTaken)));
+  }
+  // Sidestep vs tracking: a sidestep makes straight-line strikes and projectiles whiff, but the low
+  // sweep (every fighter) and the spinning Beast specials sweep round and catch the sidestepper
+  const TRACKING_SPECIALS = new Set(['tatsu', 'whirl', 'cyclone', 'tornado', 'screw', 'bloom']);
+  function isTracking(attacker, spec) {
+    return attacker.state === 'low_kick' || (attacker.state === 'finisher' && TRACKING_SPECIALS.has(spec.kind));
+  }
+
   function checkAttackHit(attacker, defender, spec) {
     // juggle: a Rising-Scrape-launched opponent can be hit again while still airborne
     const juggling = defender.state === 'knockdown' && defender.juggle > 0 && defender.y < STAGE.groundY - 12;
     if (defender.state === 'ko' || defender.state === 'transform' || (defender.state === 'knockdown' && !juggling)) return;
-    // Sidestep: the attack travels down the old fight line and whiffs
-    if (defender.sideEvade > 0) return;
     if (defender.drillInvuln > 0) return;            // Drill Talon ascent i-frames
+    const tracking = isTracking(attacker, spec);
+    const trackedStep = defender.sideEvade > 0 && tracking;
 
     const defenderCrouching =
       defender.state === 'crouch' ||
@@ -4259,6 +4295,14 @@
     const hitbox = getActiveHitbox(attacker);
     const hurtbox = getHurtbox(defender);
     if (!boxesIntersect(hitbox, hurtbox)) return;
+    // Sidestep: a straight-line attack travels down the old fight line and whiffs (spent for good)
+    if (defender.sideEvade > 0 && !tracking) {
+      if (/^(punch|kick|low_punch)$/.test(attacker.state)) {
+        attacker.hasHitThisAttack = true;
+        if (!simResimulating) spawnFloatingText(defender.x, defender.y - 160, 'EVADE!', '#9fd8ff');
+      }
+      return;
+    }
 
     attacker.hasHitThisAttack = true;
     // Chain fighters: this normal strike connected (hit OR block) -> it counts toward the 1-2-3 chain
@@ -4322,10 +4366,13 @@
         defender.guardSlide = attacker.facing * (spec.launch ? 6 : 2.5);
       }
     } else {
+      spec = Object.assign({}, spec, { damage: comboScaled(attacker, defender, spec.damage) });
       defender.health = Math.max(0, defender.health - spec.damage);
       defender.noGravity = false;
       defender.state = 'hitstun';
       defender.hitstunFrames = spec.hitstun;
+      // the sweep caught a sidestep: counter hit - longer stun, so it can be followed up
+      if (trackedStep) defender.hitstunFrames += 14;
       // jump-in on a crouching fighter: big advantage, the attacker lands and recovers well before them
       if (attacker.airAtk && defenderCrouching) defender.hitstunFrames += 22;
       defender.hitFlash = 6;
@@ -4367,8 +4414,8 @@
       });
       spawnFloatingText(defender.x, defender.y - 148, `-${spec.damage}`, spec.heavy ? '#e04f5f' : '#e6e8ee');
 
-      // 4-6 frames hitstop on hit
-      hitstopFrames = spec.heavy ? 6 : 4;
+      // hit-stop on contact: 4 frames for a light hit, 7 for a heavy one
+      hitstopFrames = spec.heavy ? 7 : 4;
       if (spec.drill) {
         if (spec.finisher) {
           // Drill Talon finisher: heavy hit-stop, big shake, gold burst
@@ -4502,18 +4549,26 @@
       }
       // Vickey's chain: the two opening hits get a crisp 4-frame hit-stop
       const ctA = chainType(attacker);
-      if (!spec.launch && !spec.freeze && (ctA === 'human' || ctA === 'branch')) hitstopFrames = spec.heavy ? 6 : 4;
+      if (!spec.launch && !spec.freeze && (ctA === 'human' || ctA === 'branch')) hitstopFrames = spec.heavy ? 7 : 4;
       if (spec.launch) {
         shakeFrames = Math.max(shakeFrames, spec.slam ? 22 : 16);
         shakeIntensity = Math.max(shakeIntensity, spec.slam ? 13 : 10);
       } else if (spec.heavy) {
-        shakeFrames = 8;
-        shakeIntensity = 5;
+        shakeFrames = Math.max(shakeFrames, 9);
+        shakeIntensity = Math.max(shakeIntensity, 5.5);
       } else if (attacker.data.humanSheet && !attacker.isBeast) {
         // photo-sheet fighters: a subtle camera kick on every landed light hit too
         shakeFrames = Math.max(shakeFrames, 3);
         shakeIntensity = Math.max(shakeIntensity, 2);
       }
+    }
+
+    // the sweep caught them mid-sidestep: counter-hit freeze, shake and call-out
+    if (trackedStep && defender.state !== 'block') {
+      hitstopFrames = Math.max(hitstopFrames, 9);
+      shakeFrames = Math.max(shakeFrames, 10);
+      shakeIntensity = Math.max(shakeIntensity, 6);
+      spawnFloatingText(defender.x, defender.y - 178, 'COUNTER!', '#ffd23f');
     }
 
     // Screw Upper connected (not guarded): raise the sky-high tornado pillar at their feet
@@ -5984,6 +6039,11 @@
         }
       }
       if (gameMode === 'ROUND_INTRO' || gameMode === 'FIGHT' || gameMode === 'ROUND_END') {
+        if (gameMode === 'FIGHT') {
+          const frozen = hitstopFrames > 0 || fighterFreeze > 0;
+          recordInputBuffer(p1, frozen);
+          recordInputBuffer(p2, frozen);
+        }
         if (hitstopFrames > 0) {
           hitstopFrames--;
         } else {
