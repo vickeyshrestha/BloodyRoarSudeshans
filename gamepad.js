@@ -185,11 +185,29 @@ const GamepadInput = (() => {
     }
   }
 
+  // ---- Rumble (dual-motor: strong = low-frequency heavy motor, weak = high-frequency buzz) ----
+  // A weaker effect never cuts short a stronger one that is still playing on the same pad.
+  const rumbleUntil = new Map(); // pad index -> { t, power }
+  function rumble(padIndex, strong, weak, ms) {
+    if (!enabled) return;
+    const list = navigator.getGamepads ? navigator.getGamepads() : [];
+    const gp = list[padIndex];
+    const act = gp && gp.vibrationActuator;
+    if (!act || typeof act.playEffect !== 'function') return;
+    const now = performance.now(), power = Math.max(strong, weak), cur = rumbleUntil.get(padIndex);
+    if (cur && cur.t > now && cur.power > power) return;
+    rumbleUntil.set(padIndex, { t: now + ms, power });
+    try {
+      const pr = act.playEffect(act.type || 'dual-rumble', { startDelay: 0, duration: ms, strongMagnitude: strong, weakMagnitude: weak });
+      if (pr && pr.catch) pr.catch(() => {});
+    } catch (e) { /* pad without rumble */ }
+  }
+
   if (enabled) {
     window.addEventListener('gamepadconnected', () => poll());
     window.addEventListener('gamepaddisconnected', () => poll());
   }
 
-  return { enabled, poll, clearJust, list, count, primaryType, onChange, refreshPrompts, glyph };
+  return { enabled, poll, clearJust, list, count, primaryType, onChange, refreshPrompts, glyph, rumble };
 })();
 window.GamepadInput = GamepadInput;

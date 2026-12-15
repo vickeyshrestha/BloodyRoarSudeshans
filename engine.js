@@ -293,6 +293,7 @@
   const optDifficulty = document.getElementById('opt-difficulty');
   const optTime = document.getElementById('opt-time');
   const optGore = document.getElementById('opt-gore');
+  const optVibe = document.getElementById('opt-vibe');
   const btnOptSfx = document.getElementById('btn-opt-sfx');
   const btnOptMusic = document.getElementById('btn-opt-music');
   const btnOptFullscreen = document.getElementById('btn-opt-fullscreen');
@@ -636,7 +637,8 @@
     v: OPTS_VERSION,
     difficulty: (optsCurrent && savedOpts.difficulty) || 'medium',
     matchTime: (optsCurrent && Number(savedOpts.matchTime)) || 99,
-    bloodGore: savedOpts.bloodGore !== undefined ? !!savedOpts.bloodGore : true
+    bloodGore: savedOpts.bloodGore !== undefined ? !!savedOpts.bloodGore : true,
+    vibration: savedOpts.vibration !== undefined ? !!savedOpts.vibration : true
   };
 
   // Input Tracking (Strict Mapping)
@@ -669,6 +671,36 @@
   }
   function inputOf(f) {
     return PLAYER_INPUT[f === p2 ? 1 : 0];
+  }
+  // ---- Controller rumble: only the pad(s) driving fighter f, never during a rollback re-sim ----
+  // 1P / arcade / practice: every pad drives P1. Online: every pad drives the local fighter.
+  // 2P versus: pad 1 -> P1 and pad 2 -> P2 (a lone pad belongs to P2).
+  function padsOf(f) {
+    if (!GP || !f || f.isCPU) return [];
+    const pads = GP.list();
+    if (!pads.length) return [];
+    if (onlineRole) return f === (onlineRole === 'guest' ? p2 : p1) ? pads : [];
+    if (!versusMode) return f === p1 ? pads : [];
+    if (pads.length >= 2) return [pads[f === p1 ? 0 : 1]];
+    return f === p2 ? [pads[0]] : [];
+  }
+  // strength presets: [strong motor, weak motor, ms]
+  const RUMBLE = {
+    land: [0.0, 0.22, 55],      // your light hit connects: a short buzz
+    landHeavy: [0.25, 0.4, 90], // your kick / sweep connects
+    block: [0.0, 0.18, 60],     // you guarded a hit
+    hit: [0.25, 0.45, 110],     // you took a light hit
+    hitHeavy: [0.55, 0.7, 170], // you took a heavy hit
+    launch: [0.85, 0.9, 280],   // launched by a special, a projectile or a Beast eruption
+    counter: [0.7, 0.8, 200],   // sweep caught a sidestep (both players feel it)
+    beast: [0.6, 0.4, 450],     // you transformed into the Beast
+    koWin: [0.4, 0.6, 300],
+    koLose: [1.0, 1.0, 650]
+  };
+  function rumbleFor(f, kind) {
+    if (simResimulating || !gameOptions.vibration) return;
+    const r = RUMBLE[kind];
+    if (r) padsOf(f).forEach((pd) => GP.rumble(pd.index, r[0], r[1], r[2]));
   }
   function versusDeviceLabel() {
     const n = GP ? GP.count() : 0;
@@ -1616,6 +1648,7 @@
     if (optDifficulty) optDifficulty.value = gameOptions.difficulty;
     if (optTime) optTime.value = String(gameOptions.matchTime);
     if (optGore) optGore.value = gameOptions.bloodGore ? 'on' : 'off';
+    if (optVibe) optVibe.value = gameOptions.vibration ? 'on' : 'off';
     syncOptionButtons();
     if (optionsReturnToPause) {
       pauseScreen.classList.add('hidden');
@@ -1631,6 +1664,7 @@
     if (optDifficulty) gameOptions.difficulty = optDifficulty.value;
     if (optTime) gameOptions.matchTime = Number(optTime.value) || 99;
     if (optGore) gameOptions.bloodGore = optGore.value === 'on';
+    if (optVibe) gameOptions.vibration = optVibe.value === 'on';
     localStorage.setItem('br_options', JSON.stringify(gameOptions));
     if (optionsReturnToPause) {
       optionsReturnToPause = false;
@@ -3531,6 +3565,7 @@
   function triggerTransform(fighter, opponent) {
     if (fighter.isBeast || fighter.beastGauge < 50) return;
     fighter.isBeast = true;
+    rumbleFor(fighter, 'beast');
     fighter.beastDrainRate = Math.max(0.04, fighter.beastGauge / 1200); // full bar lasts ~15s at 80Hz (was ~7.5s)
     fighter.state = 'transform';
     fighter.stateFrame = 0;
@@ -4027,6 +4062,8 @@
       }
     } else {
       dmg = comboScaled(owner, defender, dmg);
+      rumbleFor(defender, 'launch');
+      rumbleFor(owner, 'landHeavy');
       defender.health = Math.max(0, defender.health - dmg);
       defender.noGravity = false;
       defender.state = 'knockdown';
@@ -4146,6 +4183,8 @@
       }
     } else {
       dmg = comboScaled(owner, defender, dmg);
+      rumbleFor(defender, 'launch');
+      rumbleFor(owner, 'landHeavy');
       defender.health = Math.max(0, defender.health - dmg);
       defender.noGravity = false;
       defender.state = 'knockdown';
@@ -4333,6 +4372,7 @@
       SoundFX.playBlock();
       spawnBlockDust(impactX, impactY, defender.x >= attacker.x ? 1 : -1);
       spawnFloatingText(defender.x, defender.y - 150, 'BLOCK!', '#d9dee6');
+      rumbleFor(defender, 'block');
       hitstopFrames = 4;
       if (spec.freeze) {
         // Hurricane Kick / Tiger Kick guarded: every strike still holds on contact (fighters only) + a shiver
@@ -4563,6 +4603,11 @@
       }
     }
 
+    if (defender.state !== 'block') {
+      const big = !!spec.launch || defender.state === 'knockdown';
+      rumbleFor(defender, trackedStep ? 'counter' : big ? 'launch' : spec.heavy ? 'hitHeavy' : 'hit');
+      rumbleFor(attacker, trackedStep ? 'counter' : spec.heavy || big ? 'landHeavy' : 'land');
+    }
     // the sweep caught them mid-sidestep: counter-hit freeze, shake and call-out
     if (trackedStep && defender.state !== 'block') {
       hitstopFrames = Math.max(hitstopFrames, 9);
@@ -4678,6 +4723,8 @@
   }
 
   function handleKO(winner, loser) {
+    rumbleFor(loser, 'koLose');
+    rumbleFor(winner, 'koWin');
     if (!simResimulating) {
       tornadoes.forEach((t) => { if (!t.released) t.released = performance.now() + 300; });
     }
