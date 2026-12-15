@@ -37,7 +37,6 @@ const NPC = {
   armoredTruck: { file: 'stage5_police_truck.glb', fwd: 'z', size: 6, wheels: true },
   chopper: { file: 'nepal_news_chopper.glb', fwd: '-x', size: 13, anim: 'all' },
   jet: { file: 'player1_fighter_jet.glb', fwd: 'z', size: 17, anim: 'all' },
-  ufo: { file: 'ufo_3d.glb', fwd: 'z', size: 16 },
   crystalDragon: { file: 'crystalwing_dragon.glb', fwd: 'z', size: 12, anim: 'lv2_idle' },
   sanctumDragon: { file: 'sanctum_dragon_boss.glb', fwd: 'z', size: 14, flap: 1 },
   shadowDragon: { file: 'chovar_ko_putali.glb', fwd: 'z', size: 11, flap: 1.15 },
@@ -50,7 +49,6 @@ const NPC = {
   rhino: { file: 'depressed_3d_rhino.glb', fwd: 'x', size: 4.2, anim: 'all', bright: 1.9 },
   rooster: { file: 'chitwan_rooster_hen.glb', fwd: 'z', size: 0.75, bird: 0, waddle: 1, gait: { legs: 2, hip: 0.4, amp: 0.6, freq: 11 } },
   hen: { file: 'chitwan_rooster_hen.glb', fwd: 'z', size: 0.55, bird: 1, waddle: 1, gait: { legs: 2, hip: 0.38, amp: 0.6, freq: 12 } },
-  monkey: { file: 'temple_monkey.glb', fwd: 'z', size: 1.1, anim: 'Idle', moveAnim: 'Run' },
   trex: { file: 'trex.glb', fwd: '-z', size: 26, proc: 'trex', planarShadow: true },
   // high-detail T-rex scan, skinned at load (desktop: full 800k-tri mesh + 4K maps; phones: 360k + 2K)
   trexScan: { file: IS_MOBILE ? 'trex_scan_md.glb' : 'trex_scan_hd.glb', fwd: 'z', size: 26, proc: 'rexscan', autoRig: 'rex', pbr: true, planarShadow: true },
@@ -58,7 +56,6 @@ const NPC = {
   t34: { file: 't34_tank.glb', fwd: 'z', size: 6.2, wheels: true },
   ghoul: { file: 'crypt_ghoul.glb', fwd: 'z', size: 2.5, bright: 0.8, gait: { legs: 2, hip: 0.46, amp: 0.42, freq: 5.2 } },
   plagueDoctor: { file: 'plague_doctor.glb', fwd: 'z', size: 2.2, bright: 1.6, gait: { legs: 2, hip: 0.44, amp: 0.3, freq: 4.4 } },
-  furnaceBull: { file: 'furnace_bull.glb', fwd: 'z', size: 4.6, ember: true, boxUV: 3, bright: 1.5, gait: { legs: 4, hip: 0.45, amp: 0.3, freq: 3.4 } },
   // rigged + clips (converted from FBX): roams with Idle / Sniff / Walk / Run blended by its speed
   // Aria (rigged character, Bento clips retargeted onto her own skeleton): a fan behind the fence who
   // runs round to stay in the middle of the view and cheers, jumps, claps and shouts for the fight
@@ -69,6 +66,22 @@ const NPC = {
   // rigged witch (Ironhold Summit): glides about behind the fight and casts / brews / curses / cackles
   witch: { file: IS_MOBILE ? 'witch_md.glb' : 'witch_hd.glb', fwd: 'z', size: 1.72, pbr: true, anim: 'km_idle_breathe', idleAlt: 'km_idle_look_around', moveAnim: 'km_glide_walk', walkV: 0.93, castGlow: '#a24dff',
     acts: ['cast_a_spell', 'km_cast_circle_summon', 'km_cast_overhead_storm', 'km_dark_ritual', 'km_hex_brew_stir', 'km_curse_point', 'km_cackle', 'km_levitate_cast', 'km_raise_dead', 'km_hex_dance', 'km_soul_pull', 'km_drain_life', 'km_crow_call', 'km_dark_blessing'] },
+  // static photo-scan standing still among the spectators behind the fence (no rig, no clips)
+  xmasTree: { file: IS_MOBILE ? 'xmastree_md.glb' : 'xmastree_hd.glb', fwd: 'z', size: 5.6, pbr: true },
+  lxh: { file: IS_MOBILE ? 'lxh_md.glb' : 'lxh_hd.glb', fwd: 'z', size: 1.68, pbr: true },
+  // rigged samurai (own walk; Bento sword drills retargeted onto his skeleton) with a drawn katana in his
+  // right hand (his own sheathed sword stays on the belt): practises kata inside the fence at Kyoto
+  samurai: { file: IS_MOBILE ? 'samurai_md.glb' : 'samurai_hd.glb', fwd: 'z', size: 1.75, pbr: true, anim: 'km_guard_high_idle', idleAlt: 'idle_sword', moveAnim: 'walk', walkV: 1.3, actsLoop: true,
+    katana: { bone: 'RightHand', axis: [0.684, 0.267, -0.679], edge: [0.247, -0.960, -0.128], grip: [0.0346, 0.0414, 0.0407], unit: 100 },
+    acts: ['km_attack_combo', 'km_attack_overhead', 'km_attack_slash', 'km_attack_thrust', 'km_rising_cut', 'km_spin_slash', 'km_lunge_thrust_2h', 'km_parry_riposte', 'km_block', 'km_attack_overhead', 'km_attack_combo', 'bow'] },
+  // rigged dragonkin brawler (own walk; Bento clips retargeted): Ironhold Summit, beside the witch
+  dragonkin: { file: IS_MOBILE ? 'dragonkin_md.glb' : 'dragonkin_hd.glb', fwd: 'z', size: 2.0, pbr: true, anim: 'km_warrior_idle_b_inplace', idleAlt: 'km_guard_high_idle', moveAnim: 'walk', walkV: 1.4,
+    acts: ['km_victory', 'angry_01', 'km_kick_push', 'front_kick_01', 'km_shoulder_charge_inplace', 'km_rally_troops', 'km_victory', 'km_kick_push'] },
+  // rigged holiday fans (own skeletons, Bento cheer clips retargeted): stand among every human crowd
+  mrsClaus: { file: IS_MOBILE ? 'mrsclaus_md.glb' : 'mrsclaus_hd.glb', fwd: 'z', size: 1.62, pbr: true, anim: 'km_idle_combat_bounce', acts: ['km_cheer', 'km_jump_in_place', 'km_fist_pump', 'km_clap', 'shout', 'km_battle_cry', 'jump', 'km_taunt', 'km_victory', 'victory_celebration', 'km_point_forward', 'km_wave_hello', 'dance_05', 'cheer'] },
+  elfGirl: { file: IS_MOBILE ? 'elfgirl_md.glb' : 'elfgirl_hd.glb', fwd: 'z', size: 1.6, pbr: true, anim: 'km_idle_combat_bounce', acts: ['km_cheer', 'km_jump_in_place', 'km_fist_pump', 'km_clap', 'shout', 'km_battle_cry', 'jump', 'km_taunt', 'km_victory', 'victory_celebration', 'km_point_forward', 'km_wave_hello', 'dance_05', 'cheer'] },
+  // rigged kunoichi (own walk / run; Bento idles retargeted): prowls behind the Kyoto fence
+  kunoichi: { file: IS_MOBILE ? 'kunoichi_md.glb' : 'kunoichi_hd.glb', fwd: 'z', size: 1.68, pbr: true, anim: 'km_idle_relaxed', idleAlt: 'km_sneak_inplace', moveAnim: 'walk', walkV: 1.4, runAnim: 'run', runV: 4.2 },
   dog: { file: 'german_shepherd.glb', fwd: 'z', size: 1.15, anim: 'Idle', idleAlt: 'Sniff', moveAnim: 'Walk', walkV: 1.3, runAnim: 'Run', runV: 4.6 }
 };
 
@@ -137,7 +150,8 @@ const STAGES = [
     props: [],
     lights: [['#ffb347', 2.0, [-7, 4.5, -4], 18], ['#7fd0ff', 1.6, [7, 4.5, -4], 18]],
     npcs: [
-      { type: 't34', mode: 'roam', x: [-14, 14], z: [-22.5, -19.5], speed: 2.4, turn: 0.35, pause: [2, 5], look: 0 }
+      { type: 't34', mode: 'roam', x: [-14, 14], z: [-22.5, -19.5], speed: 2.4, turn: 0.35, pause: [2, 5], look: 0 },
+      { type: 'lxh', mode: 'idle', statue: true, pos: [1.4, 0, -14.4] }   // still figure among the spectators
     ],
     weather: ['sunny', 'rain'], accent: '#38b6ff'
   },
@@ -171,9 +185,7 @@ const STAGES = [
     floor: { tex: 'floor_mossy', tile: [3.0, 2.4], bright: 1.25, elevated: true, size: [150, 150] }, edge: 'hedge',
     pano: { file: 'schwerin', rot: 0.24, shift: -0.14, zoom: 4.2, sunU: 0.28, fade: [24, 72] }, 
     props: [],
-    npcs: [
-      { type: 'furnaceBull', mode: 'roam', x: [-14, 14], z: [-24, -19], speed: 1.5, turn: 0.5, pause: [2.5, 6], look: 0.2 }
-    ],
+    npcs: [],
     weather: ['sunny', 'sunny', 'rain'], accent: '#ffcf8a'
   },
   {
@@ -184,7 +196,10 @@ const STAGES = [
     floor: { tex: 'floor_beach', tile: [3.2, 3.1], elevated: true }, edge: 'posts',
     pano: { file: 'pacific_reef', rot: 0.05, shift: -0.06, zoom: 1.4, sunU: 0.18 }, 
     props: [],
-    npcs: [],
+    npcs: [
+      // tall Christmas tree behind the fence, left of the spectators
+      { type: 'xmasTree', mode: 'idle', statue: true, blockR: 2.4, pos: [Math.cos(-Math.PI / 2 - 0.6) * 17.5, 0, Math.sin(-Math.PI / 2 - 0.6) * 17.5] }
+    ],
     weather: ['sunny', 'rain'], accent: '#3fd4ff'
   },
   {
@@ -199,7 +214,9 @@ const STAGES = [
     // no spectators: the witch has the rampart to herself - inside the fence, ~10 m behind the fight
     // line, following the view round like the Stonehaven knight and working her spells at each stop
     npcs: [
-      { type: 'witch', mode: 'roam', x: [-2, 2], z: [-10.5, -9.5], speed: 0.9, turn: 1.0, pause: [5, 9], look: 0.1, faceArena: true, followView: { r: [9.5, 11], off: 0, spread: 0.16, rejoin: 1.0 } }
+      { type: 'witch', mode: 'roam', x: [-2, 2], z: [-10.5, -9.5], speed: 0.9, turn: 1.0, pause: [5, 9], look: 0.1, faceArena: true, keepAway: 3.5, followView: { r: [9.5, 11], off: -0.2, spread: 0.12, rejoin: 1.0 } },
+      // dragonkin brawler on the other side of the view from the witch (keeps 3.5 m from her)
+      { type: 'dragonkin', mode: 'roam', x: [2.5, 5], z: [-10.5, -9.5], speed: 1.4, turn: 1.1, pause: [5, 9], look: 0.1, faceArena: true, keepAway: 3.5, followView: { r: [9.5, 11], off: 0.25, spread: 0.12, rejoin: 1.0 } }
     ],
     crowd: false,
     weather: ['snow', 'snow', 'sunny'], accent: '#cfe3ff'
@@ -213,7 +230,11 @@ const STAGES = [
     props: [],
     npcs: [
       { type: 'dog', mode: 'roam', x: [-8, 8], z: [-6.5, -4.2], speed: 2.4, burst: 1.4, turn: 2.2, pause: [1.5, 4.5], look: 0.6 },
-      { type: 'dog', mode: 'roam', x: [-9, 9], z: [-7, -4.5], speed: 1.6, burst: 0.6, turn: 1.8, pause: [2.5, 6], look: 0.4 }
+      { type: 'dog', mode: 'roam', x: [-9, 9], z: [-7, -4.5], speed: 1.6, burst: 0.6, turn: 1.8, pause: [2.5, 6], look: 0.4 },
+      // samurai drilling sword kata inside the fence, behind the dogs' run and kept clear of them
+      // kunoichi walking and sprinting about among the spectators behind the fence
+      { type: 'kunoichi', mode: 'roam', x: [-9, 9], z: [-16.5, -15], speed: 1.5, burst: 2.2, turn: 2.4, pause: [1.5, 4.5], look: 0.3 },
+      { type: 'samurai', mode: 'roam', x: [-2, 2], z: [-10.5, -9.5], speed: 1.3, turn: 1.1, pause: [7, 12], look: 0.1, faceArena: true, keepAway: 3, followView: { r: [9.5, 11], off: 0, spread: 0.16, rejoin: 1.0 } }
     ],
     weather: ['sunny', 'rain'], accent: '#ff5a3c'
   },
@@ -778,60 +799,6 @@ function loadGLB(url, onProgress) {
     url += (url.includes('?') ? '&' : '?') + 'v=' + ASSET_V;
     loader.load(url, resolve, (e) => { if (onProgress && e.total) onProgress(e.loaded / e.total); }, reject);
   });
-}
-// Models whose UVs were lost (all texels at 0,0): box-project new UVs in each mesh's own space so the
-// texture rides with the model; reps = texture repeats across the mesh's longest side
-function boxUV(root, reps) {
-  root.traverse((o) => {
-    if (!o.isMesh) return;
-    const g = toFloatGeometry(o.geometry);
-    if (o.geometry.index) g.setIndex(o.geometry.index);
-    if (!g.attributes.normal) g.computeVertexNormals();
-    g.computeBoundingBox();
-    const sz = g.boundingBox.getSize(new THREE.Vector3()), tile = Math.max(sz.x, sz.y, sz.z) / reps;
-    const pos = g.attributes.position, nor = g.attributes.normal, uv = new Float32Array(pos.count * 2);
-    for (let i = 0; i < pos.count; i++) {
-      const ax = Math.abs(nor.getX(i)), ay = Math.abs(nor.getY(i)), az = Math.abs(nor.getZ(i));
-      const [a, b] = ay >= ax && ay >= az ? [pos.getX(i), pos.getZ(i)] : ax >= az ? [pos.getZ(i), pos.getY(i)] : [pos.getX(i), pos.getY(i)];
-      uv[i * 2] = a / tile; uv[i * 2 + 1] = b / tile;
-    }
-    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    o.geometry = g;
-    [].concat(o.material).forEach((m) => {
-      if (!m) return;
-      [m.map, m.normalMap].forEach((t) => { if (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; } });
-      if (m.normalMap) { m.normalMap = null; m.needsUpdate = true; }   // tangents no longer match the new UVs
-    });
-  });
-}
-// Furnace creatures: the crevices between the rock plates (darkest texels of the base map) glow as
-// molten lava via a generated emissive map; the plates get a warm basalt tint
-function emberize(m) {
-  const img = m.map && m.map.image;
-  m.emissive.set('#ff6a1a');
-  m.emissiveIntensity = 0.9;
-  if (m.color) m.color.multiply(new THREE.Color('#d8b8a0'));
-  if (!img || !img.width) return;
-  const S = Math.min(1024, img.width), cv = document.createElement('canvas');
-  cv.width = cv.height = S;
-  const g = cv.getContext('2d');
-  g.drawImage(img, 0, 0, S, S);
-  const d = g.getImageData(0, 0, S, S), px = d.data;
-  for (let i = 0; i < px.length; i += 4) {
-    const L = (px[i] + px[i + 1] + px[i + 2]) / 3;
-    const k = Math.max(0, Math.min(1, (46 - L) / 30));        // deep cracks -> 1, plates -> 0
-    const h = k * k * (3 - 2 * k);
-    px[i] = 255 * h; px[i + 1] = 150 * h * h + 40 * h; px[i + 2] = 30 * h * h * h;
-  }
-  g.putImageData(d, 0, 0);
-  const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.flipY = m.map.flipY; t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.offset.copy(m.map.offset); t.repeat.copy(m.map.repeat); t.channel = m.map.channel;
-  m.emissive.set('#ffffff');
-  m.emissiveMap = t;
-  m.userData.emberMap = true;
-  m.needsUpdate = true;
 }
 function std(params) { return liteMaterial(new THREE.MeshStandardMaterial(params)); }
 
@@ -2312,8 +2279,8 @@ async function buildStage(idx, token) {
   } catch (e) {
     console.warn('[Stage3D] crowd failed', e);
   }
-  // Show-off NPCs
-  for (const n of st.npcs) {
+  // Show-off NPCs (+ the holiday fans standing in every human crowd)
+  for (const n of st.npcs.concat(st.crowd === false ? [] : CROWD_FANS)) {
     try {
       const inst = await spawnNPC(n, ctx);
       if (token !== loadToken) return group;
@@ -2514,15 +2481,24 @@ const CROWD_ARC = [-Math.PI + 0.3, -0.3];
 const CROWD_R = [14.9, 17.0];   // always behind the fence ring (FENCE_R 13.4), reaction lunges included
 const CROWD_MOVES_CALM = ['clap', 'dance', 'point', 'hop', 'clap', 'cheer', 'dance', 'idle'];
 const CROWD_MOVES_HYPE = ['cheer', 'pump', 'jump', 'hop', 'spin', 'headbang', 'jump', 'clap', 'wave', 'cheer', 'dance', 'pump'];
+// cheering fans placed among the spectators on every stage that has a human crowd
+const CROWD_FANS = [
+  { type: 'mrsClaus', mode: 'cheer', statue: true, pos: [Math.cos(-Math.PI / 2 - 0.42) * 15.3, 0, Math.sin(-Math.PI / 2 - 0.42) * 15.3] },
+  { type: 'elfGirl', mode: 'cheer', statue: true, pos: [Math.cos(-Math.PI / 2 + 0.5) * 15.3, 0, Math.sin(-Math.PI / 2 + 0.5) * 15.3] }
+];
+let crowdBlock = [];   // spots taken by still figures (statue NPCs) that spectators keep clear of
+const crowdFree = (x, z) => crowdBlock.every((b) => Math.hypot(b[0] - x, b[2] - z) > b[3]);
 function buildCrowd(st, persons, ctx) {
   const g = new THREE.Group();
+  crowdBlock = (st.npcs || []).concat(st.crowd === false ? [] : CROWD_FANS).filter((n) => n.statue).map((n) => [n.pos[0], 0, n.pos[2], n.blockR || 1.1]);
   if (!persons.length || st.crowd === false) return g;
   const count = IS_MOBILE ? 8 : 14;
   const order = persons.map((_, i) => i).sort(() => Math.random() - 0.5);
   for (let i = 0; i < count; i++) {
     // Spectators ring the arena (outside the fight radius) so the rotating fight never cuts through them
-    const ang = CROWD_ARC[0] + ((i + 0.5) / count) * (CROWD_ARC[1] - CROWD_ARC[0]) + (Math.random() - 0.5) * 0.08;
-    const rad = CROWD_R[0] + Math.random() * (CROWD_R[1] - CROWD_R[0]);
+    let ang = CROWD_ARC[0] + ((i + 0.5) / count) * (CROWD_ARC[1] - CROWD_ARC[0]) + (Math.random() - 0.5) * 0.08;
+    let rad = CROWD_R[0] + Math.random() * (CROWD_R[1] - CROWD_R[0]);
+    for (let k = 0; k < 6 && !crowdFree(Math.cos(ang) * rad, Math.sin(ang) * rad); k++) { ang += (k % 2 ? -1 : 1) * 0.06 * (k + 1); rad = CROWD_R[1]; }
     const tpl = persons[order[i % order.length]];
     const holder = new THREE.Group();
     const inner = cloneSkinned(tpl);
@@ -2741,7 +2717,7 @@ function updateCrowd(dt) {
           const rr = CROWD_R[0] + Math.random() * (CROWD_R[1] - CROWD_R[0]);
           const tx = Math.cos(aa) * rr;
           const tz = Math.sin(aa) * rr;
-          if (crowd.every((q) => q === p || Math.hypot((q.action === 'walk' ? q.tx : q.obj.position.x) - tx, (q.action === 'walk' ? q.tz : q.obj.position.z) - tz) > 0.9)) {
+          if (crowdFree(tx, tz) && crowd.every((q) => q === p || Math.hypot((q.action === 'walk' ? q.tx : q.obj.position.x) - tx, (q.action === 'walk' ? q.tz : q.obj.position.z) - tz) > 0.9)) {
             p.action = 'walk'; p.tx = tx; p.tz = tz; p.walkSpeed = 1.7 + Math.random() * 1.1;
             break;
           }
@@ -2837,17 +2813,15 @@ async function getTemplate(type) {
       // Animals / creatures: diffuse only (no specular sheen); machines keep their shine
       // (high-detail scans keep full PBR: normal + roughness maps carry the skin detail)
       prepareModel(gl.scene, def.pbr ? { cast: true } : { phong: true, matte: !NPC_SHINY.has(type), cast: !NPC_NO_SHADOW.has(type) });
-      if (def.boxUV) boxUV(gl.scene, def.boxUV);
       if (def.autoRig === 'rex') { try { autoRigRex(gl.scene); } catch (e) { console.warn('[Stage3D] rex rig failed', e); } }
       else if (def.autoRig) autoRigRaptor(gl.scene);
-      if (def.bright || def.ember) {
+      if (def.bright) {
         gl.scene.traverse((o) => {
           if (!o.isMesh) return;
           [].concat(o.material).forEach((m) => {
             if (!m || m.userData.tuned) return;
             m.userData.tuned = true;
             if (def.bright && m.color) m.color.multiplyScalar(def.bright);
-            if (def.ember && m.emissive) emberize(m);
           });
         });
       }
@@ -3156,9 +3130,52 @@ function updateFanFace(n, R, dt) {
   }
 }
 
+// Drawn katana for the samurai: built along +y from the grip (y = 0 at the right hand), edge toward +x
+function makeKatana() {
+  const g = new THREE.Group();
+  const steel = new THREE.MeshStandardMaterial({ color: '#e4e8ee', metalness: 0.55, roughness: 0.22 });
+  const dark = new THREE.MeshStandardMaterial({ color: '#16120f', metalness: 0.1, roughness: 0.8 });
+  const gold = new THREE.MeshStandardMaterial({ color: '#b8913e', metalness: 0.6, roughness: 0.35 });
+  // blade: gently curved (sori), tapering to a kissaki
+  const L = 0.72, base = 0.05, W = 0.032, sori = 0.018;
+  const sh = new THREE.Shape();
+  const N = 24, back = [], edge = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, y = base + t * L, bend = -sori * Math.sin(t * Math.PI * 0.5) ** 2;
+    const w = t < 0.92 ? W * (1 - 0.3 * t) : W * 0.72 * (1 - (t - 0.92) / 0.08);
+    back.push([bend - w * 0.5, y]); edge.push([bend + w * 0.5, y]);
+  }
+  sh.moveTo(edge[0][0], edge[0][1]);
+  edge.forEach(([x, y]) => sh.lineTo(x, y));
+  for (let i = N; i >= 0; i--) sh.lineTo(back[i][0], back[i][1]);
+  const bg = new THREE.ExtrudeGeometry(sh, { depth: 0.007, bevelEnabled: true, bevelThickness: 0.0015, bevelSize: 0.002, bevelSegments: 1, steps: 1 });
+  bg.translate(0, 0, -0.0035);
+  const blade = new THREE.Mesh(bg, steel);
+  // habaki + tsuba (oval guard) + wrapped tsuka with a gold kashira
+  const habaki = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.03, 0.012), gold); habaki.position.y = 0.062;
+  const tsuba = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.009, 20), dark); tsuba.scale.set(1, 1, 0.82); tsuba.position.y = 0.04;
+  const tsuka = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.016, 0.27, 10), dark); tsuka.scale.set(1.15, 1, 0.85); tsuka.position.y = -0.1;
+  const kashira = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.015, 0.02, 10), gold); kashira.scale.set(1.15, 1, 0.85); kashira.position.y = -0.24;
+  g.add(blade, habaki, tsuba, tsuka, kashira);
+  g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return g;
+}
+// Mount on the hand bone: hand-local blade axis / edge direction / grip offset (metres; the bone is in cm)
+function mountKatana(bone, k) {
+  const s = new THREE.Vector3(); bone.getWorldScale(s);
+  const sw = makeKatana();
+  const Y = new THREE.Vector3(...k.axis).normalize(), X0 = new THREE.Vector3(...k.edge);
+  const X = X0.addScaledVector(Y, -X0.dot(Y)).normalize(), Z = new THREE.Vector3().crossVectors(X, Y);
+  sw.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z));
+  sw.position.set(...k.grip).multiplyScalar(k.unit);
+  sw.scale.setScalar(k.unit);
+  bone.add(sw);
+  return sw;
+}
+
 // Fliers are far away: their shadows would never land in the arena
-const NPC_SHINY = new Set(['roadRoller', 'tank', 't34', 'excavator', 'utilityTruck', 'armoredTruck', 'chopper', 'jet', 'ufo']);
-const NPC_NO_SHADOW = new Set(['jet', 'ufo', 'chopper', 'crystalDragon', 'violetDragon', 'shadowDragon', 'sanctumDragon']);
+const NPC_SHINY = new Set(['roadRoller', 'tank', 't34', 'excavator', 'utilityTruck', 'armoredTruck', 'chopper', 'jet']);
+const NPC_NO_SHADOW = new Set(['jet', 'chopper', 'crystalDragon', 'violetDragon', 'shadowDragon', 'sanctumDragon']);
 const FWD_ANGLE = { z: 0, x: Math.PI / 2, '-x': -Math.PI / 2, '-z': Math.PI };
 
 async function spawnNPC(cfg, ctx) {
@@ -3173,7 +3190,7 @@ async function spawnNPC(cfg, ctx) {
   const inner = new THREE.Group();
   inner.add(model);
   holder.add(inner);
-  // Bounds with the skeleton posed (world matrices updated first): measuring an un-updated SkinnedMesh collapsed it (monkeys scaled to 0)
+  // Bounds with the skeleton posed (world matrices updated first): measuring an un-updated SkinnedMesh collapsed it (models scaled to 0)
   const geoBox = (root) => {
     root.updateMatrixWorld(true);
     const b = new THREE.Box3();
@@ -3214,6 +3231,10 @@ async function spawnNPC(cfg, ctx) {
       o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
     });
   }
+  if (def.katana) {
+    let bone = null; model.traverse((o) => { if (o.name === def.katana.bone) bone = o; });
+    if (bone) mountKatana(bone, def.katana);
+  }
   if (def.castGlow) {   // spell light at her hands, lit while she casts
     inst.glow = new THREE.PointLight(def.castGlow, 0, 7, 2);
     inst.glow.position.set(0, def.size * 0.8, 1.3);
@@ -3225,10 +3246,6 @@ async function spawnNPC(cfg, ctx) {
   model.traverse((o) => { if (o.userData.wheel) inst.wheels.push({ o, axis: new THREE.Vector3(...o.userData.wheel.axis), r: o.userData.wheel.r * model.scale.x }); });
   if (def.roller) rigRoller(inst, model);
   if (def.planarShadow) addPlanarShadow(model, ctx.sunDir);
-  if (def.ember) {
-    inst.emberMats = [];
-    model.traverse((o) => { if (o.isMesh) [].concat(o.material).forEach((m) => { if (m.emissive && !inst.emberMats.includes(m)) inst.emberMats.push(m); }); });
-  }
   if (gltf.animations && gltf.animations.length) {
     inst.mixer = new THREE.AnimationMixer(model);
     gltf.animations.forEach((clip) => { inst.actions[clip.name] = inst.mixer.clipAction(clip); });
@@ -3242,9 +3259,9 @@ async function spawnNPC(cfg, ctx) {
   } else if (cfg.mode === 'roam') {
     holder.position.set(cfg.x[0] + Math.random() * (cfg.x[1] - cfg.x[0]), 0, cfg.z[0] + Math.random() * (cfg.z[1] - cfg.z[0]));
     holder.rotation.y = Math.random() * Math.PI * 2;
-  } else if (cfg.mode === 'idle' || cfg.mode === 'lurk') {
+  } else if (cfg.mode === 'idle' || cfg.mode === 'lurk' || cfg.mode === 'cheer') {
     holder.position.set(...cfg.pos);
-    holder.rotation.y = cfg.heading || 0;
+    holder.rotation.y = cfg.statue ? Math.atan2(-cfg.pos[0], -cfg.pos[2]) : (cfg.heading || 0);
   } else if (cfg.mode === 'hover') {
     holder.position.set(...cfg.pos);
   } else if (cfg.mode === 'flyby') {
@@ -4193,8 +4210,6 @@ function updateNPCs(dt) {
     const c = n.cfg;
     const o = n.obj;
     n.t += dt;
-    // faint furnace breath
-    if (n.emberMats) { const k = 0.5 + 0.22 * Math.sin(n.t * 1.9) + 0.08 * Math.sin(n.t * 7.3); n.emberMats.forEach((m) => { m.emissiveIntensity = k; }); }
     if (n.rig) updateProcRig(n, dt, c.mode === 'roam' ? (n.moveK || 0) : c.mode === 'patrol' && !n.roaring);
     if (c.mode === 'duel') {
       if (c.side === 0 && n.rap) { const mate = npcs.find((m) => m !== n && m.cfg.duel === c.duel); if (mate && mate.rap) updateRaptorDuel(n, mate, dt); }
@@ -4222,6 +4237,17 @@ function updateNPCs(dt) {
       dr = Math.atan2(Math.sin(dr), Math.cos(dr));
       o.rotation.y += dr * Math.min(1, dt * 4);
       if (!n.mixer && !n.rig) o.position.y = Math.abs(Math.sin(n.t * c.speed * 1.6)) * 0.04;
+    } else if (c.mode === 'cheer') {
+      // stands in the crowd facing the fight: one cheer straight after another
+      const R = n.roam || (n.roam = { v: 0, state: 'pause' });
+      if (R.actFor === undefined || n.t >= R.actUntil) {
+        const acts = n.def.acts;
+        let next = acts[Math.floor(Math.random() * acts.length)];
+        if (next === R.lastAct) next = acts[(acts.indexOf(next) + 1) % acts.length];
+        const a = n.actions[next];
+        R.actFor = R.lastAct = next; R.actAt = n.t; R.actUntil = n.t + (a ? Math.max(1, a.getClip().duration - 0.2) : 2);
+      }
+      playAnim(n, R.actFor);
     } else if (c.mode === 'lurk') {
       // Static creature scans brought to life: slow breathing, swaying weight shifts, a scanning
       // head turn toward the fight and (ghoul) sudden twitchy lunges
