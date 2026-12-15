@@ -1220,7 +1220,8 @@ function drawSpriteFighter(
 
   // Ground cast shadow (stays anchored on the wooden floor at y=488 even during jumps)
   const heightAboveFloor = Math.max(0, 488 - f.y);
-  const shadowScale = Math.max(0.45, 1 - heightAboveFloor / 260);
+  // a hovering fighter (the Bee) casts a smaller, fainter shadow, so the gap under her reads as flight
+  const shadowScale = Math.max(0.45, 1 - (heightAboveFloor + ((fx && fx.hover) || 0) * 2.2) / 260);
   ctx.save();
   ctx.translate(f.x, f.y);
   ctx.save();
@@ -1413,23 +1414,52 @@ function drawSpriteFighter(
 
   if (fx && fx.wind) drawWindTrail(ctx, drawW, drawH, fx.wind, globalTime);
 
-  // Bee wing buzz: a translucent beating blur behind her back, flapping with rate-scaled speed
+  // Bee wings: two pairs of clearly visible veined wings beating behind her back (~7 beats/s at rest,
+  // faster in the Drill Talon), each with a faint smear trailing the stroke
   if (bee) {
-    const ph = globalTime * 1.9 * bee.rate;
-    const wx = -drawW * 0.17;
-    const wy = -drawH * 0.6;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    for (let k = 0; k < 2; k++) {
-      const flap = Math.sin(ph + k * Math.PI) * 0.45;
+    const ph = globalTime * 0.75 * bee.rate;
+    const wx = -drawW * 0.14;
+    const wy = -drawH * 0.62;
+    const drawWing = (len, wid, ang, a) => {
       ctx.save();
-      ctx.translate(wx, wy);
-      ctx.rotate(-0.6 + flap);
-      ctx.fillStyle = `rgba(235, 240, 210, ${(0.07 + 0.05 * Math.abs(Math.sin(ph * 0.5 + k))).toFixed(3)})`;
+      ctx.rotate(ang);
+      const g = ctx.createLinearGradient(0, 0, -len, 0);
+      g.addColorStop(0, `rgba(255, 246, 214, ${(0.85 * a).toFixed(3)})`);
+      g.addColorStop(0.55, `rgba(226, 240, 255, ${(0.6 * a).toFixed(3)})`);
+      g.addColorStop(1, `rgba(190, 220, 255, ${(0.4 * a).toFixed(3)})`);
       ctx.beginPath();
-      ctx.ellipse(-drawW * 0.16, 0, drawW * 0.2, drawH * 0.07, 0, 0, Math.PI * 2);
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(-len * 0.3, -wid * 1.15, -len * 0.95, -wid * 0.95, -len, 0);
+      ctx.bezierCurveTo(-len * 0.9, wid * 0.7, -len * 0.3, wid * 0.55, 0, 0);
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.lineWidth = 1.3;
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.85 * a).toFixed(3)})`;
+      ctx.stroke();
+      // veins
+      ctx.lineWidth = 0.8;
+      ctx.strokeStyle = `rgba(120, 95, 40, ${(0.45 * a).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(0, 0); ctx.quadraticCurveTo(-len * 0.5, -wid * 0.45, -len * 0.93, -wid * 0.15);
+      ctx.moveTo(-len * 0.25, -wid * 0.2); ctx.quadraticCurveTo(-len * 0.45, -wid * 0.85, -len * 0.7, -wid * 0.75);
+      ctx.moveTo(-len * 0.3, 0.05 * wid); ctx.quadraticCurveTo(-len * 0.6, wid * 0.35, -len * 0.85, wid * 0.3);
+      ctx.stroke();
+      // sheen
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = `rgba(255, 255, 255, ${(0.12 * a).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(-len * 0.45, -wid * 0.3, len * 0.25, wid * 0.18, -0.1, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+    };
+    ctx.save();
+    ctx.translate(wx, wy);
+    const L = drawH * 0.36, Wd = drawH * 0.1;
+    // a stroke sweeps the wings from raised (-1.25 rad) to lowered (+0.15 rad)
+    const angAt = (p) => -0.55 + Math.sin(p) * 0.7;
+    for (const [len, wid, lag, base] of [[L * 0.78, Wd * 0.8, 0.5, 0.35], [L, Wd, 0, 0]]) {   // hind wing, then fore wing
+      for (let s = 2; s >= 1; s--) drawWing(len, wid, angAt(ph - lag - s * 0.28) + base, 0.16 / s);   // motion smear
+      drawWing(len, wid, angAt(ph - lag) + base, 1);
     }
     ctx.restore();
   }
@@ -1521,6 +1551,7 @@ function drawSheetFighter(ctx, f, globalTime) {
   let wind = null;         // airstream streaks trailing behind the body: { y0, y1, back, k, spiral }
   let drill = false;       // spinning drill-energy at the talons
   let wingRate = 1;        // Bee wing-buzz speed
+  let beeHover = 0;        // Bee hover height (drawn only)
   const coat = f.data.sheetCoat === true ? 1 : Number(f.data.sheetCoat) || 0;   // sway strength
 
   // landing squash (render-side: notices the air -> ground edge)
@@ -1547,6 +1578,13 @@ function drawSheetFighter(ctx, f, globalTime) {
 
     case 'walk': {
       const back = f.vx * f.facing < -0.01;
+      if (beast && f.data.drillTalon) {
+        // the Bee doesn't walk: she hovers and glides, tipped into the direction she's flying
+        img = idle;
+        rot = (f.sidewalking ? 2 : back ? -5 : 6) * deg;
+        wingRate = 1.35;
+        break;
+      }
       const wc = beast ? f.data.beastWalkCycle : f.data.walkCycle;
       if (wc) {
         // full stride cycle, advanced by the distance actually covered so the feet never skate
@@ -2280,7 +2318,12 @@ function drawSheetFighter(ctx, f, globalTime) {
   // Bee form: rhythmic wing buzz everywhere but the floor (KO); walking adds a springy stride
   if (beast && f.data.drillTalon && f.state !== 'ko' && f.state !== 'knockdown') {
     sx *= 1 + Math.sin(globalTime * 2.7 * wingRate) * 0.006;
-    if (f.state === 'walk') offsetY -= Math.abs(Math.sin(globalTime * 0.42)) * 2;
+    // hovering a little off the floor with a slow bob (drawn only: her hitboxes stay put, so her
+    // punches and kicks reach exactly as before; the shadow stays on the floor to show the gap)
+    if (!/^drill_/.test(f.state)) {
+      beeHover = 24 + Math.sin(globalTime * 0.09) * 4;
+      offsetY -= beeHover;
+    }
   }
 
   // golden afterimages: remember where she's been (render-side trail, world space)
@@ -2302,6 +2345,7 @@ function drawSheetFighter(ctx, f, globalTime) {
   const rel = (img.naturalHeight || 1) / (idle.naturalHeight || 1);
   const fxOpts = { offsetX, offsetY, rot, sx, sy, skewX, alpha, tint, tintAlpha, pivotY };
   if (beast && f.data.drillTalon) fxOpts.wings = { rate: wingRate, drill };
+  if (beeHover) fxOpts.hover = beeHover;
   if (wind) fxOpts.wind = wind;
   if (ghosts && f.__trail) {
     const fin = BEAST_FINISHERS[finKindOf(f)];
