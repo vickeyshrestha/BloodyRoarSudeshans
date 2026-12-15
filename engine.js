@@ -2470,6 +2470,10 @@
     return !!(f && f.isBeast && f.data.drillTalon);
   }
   // Beast 3-hit chains: 'drill' (Sunmaya's Bee) or a BEAST_FINISHERS key ('kick' Sumit, 'slam' Ibu)
+  // a projectile chain (Dinesh's Ground Surge) counts thrown punches, not confirmed contact
+  function rangedChain(f) {
+    return !f.isBeast && f.data.humanChain && f.data.humanChain.ranged;
+  }
   function chainType(f) {
     if (!f) return null;
     // Vickey's human branching chain: 3rd input picks Hurricane Kick (kick) or Rising Dragon (punch)
@@ -3168,6 +3172,11 @@
         return;
       }
       if ((f.beeChain || 0) >= 2) f.beeChain = 0;
+      if (br && br.ranged) {
+        // projectile chain: punches count as they are thrown (no contact needed); a kick breaks it
+        if (type === 'punch') { f.beeChain = (f.beeChain || 0) + 1; f.beeChainTimer = CHAIN_WINDOW; }
+        else f.beeChain = 0;
+      }
       f.chainStep = (f.beeChain || 0) + 1;   // 1 -> strike_1 pose, 2 -> strike_2 pose
     }
     f.state = type;
@@ -3539,7 +3548,7 @@
 
       const total = spec.startup + spec.active + spec.recovery;
       if (f.stateFrame >= total && chainType(f)) {
-        if (!f.hasHitThisAttack) f.beeChain = 0;   // whiffed into empty air: the chain is broken
+        if (!f.hasHitThisAttack && !rangedChain(f)) f.beeChain = 0;   // whiffed into empty air: the chain is broken
         const grounded = f.y >= STAGE.groundY;
         if (f.beeQueued) {
           beginAttack(f, f.beeQueued, grounded, opponent);
@@ -3840,10 +3849,11 @@
       return;
     }
     if (fighterFreeze > 0) { owner.pwT--; return; }   // travels only while the fighters move
-    owner.pwX += owner.pwDir * cfg.speed;
+    // launches slowly, then picks up speed as it closes in
+    owner.pwX += owner.pwDir * Math.min(cfg.speed, cfg.speed0 + cfg.accel * owner.pwT);
     if (!simResimulating && owner.pwT % 5 === 0) spawnDust(owner.pwX - owner.pwDir * 30, STAGE.groundY);
     const atEdge = owner.pwX < STAGE.leftBound + 40 || owner.pwX > STAGE.rightBound - 40;
-    if (owner.pwT * cfg.speed >= cfg.travel || atEdge) { groundWaveBlast(owner); return; }
+    if (owner.pwT >= cfg.life || atEdge) { groundWaveBlast(owner); return; }
     if (gameMode !== 'FIGHT') return;
     const juggling = defender.state === 'knockdown' && defender.juggle > 0;
     if (defender.state === 'ko' || defender.state === 'transform' || (defender.state === 'knockdown' && !juggling)) return;
@@ -3964,7 +3974,7 @@
     attacker.hasHitThisAttack = true;
     // Chain fighters: this normal strike connected (hit OR block) -> it counts toward the 1-2-3 chain
     // standing and jump strikes count toward the 3-hit special; crouching strikes never do
-    if (chainType(attacker) && /^(punch|kick)$/.test(attacker.state)) {
+    if (chainType(attacker) && !rangedChain(attacker) && /^(punch|kick)$/.test(attacker.state)) {
       attacker.beeChain = Math.min(2, (attacker.beeChain || 0) + 1);
       attacker.beeChainTimer = CHAIN_WINDOW;   // the next hit must be thrown within 2 s, or it counts as hit 1 again
     }

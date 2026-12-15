@@ -69,7 +69,9 @@ const FIGHTERS = [
     // well back, slams a fist into the floor and sends a ground-skimming energy wave at the opponent
     // (jump it, or block it LOW: crouch + back = chip damage). A 3rd kick stays a normal kick.
     humanSheet: true,
-    humanChain: { window: 60, punch: 'gsurge' },
+    // ranged: a projectile chain - every standing PUNCH thrown counts (hit or whiff), so he can fire
+    // the wave from across the stage with 3 punches; a kick breaks the string
+    humanChain: { window: 60, punch: 'gsurge', ranged: true },
     humanExtra: ['_gs1', '_gs2', '_gs3', '_gs4', '_gs5', '_gs6', '_gs7', '_gs8',
                  '_gsw1', '_gsw2', '_gsw3', '_gsw4', '_gsb1', '_gsb2', '_gsb3', '_gsb4'],
     // Mole: photoreal 14-pose beast sheet + 8 special poses. Beast branching chain (confirmed contact;
@@ -778,12 +780,13 @@ const BEAST_FINISHERS = {
           freeze: 12, name: 'HUNDRED PALM BARRAGE!', color: '#ffe08a' },
   //  gsurge: Dinesh's Ground Surge (human chain, 3rd strike a PUNCH) - steps a long way back (back px
   //          per frame for backT frames), knee-slams his fist into the floor (slamAt), and at fireAt
-  //          launches a ground-skimming energy wave (speed px/frame, up to travel px) that blasts on
+  //          launches a ground-skimming energy wave (starts at speed0 px/frame, accelerating by accel
+  //          per frame up to speed, for at most life frames) that blasts on
   //          contact: a hit knocks the opponent back (dmg), a crouch + back guard takes chip only.
   //          The wave rides on its owner (pw* fields), so rollback snapshots carry it. The body
   //          itself never has a hitbox (su is never reached)
-  gsurge: { su: 999, act: 0, rec: 0, hits: 1, reachDash: 9999, back: 10.5, backT: 22, slamAt: 30, fireAt: 38, total: 86,
-            speed: 9.5, travel: 1100, dmg: [12, 1.0], chip: 0.25, freeze: 16, launchVx: 14, launchVy: -7,
+  gsurge: { su: 999, act: 0, rec: 0, hits: 1, reachDash: 9999, back: 14.2, backT: 40, slamAt: 48, fireAt: 56, total: 104,
+            speed0: 2.4, accel: 0.22, speed: 15, life: 160, dmg: [12, 1.0], chip: 0.25, freeze: 16, launchVx: 14, launchVy: -7,
             name: 'GROUND SURGE!', color: '#ffd36b' },
   //  snare: Anita's Boot Snare (human chain, 3rd strike a KICK) - 4 chained kicks (front snap, high
   //         kick, chambered high kick, flying kick), one per `tick` landing `hitAt` in after its
