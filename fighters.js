@@ -452,6 +452,7 @@ const FIGHTERS = [
     humanSheet: true,
     humanChain: { window: 60, kick: 'snare' },
     humanExtra: ['_snare1', '_snare2', '_snare3', '_snare4', '_snare5', '_snare6', '_snare7', '_snare8'],
+    beastWalkCycle: { frames: 14, dist: 215 },   // Kangaroo guard-up stride (_walk01.._walk14, beast form)
     beastSheet: true,
     beastChain: { window: 60, punch: 'bloom', kick: 'cyclone' },
     beastFinisher: 'bloom',
@@ -485,7 +486,7 @@ function getFighterById(id) {
 // Actions: '' (idle), '_punch', '_kick' for both 'human' and 'beast' forms
 const SPRITE_CACHE = {};
 const SPRITE_BITMAPS = new WeakMap();
-const SPRITE_VERSION = '28';
+const SPRITE_VERSION = '29';
 
 // Pre-decoded ImageBitmaps are kept only for the two fighters in the current match plus shared
 // (non-fighter) sprites. Decoding all ~440 sprites up front pins ~285 MB of pixels, which gets the
