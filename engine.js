@@ -3259,13 +3259,15 @@
 
   // Normal strikes reach as far as the fist / foot is drawn (SHEET_REACH, measured from the sprites);
   // the hitbox starts 20 px (x scale) ahead of the body, so the range is the rest of that reach
+  // (jump attacks use the jump_punch / jump_kick poses' reach)
   const REACH_IDX = { punch: 0, kick: 1, low_punch: 2, low_kick: 3 };
   function strikeRange(fighter, type, base) {
-    if (typeof SHEET_REACH === 'undefined' || fighter.airAtk) return base;
+    if (typeof SHEET_REACH === 'undefined') return base;
     const r = SHEET_REACH[fighter.data.id];
     const v = r && r[fighter.isBeast ? 'beast' : 'human'];
-    if (!v || !v[REACH_IDX[type]]) return base;
-    return Math.max(base, v[REACH_IDX[type]] - 20 * getFighterScale(fighter));
+    const idx = fighter.airAtk ? (type === 'kick' ? 5 : type === 'punch' ? 4 : -1) : REACH_IDX[type];
+    if (!v || idx < 0 || !v[idx]) return base;
+    return Math.max(base, v[idx] - 20 * getFighterScale(fighter));
   }
 
   function getAttackSpec(fighter, type) {
@@ -3759,19 +3761,32 @@
     return s;
   }
 
+  // half-width of the body that keeps the two fighters apart: ~2/3 of the drawn torso's front (so a
+  // bulky beast doesn't sink into the opponent), never less than the old 24 px
+  function pushHalf(f) {
+    const s = getFighterScale(f);
+    const b = typeof SHEET_BODY !== 'undefined' && SHEET_BODY[f.data.id] && SHEET_BODY[f.data.id][f.isBeast ? 'beast' : 'human'];
+    return Math.max(24 * s, b ? b[1] * 0.65 : 0);
+  }
   function getPushbox(f) {
     const s = getFighterScale(f);
-    const w = 48 * s;
+    const w = pushHalf(f) * 2;
     const h = 155 * s;
     return { x: f.x - w / 2, y: f.y - h, w, h };
   }
 
   function getHurtbox(f) {
     const s = getFighterScale(f);
-    const w = 68 * s;
-    const isLow = f.state === 'crouch' || f.state === 'low_punch' || f.state === 'low_kick';
-    const h = (isLow ? 120 : 192) * s;
-    return { x: f.x - w / 2, y: f.y - h, w, h };
+    const isLow = f.state === 'crouch' || f.state === 'low_punch' || f.state === 'low_kick' ||
+      (f.state === 'block' && f.holdingDown);
+    // sized to the drawn body (SHEET_BODY, measured from the sprites): head and shoulders, and the
+    // full width of a bulky beast, are hittable. Never smaller than the old generic box.
+    const b = typeof SHEET_BODY !== 'undefined' && SHEET_BODY[f.data.id] && SHEET_BODY[f.data.id][f.isBeast ? 'beast' : 'human'];
+    const back = Math.max(34 * s, b ? b[0] : 0);
+    const front = Math.max(34 * s, b ? b[1] : 0);
+    const h = isLow ? Math.max(120 * s, b ? b[3] : 0) : Math.max(192 * s, b ? b[2] : 0);
+    const left = f.facing === 1 ? back : front;
+    return { x: f.x - left, y: f.y - h, w: back + front, h };
   }
 
   function getActiveHitbox(f) {
@@ -4744,7 +4759,7 @@
     const b2 = getPushbox(p2);
     if (!boxesIntersect(b1, b2)) return;
 
-    const minDist = (b1.w + b2.w) / 2;
+    const minDist = pushHalf(p1) + pushHalf(p2);
     const dx = p2.x - p1.x;
     const push = (minDist - Math.abs(dx)) / 2;
     const dir = dx >= 0 ? 1 : -1;
@@ -5416,7 +5431,7 @@
   // ---- Tekken-style world camera ----
   let lastInFightClass = null;
   // Test hook (only with ?debug=1 in the URL)
-  if (/[?&]debug=1/.test(location.search)) window.__br = { get p1() { return p1; }, get p2() { return p2; }, get view() { return VIEW; }, get ladder() { return arcadeOpponents.map((f) => f.id); }, get stage() { return arcadeStage; }, get mode() { return gameMode; }, fin(k) { startFinisher(p1, p2, k); }, lowGuard(v) { dummyLowGuard = !!v; }, blockFx() { spawnBlockDust(p1.x + 34, p1.y - 130, -1); } };
+  if (/[?&]debug=1/.test(location.search)) window.__br = { get p1() { return p1; }, get p2() { return p2; }, get view() { return VIEW; }, get ladder() { return arcadeOpponents.map((f) => f.id); }, get stage() { return arcadeStage; }, get mode() { return gameMode; }, fin(k) { startFinisher(p1, p2, k); }, lowGuard(v) { dummyLowGuard = !!v; }, blockFx() { spawnBlockDust(p1.x + 34, p1.y - 130, -1); }, boxes() { return { hit: getActiveHitbox(p1), hurt: getHurtbox(p2), st: p1.state, t: p1.stateTimer, ox: p2.x, ost: p2.state, of: p2.facing, ob: p2.isBeast }; } };
   function isFightView() {
     return (
       !!p1 &&
