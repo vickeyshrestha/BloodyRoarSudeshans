@@ -143,6 +143,7 @@ const FIGHTERS = [
     humanExtra: ['_tatsu1', '_tatsu2', '_tatsu3', '_tatsu4', '_shoryu1', '_shoryu2', '_shoryu3', '_shoryu4'],
     // human walk: 14-frame guard-up stride cycle (_walk01.._walk14), dist = world px per full cycle
     walkCycle: { frames: 14, dist: 120 },
+    beastWalkCycle: { frames: 14, dist: 147 },   // Black Panther stride (_walk01.._walk14, beast form)
     // Black Panther: 14-pose sheet + 8 special poses. Beast branching chain: 3rd input a PUNCH ->
     // Tornado Claw (spinning rising multi-slash launcher), a KICK -> Soaring Kick (diagonal
     // straight-legged flying kick)
@@ -550,6 +551,7 @@ function preloadAllSprites() {
   FIGHTERS.forEach((f) => {
     if (f.humanSheet) HUMAN_SHEET_EXTRA.concat(f.humanExtra || []).forEach((a) => loadSpriteKey(`${f.id}_human${a}`));
     if (f.walkCycle) for (let k = 1; k <= f.walkCycle.frames; k++) loadSpriteKey(`${f.id}_human_walk${String(k).padStart(2, '0')}`);
+    if (f.beastWalkCycle) for (let k = 1; k <= f.beastWalkCycle.frames; k++) loadSpriteKey(`${f.id}_beast_walk${String(k).padStart(2, '0')}`);
     if (f.beastSheet) BEAST_SHEET_EXTRA.concat(f.beastExtra || []).forEach((a) => loadSpriteKey(`${f.id}_beast${a}`));
   });
 
@@ -1544,7 +1546,7 @@ function drawSheetFighter(ctx, f, globalTime) {
 
     case 'walk': {
       const back = f.vx * f.facing < -0.01;
-      const wc = !beast && f.data.walkCycle;
+      const wc = beast ? f.data.beastWalkCycle : f.data.walkCycle;
       if (wc) {
         // full stride cycle, advanced by the distance actually covered so the feet never skate
         // (sidewalking round the arena has no x travel: it strides at the plain walk pace)
@@ -1558,6 +1560,7 @@ function drawSheetFighter(ctx, f, globalTime) {
         let k = Math.floor(f.__wPh * wc.frames) % wc.frames;
         if (back) k = wc.frames - 1 - k;
         img = pose('_walk' + String(k + 1).padStart(2, '0')) || pose(back ? '_walk_back' : '_walk') || idle;
+        f.__cycleWalk = true;   // the filmed tail already sways: no procedural tail ripple
         break;
       }
       const wf = f.walkFrame || 0;
@@ -2304,7 +2307,9 @@ function drawSheetFighter(ctx, f, globalTime) {
     fxOpts.trail = { pts: f.__trail, color: fin && !f.data.drillTalon ? fin.color : '#ffd23f' };
   }
   // procedural tail: idle sway, faster wag while walking, whipping during strikes
-  if (beast && f.data.tail && f.state !== 'ko' && f.state !== 'knockdown') {
+  const cycleWalk = f.state === 'walk' && f.__cycleWalk;
+  f.__cycleWalk = false;
+  if (beast && f.data.tail && !cycleWalk && f.state !== 'ko' && f.state !== 'knockdown') {
     const busy = f.state === 'walk' ? 1.8 : /punch|kick|finisher/.test(f.state) ? 2.6 : 1;
     fxOpts.tail = { phase: globalTime * 0.11 * busy + f.animOffset, amp: f.state === 'idle' ? 6 : 9 };
   }
