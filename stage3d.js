@@ -65,6 +65,9 @@ const NPC = {
   waver: { file: IS_MOBILE ? 'waving_woman_md.glb' : 'waving_woman_hd.glb', fwd: 'z', size: 1.72, pbr: true, wave: true },
   // rigged armoured knight with sword clips (root motion stripped: the game walks him)
   knight: { file: IS_MOBILE ? 'knight_md.glb' : 'knight_hd.glb', fwd: 'z', size: 1.95, pbr: true, anim: 'idle_sword', idleAlt: 'km_warrior_idle_b_sword', moveAnim: 'km_walk_forward_sword', walkV: 1.45, acts: ['km_attack_slash_sword', 'km_parry_riposte_sword', 'victory_celebration_sword'] },
+  // rigged witch (Ironhold Summit): glides about behind the fight and casts / brews / curses / cackles
+  witch: { file: IS_MOBILE ? 'witch_md.glb' : 'witch_hd.glb', fwd: 'z', size: 1.72, pbr: true, anim: 'km_idle_breathe', idleAlt: 'km_idle_look_around', moveAnim: 'km_glide_walk', walkV: 0.93, castGlow: '#a24dff',
+    acts: ['cast_a_spell', 'km_cast_circle_summon', 'km_cast_overhead_storm', 'km_dark_ritual', 'km_hex_brew_stir', 'km_curse_point', 'km_cackle', 'km_levitate_cast', 'km_raise_dead', 'km_hex_dance', 'km_soul_pull', 'km_drain_life', 'km_crow_call', 'km_dark_blessing'] },
   dog: { file: 'german_shepherd.glb', fwd: 'z', size: 1.15, anim: 'Idle', idleAlt: 'Sniff', moveAnim: 'Walk', walkV: 1.3, runAnim: 'Run', runV: 4.6 }
 };
 
@@ -192,7 +195,12 @@ const STAGES = [
     pano: { file: 'frostfang_peaks', rot: 0.07, shift: -0.12, zoom: 4.2, sunU: 0.64 }, 
     props: [],
     lights: [['#ff9a4a', 1.6, [-WALL_X, 3.4, -1], 12, 'flicker'], ['#ff9a4a', 1.6, [WALL_X, 3.4, -1], 12, 'flicker']],
-    npcs: [],
+    // no spectators: the witch has the rampart to herself - inside the fence, ~10 m behind the fight
+    // line, following the view round like the Stonehaven knight and working her spells at each stop
+    npcs: [
+      { type: 'witch', mode: 'roam', x: [-2, 2], z: [-10.5, -9.5], speed: 0.9, turn: 1.0, pause: [5, 9], look: 0.1, faceArena: true, followView: { r: [9.5, 11], off: 0, spread: 0.16, rejoin: 1.0 } }
+    ],
+    crowd: false,
     weather: ['snow', 'snow', 'sunny'], accent: '#cfe3ff'
   },
   {
@@ -3131,6 +3139,7 @@ function applyLegGait(root, def) {
 // y = forearm + hand) and is posed in the vertex shader by two matrices (shoulder, elbow) built
 // each frame in the model's own space (Y up, she faces +Z; the waving arm, her left, is on +X).
 const WAVE_J = { S: new THREE.Vector3(0.088, 0.862, 0.004), E: new THREE.Vector3(0.113, 0.725, 0.0) };
+const WAVE_LIFT = 2.5, WAVE_FWD = -0.25, WAVE_BEND = 0.28;   // shoulder raise, forward tilt, elbow bend (rad)
 const waveU = { uWaveS: { value: new THREE.Matrix4() }, uWaveF: { value: new THREE.Matrix4() } };
 const WAVE_GLSL = `uniform mat4 uWaveS; uniform mat4 uWaveF; attribute vec2 _armw;`;
 const WAVE_POS = `#include <begin_vertex>
@@ -3185,19 +3194,20 @@ function updateWave(n, dt) {
   const ease = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
   const r = t < UP ? ease(t / UP) : t < UP + WAVE ? 1 : ease(1 - (t - UP - WAVE) / DOWN);
   const waveK = t < UP ? 0 : t < UP + WAVE ? Math.min(1, (t - UP) / 0.3, (UP + WAVE - t) / 0.3) : 0;
-  const swing = Math.sin((t - UP) * Math.PI * 2 * 1.55) * 0.4 * waveK;
-  // shoulder: lift the arm out to the side (about Z) and a little forward toward the camera (about Y)
-  _wq.setFromAxisAngle(_wv.set(0, 0, 1), 1.38 * r);
-  _wq2.setFromAxisAngle(_wv.set(0, 1, 0), -0.42 * r);
+  const sw = Math.sin((t - UP) * Math.PI * 2 * 1.4) * waveK;
+  // shoulder: the whole arm goes up above the head (about Z, out to the side), a touch forward toward
+  // the camera (about Y), and sways a little with the wave
+  _wq.setFromAxisAngle(_wv.set(0, 0, 1), (WAVE_LIFT + 0.12 * sw) * r);
+  _wq2.setFromAxisAngle(_wv.set(0, 1, 0), WAVE_FWD * r);
   _wq2.multiply(_wq);
   const S = WAVE_J.S, E = WAVE_J.E;
   const Ms = waveU.uWaveS.value;
   Ms.makeTranslation(S.x, S.y, S.z).multiply(_wm.makeRotationFromQuaternion(_wq2)).multiply(_wm2.makeTranslation(-S.x, -S.y, -S.z));
-  // elbow: the forearm swings up to vertical, then waves side to side in the same plane
+  // elbow: nearly straight, the forearm and hand wave side to side in the same plane
   const E2 = _wv.copy(E).applyMatrix4(Ms);
-  _wq2.setFromAxisAngle(_wn.set(0, 1, 0), -0.42 * r);
+  _wq2.setFromAxisAngle(_wn.set(0, 1, 0), WAVE_FWD * r);
   _wn.set(0, 0, 1).applyQuaternion(_wq2).normalize();
-  _wq.setFromAxisAngle(_wn, (1.75 + swing) * r);
+  _wq.setFromAxisAngle(_wn, (WAVE_BEND + 0.38 * sw) * r);
   waveU.uWaveF.value.makeTranslation(E2.x, E2.y, E2.z).multiply(_wm.makeRotationFromQuaternion(_wq)).multiply(_wm2.makeTranslation(-E2.x, -E2.y, -E2.z)).multiply(Ms);
   // always face the camera (the players), turning smoothly as the arena swings round
   const o = n.obj;
@@ -3270,6 +3280,11 @@ async function spawnNPC(cfg, ctx) {
     });
   }
   if (def.wave) model.traverse((o) => { if (o.isMesh && o.geometry.userData.waveDepth) { o.customDepthMaterial = o.geometry.userData.waveDepth; o.frustumCulled = false; } });
+  if (def.castGlow) {   // spell light at her hands, lit while she casts
+    inst.glow = new THREE.PointLight(def.castGlow, 0, 7, 2);
+    inst.glow.position.set(0, def.size * 0.8, 1.3);
+    holder.add(inst.glow);
+  }
   if (def.proc) inst.rig = makeProcRig(model, def.proc);
   if (def.autoRig === true) inst.rap = initRaptor(inst, model);
   inst.wheels = [];
@@ -4198,6 +4213,11 @@ function updateRoam(n, dt) {
         }
         if (n.t >= R.actAt && n.t < R.actUntil) want = R.actFor;
       }
+    }
+    if (n.glow) {
+      const casting = R.actFor !== undefined && n.t >= R.actAt && n.t < R.actUntil && !/cackle|crow_call/.test(R.actFor);
+      const goal = casting ? 0.9 + Math.sin(n.t * 9) * 0.3 + Math.sin(n.t * 23) * 0.12 : 0;
+      n.glow.intensity += (goal - n.glow.intensity) * Math.min(1, dt * 4);
     }
     playAnim(n, want);
     if (n.current) n.current.timeScale = want === d.runAnim ? Math.max(0.6, Math.min(1.4, R.v / d.runV)) : want === d.moveAnim ? Math.max(0.5, Math.min(1.6, R.v / d.walkV)) : 1;
