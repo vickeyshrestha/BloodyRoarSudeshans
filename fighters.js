@@ -701,6 +701,9 @@ function drawWindTrail(ctx, w, h, wind, gt) {
 // (hit or whiff - no contact needed, so it works from across the stage; a kick breaks the string),
 // and opens with this exact step back (px/frame for backT frames, easing off over the last 30%)
 // before the power comes out - the same distance for every fighter's projectile
+// Anita's Boot Snare flying kick: how high she springs (px) and how far the body tips back so the
+// boot rises to the opponent's neck
+const SNARE_LIFT = 120, SNARE_TILT = 11;
 const PROJECTILE_STEP_BACK = { back: 14.2, backT: 40 };
 const BEAST_FINISHERS = {
   //  kick: Sumit's Crescent Kick - 3 spinning kicks, each connecting / guarded kick freezes both 0.2 s
@@ -1764,14 +1767,18 @@ function drawSheetFighter(ctx, f, globalTime) {
           img = pose(chamber ? WIND[seg] : HIT[seg]) || idle;
           const strike = Math.max(0, k - cfg.hitAt) / (cfg.tick - cfg.hitAt);
           offsetX = chamber ? -5 * (k / cfg.hitAt) : Math.sin(Math.min(1, strike * 1.6) * Math.PI * 0.5) * (seg === 3 ? 20 : 10) * (1 - strike * 0.5);
-          if (seg === 3 && !chamber) offsetY = -Math.sin(Math.min(1, strike * 1.3) * Math.PI) * 26;   // the flying kick leaves the floor
-          rot = (seg === 3 ? -3 : -1.5) * deg * (chamber ? k / cfg.hitAt : 1 - strike * 0.6);
+          // the flying kick springs up off the chamber so the boot meets them at the neck, hangs there
+          // through the strike and drops back in the recovery
+          if (seg === 3) offsetY = -SNARE_LIFT * (chamber ? 0.6 * Math.sin((k / cfg.hitAt) * Math.PI * 0.5) : Math.min(1, 0.6 + strike * 2.2));
+          rot = (seg === 3 ? (chamber ? -3 : -SNARE_TILT) : -1.5) * deg * (chamber ? k / cfg.hitAt : seg === 3 ? 1 : 1 - strike * 0.6);
           ghosts = !chamber;
           if (seg === 3 && !chamber) wind = { y0: 0.3, y1: 0.75, back: 0.2, k: 0.7 };
         } else {
           const p = Math.min(1, (fr - cfg.su - cfg.act) / cfg.rec);
           img = pose(p < 0.35 ? '_snare7' : '_snare8') || idle;
           offsetX = 10 * (1 - p);
+          offsetY = -SNARE_LIFT * (1 - p * p);                       // falls back to the floor
+          rot = -SNARE_TILT * deg * Math.max(0, 1 - p * 2.5);
         }
       } else if (kindF === 'bloom' || kindF === 'cyclone') {
         // Skyward Bloom: crouch -> rising knee -> backflip -> overhead flurry x3 -> descend -> land
