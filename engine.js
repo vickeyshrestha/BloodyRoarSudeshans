@@ -435,7 +435,7 @@
   }
 
   const FIGHTER_SCALAR_KEYS = [
-    'burnT',
+
     'x', 'y', 'vx', 'vy', 'facing', 'noGravity', 'sideEvade', 'sideBurst', 'sideMode', 'pendingJump',
     'guardSlide', 'ringOut', 'fenceHit', 'heavyWallKO', 'outFall', 'outWater', 'splashed', 'clipY',
     'maxHealth', 'health', 'trailHealth', 'beastGauge', 'beastDrainRate', 'isBeast',
@@ -443,7 +443,7 @@
     'comboDisplayTimer', 'hitstunFrames', 'knockdownFrames', 'launchFrames', 'blockRecoil',
     'holdingBack', 'holdingDown', 'chainStep', 'beeChain', 'beeChainTimer', 'beeQueued',
     'drillHits', 'drillInvuln', 'finKind', 'finSeg', 'finHits', 'finTick', 'finDash', 'finLand',
-    'slamLanded', 'slamFrame', 'zT', 'zPhase', 'airAtk', 'airVx', 'drillGrind', 'drillTick', 'lastSideDir', 'prevSideBtn', 'sidewalking', 'ascLand', 'ascBlocked', 'volleyAir', 'volleyLand', 'pwActive', 'pwX', 'pwDir', 'pwT', 'pwPhase', 'pwKind', 'wallBounce', 'juggle', 'koFree',
+    'slamLanded', 'slamFrame', 'zT', 'zPhase', 'airAtk', 'airVx', 'drillGrind', 'drillTick', 'lastSideDir', 'prevSideBtn', 'sidewalking', 'ascLand', 'ascBlocked', 'volleyAir', 'volleyLand', 'pwActive', 'pwX', 'pwDir', 'pwT', 'pwPhase', 'pwKind', 'wallBounce', 'juggle', 'koFree', 'koLanding',
     'prevInputMask', 'isCPU', 'aiCooldown', 'aiAction', 'aiReactionTimer', 'aiSideFrames'
   ];
 
@@ -2313,6 +2313,7 @@
       f.isBeast = false;
       f.state = 'idle';
       f.koFree = false;
+      f.koLanding = false;
       f.stateFrame = 0;
       f.walkFrame = 0;
       f.hasHitThisAttack = false;
@@ -2473,8 +2474,14 @@
   }
   // Beast 3-hit chains: 'drill' (Sunmaya's Bee) or a BEAST_FINISHERS key ('kick' Sumit, 'slam' Ibu)
   // a projectile chain (Dinesh's Ground Surge) counts thrown punches, not confirmed contact
+  // global projectile rule (PROJECTILE_STEP_BACK in fighters.js): a chain whose PUNCH finisher is a
+  // projectile counts thrown punches, no contact needed
+  function projectileBranch(br) {
+    const fk = br && br.punch;
+    return !!(fk && BEAST_FINISHERS[fk] && BEAST_FINISHERS[fk].projectile);
+  }
   function rangedChain(f) {
-    return !f.isBeast && f.data.humanChain && f.data.humanChain.ranged;
+    return projectileBranch(f.isBeast ? f.data.beastChain : f.data.humanChain);
   }
   function chainType(f) {
     if (!f) return null;
@@ -2543,6 +2550,13 @@
     f.slamLanded = false;
     f.beeChain = 0;
     f.beeChainTimer = 0;
+  }
+  // the shared opening of every projectile special: the same long step back for everyone
+  function projectileStepBack(f, cfg, fr) {
+    if (fr >= cfg.backT) return false;
+    f.vx = -f.facing * cfg.back * (fr < cfg.backT * 0.7 ? 1 : 0.45);
+    if (fr % 6 === 0 && !simResimulating) spawnDust(f.x + f.facing * 16, STAGE.groundY);
+    return true;
   }
   function updateFinisher(f, opponent) {
     const kind = f.finKind || f.data.beastFinisher;
@@ -2718,7 +2732,7 @@
       const fr = f.stateFrame;
       const live = !simResimulating;
       if (fr === 1) f.facing = opponent.x >= f.x ? 1 : -1;
-      f.vx = 0;
+      if (!projectileStepBack(f, cfg, fr)) f.vx *= 0.5;
       const s = getFighterScale(f);
       if (fr === cfg.prep && live) SoundFX.playFinisher('fireburst');
       if (fr >= cfg.prep && fr < cfg.thrust && fr % 4 === 0 && live) {
@@ -2751,10 +2765,7 @@
       // Ground Surge (Dinesh): long step back, knee-slam the floor, launch the ground wave, recover
       const fr = f.stateFrame;
       if (fr === 1) f.facing = opponent.x >= f.x ? 1 : -1;
-      if (fr < cfg.backT) {
-        f.vx = -f.facing * cfg.back * (fr < cfg.backT * 0.7 ? 1 : 0.45);
-        if (fr % 6 === 0 && !simResimulating) spawnDust(f.x + f.facing * 16, STAGE.groundY);
-      } else f.vx *= 0.5;
+      if (!projectileStepBack(f, cfg, fr)) f.vx *= 0.5;
       if (fr === cfg.slamAt && !simResimulating) {
         SoundFX.playFinisher('fireburst');
         spawnDust(f.x + f.facing * 40, STAGE.groundY);
@@ -3209,7 +3220,7 @@
         return;
       }
       if ((f.beeChain || 0) >= 2) f.beeChain = 0;
-      if (br && br.ranged) {
+      if (br && projectileBranch(br)) {
         // projectile chain: punches count as they are thrown (no contact needed); a kick breaks it
         if (type === 'punch') { f.beeChain = (f.beeChain || 0) + 1; f.beeChainTimer = CHAIN_WINDOW; }
         else f.beeChain = 0;
@@ -4078,7 +4089,6 @@
       defender.vx = dir * cfg.launchVx;
       defender.vy = cfg.launchVy;
       defender.hitFlash = 10;
-      defender.burnT = Math.max(defender.burnT || 0, cfg.burn);   // set alight
       owner.comboCount++;
       owner.comboDisplayTimer = 75;
       if (owner === p1) liveMatchScore += dmg * 10;
@@ -4485,11 +4495,7 @@
       if (live && S3.flash) S3.flash(impactX, impactY, '#ff7a1a', spec.launch ? 1.4 : 0.6);
       shakeFrames = Math.max(shakeFrames, spec.launch ? 22 : 8);
       shakeIntensity = Math.max(shakeIntensity, spec.launch ? 11 : 3);
-      if (defender.state !== 'block') {
-        // set alight: the burn lingers through the knockback and the knockdown recovery
-        defender.burnT = Math.max(defender.burnT || 0, spec.launch ? 220 : 120);
-        if (spec.launch) shockwaves.push({ x: defender.x, y: defender.y - 120, r: 12, maxR: 160, color: '#ff7a1a', alpha: 0.95 });
-      }
+      if (defender.state !== 'block' && spec.launch) shockwaves.push({ x: defender.x, y: defender.y - 120, r: 12, maxR: 160, color: '#ff7a1a', alpha: 0.95 });
     }
     if (spec.screw && spec.launch) {
       const tw = tornadoes.find((t) => t.owner === attacker && !t.released);
@@ -4691,11 +4697,28 @@
     };
   }
 
-  // the K.O. banner is over: a winner still under control now plants and strikes the victory pose
+  // the K.O. banner is over: a winner still in the air takes no more input and falls back to the
+  // floor (physics keeps running in ROUND_END); true while anyone is still landing
+  function holdForKoLanding() {
+    let airborne = false;
+    [p1, p2].forEach((f) => {
+      if (!f || !f.koFree || f.y >= STAGE.groundY - 0.5) return;
+      airborne = true;
+      if (!f.koLanding) {
+        f.koLanding = true;
+        if (f.state === 'finisher') endFinisher(f);
+        f.noGravity = false;
+        if (f.state !== 'jump') { f.state = 'jump'; f.stateFrame = 0; }   // a falling pose, not a frozen strike
+      }
+    });
+    return airborne;
+  }
+  // a winner still under control now plants and strikes the victory pose
   function plantKoWinners() {
     [p1, p2].forEach((f) => {
       if (!f.koFree) return;
       f.koFree = false;
+      f.koLanding = false;
       if (f.state === 'finisher') endFinisher(f);
       f.noGravity = false;
       f.state = 'victory';
@@ -4971,7 +4994,6 @@
     }
 
     if (f.hitFlash > 0) f.hitFlash--;
-    if (f.burnT > 0) f.burnT--;
     if (f.blockRecoil > 0) f.blockRecoil--;
     if (f.comboDisplayTimer > 0) {
       f.comboDisplayTimer--;
@@ -5741,23 +5763,15 @@
   }
   // A ring-out body falling past the floor edge / into water is cut at that line (drops out of sight)
   function drawClippedFighter(c, f, time) {
-    if (f.clipY == null) { drawLitFighter(c, f, time); drawBurnOver(c, f, time); return; }
+    if (f.clipY == null) { drawLitFighter(c, f, time); return; }
     if (f.y - 400 > f.clipY) return;
     c.save();
     c.beginPath();
     c.rect(-1e5, -1e5, 2e5, 1e5 + f.clipY);
     c.clip();
     drawLitFighter(c, f, time);
-    drawBurnOver(c, f, time);
     c.restore();
   }
-  // Blazing Ascent burn: drawn straight onto the scene AFTER the lit sprite, so the flames never go
-  // through the sprite's lighting / rim / silhouette-shadow passes (drawFighter skips it in there)
-  function drawBurnOver(c, f, time) {
-    const S3 = stage3d();
-    if (f.burnT > 0 && S3 && S3.getLighting && S3.getLighting()) drawBurning(c, f, time);
-  }
-
   function drawLitFighter(c, f, time) {
     const S3 = stage3d();
     const L = S3 && S3.getLighting ? S3.getLighting() : null;
@@ -5933,8 +5947,8 @@
               updateFighterInput(p1, p2);
               updateFighterInput(p2, p1);
             } else if (gameMode === 'ROUND_END') {
-              if (p1.koFree) updateFighterInput(p1, p2);
-              if (p2.koFree) updateFighterInput(p2, p1);
+              if (p1.koFree && !p1.koLanding) updateFighterInput(p1, p2);
+              if (p2.koFree && !p2.koLanding) updateFighterInput(p2, p1);
             }
             applyPhysics(p1);
             applyPhysics(p2);
@@ -6006,7 +6020,9 @@
         imgBanner.classList.remove('in', 'shake');
         imgBanner.classList.add('out');
       }
-      if (bannerTimer <= 0) {
+      if (bannerTimer <= 0 && gameMode === 'ROUND_END' && holdForKoLanding()) {
+        bannerTimer = 1;   // a KO winner still in the air lands first, then the round / YOU WIN banner
+      } else if (bannerTimer <= 0) {
         hideBanners();
         if (gameMode === 'ROUND_END') {
           finishRoundTransition();
@@ -6105,7 +6121,9 @@
         imgBanner.classList.remove('in', 'shake');
         imgBanner.classList.add('out');
       }
-      if (bannerTimer <= 0) {
+      if (bannerTimer <= 0 && gameMode === 'ROUND_END' && holdForKoLanding()) {
+        bannerTimer = 1;   // a KO winner still in the air lands first, then the round / YOU WIN banner
+      } else if (bannerTimer <= 0) {
         hideBanners();
         if (gameMode === 'ROUND_END') {
           finishRoundTransition();
