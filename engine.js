@@ -443,7 +443,7 @@
     'comboDisplayTimer', 'hitstunFrames', 'knockdownFrames', 'launchFrames', 'blockRecoil',
     'holdingBack', 'holdingDown', 'chainStep', 'beeChain', 'beeChainTimer', 'beeQueued',
     'drillHits', 'drillInvuln', 'finKind', 'finSeg', 'finHits', 'finTick', 'finDash', 'finLand',
-    'slamLanded', 'slamFrame', 'zT', 'zPhase', 'airAtk', 'airVx', 'drillGrind', 'drillTick', 'lastSideDir', 'prevSideBtn', 'sidewalking', 'ascLand', 'ascBlocked', 'volleyAir', 'volleyLand', 'pwActive', 'pwX', 'pwDir', 'pwT', 'pwPhase', 'wallBounce', 'juggle', 'koFree',
+    'slamLanded', 'slamFrame', 'zT', 'zPhase', 'airAtk', 'airVx', 'drillGrind', 'drillTick', 'lastSideDir', 'prevSideBtn', 'sidewalking', 'ascLand', 'ascBlocked', 'volleyAir', 'volleyLand', 'pwActive', 'pwX', 'pwDir', 'pwT', 'pwPhase', 'pwKind', 'wallBounce', 'juggle', 'koFree',
     'prevInputMask', 'isCPU', 'aiCooldown', 'aiAction', 'aiReactionTimer', 'aiSideFrames'
   ];
 
@@ -2346,7 +2346,8 @@
       f.aiMind = null;
       f.aiSideFrames = 0;
       f.prevInputMask = 0;
-      f.pwActive = 0;          // Ground Surge wave in flight (rides on its owner)
+      f.pwActive = 0;          // Ground Surge wave / Sovereign Blaze fireball in flight (rides on its owner)
+      f.pwKind = null;
     });
 
     particles = [];
@@ -2712,6 +2713,40 @@
       if (fr > 220) endFinisher(f);
       return;
     }
+    if (kind === 'sblaze') {
+      // Sovereign Blaze (Adheesh): plant, gather the fire orb, double-palm thrust, the fireball flies
+      const fr = f.stateFrame;
+      const live = !simResimulating;
+      if (fr === 1) f.facing = opponent.x >= f.x ? 1 : -1;
+      f.vx = 0;
+      const s = getFighterScale(f);
+      if (fr === cfg.prep && live) SoundFX.playFinisher('fireburst');
+      if (fr >= cfg.prep && fr < cfg.thrust && fr % 4 === 0 && live) {
+        // embers sucked into the orb between his palms
+        const ox = f.x + f.facing * -22 * s, oy = f.y - 148 * s;
+        spawnHitSparks(ox, oy, fr < cfg.c1 ? '#ffb347' : '#fff1c2', fr < cfg.c1 ? 3 : 5);
+      }
+      if (fr === cfg.c2 && live) { shakeFrames = Math.max(shakeFrames, 6); shakeIntensity = Math.max(shakeIntensity, 2.5); }
+      if (fr === cfg.thrust && live) {
+        SoundFX.playFinisher('fireblast');
+        shakeFrames = Math.max(shakeFrames, 10);
+        shakeIntensity = Math.max(shakeIntensity, 5);
+        const S3 = window.Stage3D;
+        if (S3 && S3.isActive() && S3.flash) S3.flash(f.x + f.facing * cfg.ballX * s, f.y - cfg.ballY * s, '#ff8a2a', 1.1);
+      }
+      if (fr === cfg.fireAt) {
+        // the fireball leaves his palms (its sprite stops being drawn in his hands here)
+        f.pwActive = 1;
+        f.pwKind = 'sblaze';
+        f.pwPhase = 0;
+        f.pwT = 0;
+        f.pwDir = f.facing;
+        f.pwX = f.x + f.facing * cfg.ballX * s;
+      }
+      if (fr > cfg.fireAt && fr < cfg.recoil) f.vx = -f.facing * 1.6;   // recoil of the release
+      if (fr >= cfg.total) endFinisher(f);
+      return;
+    }
     if (kind === 'gsurge') {
       // Ground Surge (Dinesh): long step back, knee-slam the floor, launch the ground wave, recover
       const fr = f.stateFrame;
@@ -2729,6 +2764,7 @@
       }
       if (fr === cfg.fireAt) {
         f.pwActive = 1;
+        f.pwKind = 'gsurge';
         f.pwPhase = 0;        // 0 travelling, 1 blasting
         f.pwT = 0;
         f.pwDir = f.facing;
@@ -3803,7 +3839,7 @@
         if (!f.slamLanded || f.slamFrame > cfg.act) return null;
       } else if (fk === 'beak') {
         if (f.beakPhase !== 'dive' && f.beakPhase !== 'peck') return null;
-      } else if (fk === 'gsurge') {
+      } else if (fk === 'gsurge' || fk === 'sblaze') {
         return null;                                   // the wave does the hitting, not the body
       } else if (fk === 'zane' || fk === 'mdrill') {
         if (f.zPhase !== 'dash' && f.zPhase !== 'strike') return null;
@@ -3862,6 +3898,7 @@
   }
   function updateGroundWave(owner, defender) {
     if (!owner || !owner.pwActive) return;
+    if (owner.pwKind === 'sblaze') { updateBlazeBall(owner, defender); return; }
     const cfg = BEAST_FINISHERS.gsurge;
     owner.pwT++;
     if (owner.pwPhase === 1) {
@@ -3941,6 +3978,8 @@
     if (defender.health <= 0 && !pendingKO) handleKO(owner, defender);
   }
   function drawGroundWave(c, f) {
+    if (f && f.state === 'finisher' && f.finKind === 'sblaze') drawBlazeCharge(c, f);
+    if (f && f.pwActive && f.pwKind === 'sblaze') { drawBlazeBall(c, f); return; }
     if (!f || !f.pwActive || typeof getFighterSprite !== 'function') return;
     let suf;
     if (f.pwPhase === 0) {
@@ -3958,6 +3997,169 @@
     if (f.pwPhase === 1 && f.pwT > GS_BLAST_FRAMES * 0.75) c.globalAlpha = Math.max(0, 1 - (f.pwT - GS_BLAST_FRAMES * 0.75) / (GS_BLAST_FRAMES * 0.25));
     // the wave's leading edge rides at pwX (its sprite crest is on the right)
     c.drawImage(img, f.pwPhase === 0 ? -w * 0.7 : -w / 2, -h, w, h);
+    c.restore();
+  }
+
+  // ---- Sovereign Blaze fireball (Adheesh) -----------------------------------------------------------
+  // A giant fireball at chest height: launches fast and keeps accelerating; frozen with the fighters
+  // during a hit-freeze. Upper/mid-body box (jump high over it, or guard: back held). A hit launches
+  // the opponent across the stage and sets them alight; a guard takes chip damage. Either way (or at
+  // the arena edge / end of its run) it bursts into a pyroclastic blast.
+  const SB_BLAST_FRAMES = 34;
+  function blazeBallBox(f) {
+    const cfg = BEAST_FINISHERS.sblaze, s = getFighterScale(f);
+    const cy = STAGE.groundY - cfg.ballY * s;
+    return { x: f.pwX - cfg.boxW / 2, y: cy - cfg.boxH / 2, w: cfg.boxW, h: cfg.boxH };
+  }
+  function updateBlazeBall(owner, defender) {
+    const cfg = BEAST_FINISHERS.sblaze;
+    owner.pwT++;
+    if (owner.pwPhase === 1) {
+      if (owner.pwT >= SB_BLAST_FRAMES) { owner.pwActive = 0; owner.pwKind = null; }
+      return;
+    }
+    if (fighterFreeze > 0) { owner.pwT--; return; }
+    owner.pwX += owner.pwDir * Math.min(cfg.speed, cfg.speed0 + cfg.accel * owner.pwT);
+    const atEdge = owner.pwX < STAGE.leftBound + 30 || owner.pwX > STAGE.rightBound - 30;
+    if (owner.pwT >= cfg.life || atEdge) { blazeBallBlast(owner, 0.6); return; }
+    if (gameMode !== 'FIGHT') return;
+    const juggling = defender.state === 'knockdown' && defender.juggle > 0;
+    if (defender.state === 'ko' || defender.state === 'transform' || (defender.state === 'knockdown' && !juggling)) return;
+    if (defender.sideEvade > 0 || defender.drillInvuln > 0) return;
+    if (!boxesIntersect(blazeBallBox(owner), getHurtbox(defender))) return;
+    blazeBallHit(owner, defender, cfg);
+  }
+  function blazeBallBlast(owner, power) {
+    owner.pwPhase = 1;
+    owner.pwT = 0;
+    if (simResimulating) return;
+    const cfg = BEAST_FINISHERS.sblaze;
+    const y = STAGE.groundY - cfg.ballY * getFighterScale(owner);
+    SoundFX.playFinisher('fireblast');
+    shockwaves.push({ x: owner.pwX, y, r: 14, maxR: 210 * power, color: '#ff8a2a', alpha: 0.95 });
+    shockwaves.push({ x: owner.pwX, y, r: 8, maxR: 130 * power, color: '#fff1d6', alpha: 0.8 });
+    shakeFrames = Math.max(shakeFrames, Math.round(22 * power));
+    shakeIntensity = Math.max(shakeIntensity, 11 * power);
+    const S3 = window.Stage3D;
+    if (S3 && S3.isActive()) {
+      if (S3.fireFx) S3.fireFx('burst', 0, owner.pwX, y, 0, 0.9 * power);
+      if (S3.flash) S3.flash(owner.pwX, y, '#ff7a1a', 1.6 * power);
+    }
+  }
+  function blazeBallHit(owner, defender, cfg) {
+    const dir = owner.pwDir;
+    const grounded = defender.y >= STAGE.groundY - 1;
+    const guard = grounded && defender.holdingBack && !(pendingKO && pendingKO.loser === defender) &&
+      (defender.state === 'idle' || defender.state === 'walk' || defender.state === 'crouch' || defender.state === 'block');
+    const formMult = owner.isBeast ? 1.45 : 0.3;
+    const dmg = Math.max(4, Math.round((cfg.dmg[0] + owner.data.stats.power * cfg.dmg[1]) * formMult));
+    const ix = defender.x - dir * 24, iy = STAGE.groundY - cfg.ballY * getFighterScale(owner);
+    owner.pwX = defender.x - dir * 40;             // bursts against their body
+    if (guard) {
+      const chip = Math.max(1, Math.round(dmg * cfg.chip));
+      defender.state = 'block';
+      defender.vx = 0;
+      defender.blockRecoil = 12;
+      defender.guardSlide = dir * 9;
+      defender.health = Math.max(0, defender.health - chip);
+      defender.beastGauge = Math.min(100, defender.beastGauge + 4.5);
+      if (!simResimulating) {
+        SoundFX.playBlock();
+        spawnBlockDust(ix, iy, dir);
+        spawnFloatingText(defender.x, defender.y - 150, 'BLOCK!', '#d9dee6');
+        spawnFloatingText(defender.x, defender.y - 125, `-${chip}`, '#c8ccd6');
+      }
+    } else {
+      defender.health = Math.max(0, defender.health - dmg);
+      defender.noGravity = false;
+      defender.state = 'knockdown';
+      defender.knockdownFrames = 78;
+      defender.launchFrames = 40;
+      defender.vx = dir * cfg.launchVx;
+      defender.vy = cfg.launchVy;
+      defender.hitFlash = 10;
+      defender.burnT = Math.max(defender.burnT || 0, cfg.burn);   // set alight
+      owner.comboCount++;
+      owner.comboDisplayTimer = 75;
+      if (owner === p1) liveMatchScore += dmg * 10;
+      if (!defender.isBeast) defender.beastGauge = Math.min(100, defender.beastGauge + 5);
+      if (!simResimulating) {
+        SoundFX.playImpact('punch', true);
+        SoundFX.playHitVoice(defender.data.id, defender.isBeast);
+        spawnHitSparks(ix, iy, '#ffb347', 22);
+        spawnHitSparks(ix, iy, '#fff1c2', 10);
+        spawnFloatingText(defender.x, defender.y - 160, cfg.name, cfg.color);
+        spawnFloatingText(defender.x, defender.y - 132, `-${dmg}`, '#e04f5f');
+      }
+    }
+    fighterFreeze = Math.max(fighterFreeze, cfg.freeze);   // hit-stop on contact (hit or guard)
+    blazeBallBlast(owner, guard ? 0.7 : 1);
+    if (defender.health <= 0 && !pendingKO) handleKO(owner, defender);
+  }
+  function drawBlazeBall(c, f) {
+    const cfg = BEAST_FINISHERS.sblaze, s = getFighterScale(f);
+    const y = STAGE.groundY - cfg.ballY * s;
+    const fx = typeof drawFireFx === 'function' ? drawFireFx : null;
+    c.save();
+    c.translate(f.pwX, y);
+    c.scale(f.pwDir, 1);
+    if (f.pwPhase === 0) {
+      const grow = Math.min(1, 0.55 + f.pwT * 0.05);
+      // 1) baked 3D comet (flame shells, cinders, smoke wake): its head sits 3/4 along the frame
+      if (fx) {
+        const W = 620 * grow, H = W / 2;
+        c.globalAlpha = 0.95;
+        c.translate(-W * 0.25, 0);
+        fx(c, 'fireball', Math.floor(f.pwT / 2), 0, 0, W, H);
+        c.translate(W * 0.25, 0);
+      }
+      // 2) the painted fireball as the hot core (travel frames 1-4, then surging 2-3-4-3)
+      const suf = f.pwT < 12 ? '_sbw' + (1 + Math.floor(f.pwT / 3)) : '_sbw' + [2, 3, 4, 3][Math.floor(f.pwT / 3) % 4];
+      const img = getFighterSprite(f.data.id, false, suf);
+      if (img && img.naturalWidth) {
+        const w = 250 * grow * (img.naturalWidth / 332), h = w * img.naturalHeight / img.naturalWidth;
+        c.globalAlpha = 1;
+        c.drawImage(img, -w * 0.66, -h / 2, w, h);
+        c.globalCompositeOperation = 'lighter';
+        c.globalAlpha = 0.35 + 0.1 * Math.sin(f.pwT * 0.9);
+        c.drawImage(img, -w * 0.66, -h / 2, w, h);
+      }
+    } else {
+      // blast: pyroclastic cauliflower burst (baked) under the painted explosion frames
+      const k = f.pwT / SB_BLAST_FRAMES;
+      if (fx) {
+        c.globalAlpha = 1;
+        fx(c, 'blast', Math.min(13, Math.floor(k * 14)), 0, 0, 430, 430);
+      }
+      const img = getFighterSprite(f.data.id, false, '_sbb' + Math.min(4, 1 + Math.floor(k * 4)));
+      if (img && img.naturalWidth) {
+        const h = 330, w = h * img.naturalWidth / img.naturalHeight;
+        c.globalAlpha = k > 0.7 ? Math.max(0, 1 - (k - 0.7) / 0.3) : 1;
+        c.drawImage(img, -w / 2, -h / 2, w, h);
+      }
+    }
+    c.restore();
+  }
+  // the fire orb gathering between his palms (a pulsing glow over the painted orb)
+  function drawBlazeCharge(c, f) {
+    const cfg = BEAST_FINISHERS.sblaze, fr = f.stateFrame || 0;
+    if (fr < cfg.prep || fr >= cfg.fireAt) return;
+    const s = getFighterScale(f);
+    const charging = fr < cfg.thrust;
+    const x = charging ? f.x + f.facing * -22 * s : f.x + f.facing * cfg.ballX * s;
+    const y = charging ? f.y - 148 * s : f.y - cfg.ballY * s;
+    const p = charging ? Math.min(1, (fr - cfg.prep) / (cfg.thrust - cfg.prep)) : 1;
+    const r = (34 + 46 * p) * s * (1 + 0.08 * Math.sin(fr * 1.3));
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    const g = c.createRadialGradient(x, y, 0, x, y, r * 1.8);
+    g.addColorStop(0, `rgba(255,240,200,${0.55 * p + 0.15})`);
+    g.addColorStop(0.35, `rgba(255,150,50,${0.38 * p + 0.1})`);
+    g.addColorStop(1, 'rgba(255,90,20,0)');
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(x, y, r * 1.8, 0, Math.PI * 2);
+    c.fill();
     c.restore();
   }
 

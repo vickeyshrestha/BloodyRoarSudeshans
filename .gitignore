@@ -6,3 +6,4 @@ assets/sprites/raw_jpg/
 .vercel
 desktop/node_modules/
 desktop/dist/
+tools/firebake/tex/

@@ -174,7 +174,13 @@ const FIGHTERS = [
     portraitSrc: 'assets/Adheesh.jpg',
     // 14-pose sheets for both forms. Elephant chain: beast punch/kick x2 -> Trunk Throw finisher
     // (3rd strike), which replays his transformation trumpet.
+    // Human chain (confirmed contact; crouching strikes never count): a 3rd strike that is a PUNCH
+    // fires the Sovereign Blaze - he gathers a fire orb between his palms and thrusts a giant fireball
+    // across the arena. A 3rd kick stays a normal kick.
     humanSheet: true,
+    humanChain: { window: 60, punch: 'sblaze' },
+    humanExtra: ['_sb1', '_sb2', '_sb3', '_sb4', '_sb5', '_sb6', '_sb7', '_sb8',
+                 '_sbw1', '_sbw2', '_sbw3', '_sbw4', '_sbb1', '_sbb2', '_sbb3', '_sbb4'],
     beastSheet: true,
     beastFinisher: 'trunk',
     beastExtra: ['_jump_punch', '_jump_kick', '_special'],
@@ -793,6 +799,16 @@ const BEAST_FINISHERS = {
   gsurge: { su: 999, act: 0, rec: 0, hits: 1, reachDash: 9999, back: 14.2, backT: 40, slamAt: 48, fireAt: 56, total: 104,
             speed0: 2.4, accel: 0.22, speed: 15, life: 160, dmg: [12, 1.0], dmgTick: [12, 1.0], dmgFinal: [12, 1.0], range: 0, height: 0, chip: 0.25, freeze: 16, launchVx: 14, launchVy: -7,
             name: 'GROUND SURGE!', color: '#ffd36b' },
+  //  sblaze: Adheesh's Sovereign Blaze (human chain, 3rd strike a PUNCH) - plants, gathers a fire orb
+  //          between his palms (prep -> charge x2), double-palm thrust; the giant fireball leaves his
+  //          hands at fireAt and flies across the arena (speed0 -> speed px/frame). Upper/mid-body hit:
+  //          heavy launch + sets them alight; any guard (back held) takes chip damage. Rides on the
+  //          owner's projectile fields (pw*, pwKind 'sblaze'), like the Ground Surge wave
+  sblaze: { su: 999, act: 0, rec: 0, hits: 1, reachDash: 9999, prep: 10, c1: 30, c2: 52, thrust: 62, fireAt: 70, recoil: 84, cool: 98, total: 112,
+            speed0: 8, accel: 0.55, speed: 19, life: 130, ballX: 82, ballY: 186, boxW: 150, boxH: 170,
+            dmg: [40, 2.5], dmgTick: [40, 2.5], dmgFinal: [40, 2.5], range: 0, height: 0, chip: 0.25, freeze: 22,
+            launchVx: 24, launchVy: -9, burn: 150,
+            name: 'SOVEREIGN BLAZE!', color: '#ffb347' },
   //  snare: Anita's Boot Snare (human chain, 3rd strike a KICK) - 4 chained kicks (front snap, high
   //         kick, chambered high kick, flying kick), one per `tick` landing `hitAt` in after its
   //         chamber pose; every kick that connects or is guarded freezes both fighters 0.2 s (16 sim
@@ -1063,9 +1079,70 @@ function drawFighter(ctx, f, globalTime) {
   if (f.burnT > 0 && !f.__noGroundShadow) drawBurning(ctx, f, globalTime);
 }
 
-// Lingering burn (Blazing Ascent): flame tongues licking up the body, embers and a heat-smoke trail,
-// drawn over the fighter (the 3D stage adds the volumetric flames behind)
+// Baked fire FX atlases (rendered offline from a Three.js port of the "3D Fire VFX Lite" shaders:
+// sheer-jet flame shells, pyro cauliflower core, cool smoke, cinders): body-burn column loop,
+// comet fireball loop, pyroclastic blast
+const FIRE_FX = {};
+[['burn', 8, 2, 16], ['fireball', 4, 4, 16], ['blast', 7, 2, 14]].forEach(([k, cols, rows, n]) => {
+  const img = new Image();
+  img.src = `assets/fx/fire_${k}.webp?v=1`;
+  FIRE_FX[k] = { img, cols, rows, n };
+});
+// draw frame `i` of a fire atlas with its bottom-centre (anchor 'bottom') or centre at (x, y)
+function drawFireFx(ctx, key, i, x, y, w, h, anchor) {
+  const fx = FIRE_FX[key];
+  if (!fx || !fx.img.complete || !fx.img.naturalWidth) return false;
+  const fw = fx.img.naturalWidth / fx.cols, fh = fx.img.naturalHeight / fx.rows;
+  const k = ((i % fx.n) + fx.n) % fx.n;
+  const sx = (k % fx.cols) * fw, sy = Math.floor(k / fx.cols) * fh;
+  ctx.drawImage(fx.img, sx, sy, fw, fh, x - w / 2, anchor === 'bottom' ? y - h : y - h / 2, w, h);
+  return true;
+}
+
+// Lingering burn (Blazing Ascent / Sovereign Blaze): columns of licking flame over the body (baked
+// fire loop, each column on its own phase), embers and a thin heat-smoke trail
 function drawBurning(ctx, f, globalTime) {
+  const fx = FIRE_FX.burn;
+  if (!fx || !fx.img.complete || !fx.img.naturalWidth) return drawBurningLegacy(ctx, f, globalTime);
+  const k = Math.min(1, f.burnT / 60);
+  const down = f.state === 'ko' || f.state === 'knockdown';
+  const airborne = down && Math.abs(f.vy || 0) > 0.3;
+  const sc = ((f.data.stats && f.data.stats.scale) || 1) * (f.isBeast ? 1.08 : 1);
+  const x0 = f.x, y0 = f.y, fr = Math.floor(globalTime / 3);
+  // flame columns [x across the body, base height up the body, column height, loop phase] (fractions of
+  // the body): standing they root at the feet, hips and chest so fire licks up the whole figure;
+  // lying down they run along the body
+  const cols = down
+    ? [[-0.42, 0, 0.5, 3], [-0.14, 0, 0.62, 9], [0.14, 0, 0.58, 13], [0.42, 0, 0.45, 6]]
+    : [[-0.3, -0.02, 0.62, 0], [0.32, -0.02, 0.55, 8], [0.02, 0.12, 0.7, 4], [-0.38, 0.38, 0.42, 11], [0.4, 0.42, 0.4, 2],
+       [0.1, 0.55, 0.42, 14], [-0.12, 0.72, 0.3, 6]];
+  // body width from the measured sprite body (back + front), so a bulky beast burns across its bulk
+  const bb = typeof SHEET_BODY !== 'undefined' && SHEET_BODY[f.data.id] && SHEET_BODY[f.data.id][f.isBeast ? 'beast' : 'human'];
+  const H = (down ? 120 : 300) * sc, W = down ? 150 * sc : (bb ? bb[0] + bb[1] : 80 * sc);
+  ctx.save();
+  for (const pass of [0, 1]) {
+    // pass 0: the flame (soot-tipped, normal blend); pass 1: additive glow on top
+    ctx.globalCompositeOperation = pass ? 'lighter' : 'source-over';
+    for (const [dx, by, hh, ph] of cols) {
+      const h = H * hh * (airborne ? 0.75 : 1) * 1.35, w = h * 0.4;   // (the flame fills ~3/4 of its frame)
+      ctx.globalAlpha = k * (pass ? 0.5 : 0.55) * (airborne ? 0.75 : 1);
+      drawFireFx(ctx, 'burn', fr + ph, x0 + dx * W * (f.facing || 1), y0 - by * H + h * 0.03, w, h, 'bottom');
+    }
+  }
+  // embers drifting up
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.fillStyle = '#ffc266';
+  const t = globalTime * 0.016;
+  for (let i = 0; i < 8; i++) {
+    const ph = (t * 0.9 + i * 0.131) % 1;
+    ctx.globalAlpha = k * (1 - ph) * 0.85;
+    ctx.fillRect(x0 + Math.sin(i * 4.1 + ph * 6) * W * 0.6, y0 - H * (0.2 + ph * 0.95), 3, 3);
+  }
+  ctx.restore();
+}
+
+// The original vector burn, used until the fire atlas has loaded
+function drawBurningLegacy(ctx, f, globalTime) {
   // Set alight (Blazing Ascent): a LIGHT overlay that never touches the sprite itself - a few small
   // licks of flame and embers on the lower body plus thin smoke drifting up, fading out with burnT
   const k = Math.min(1, f.burnT / 60) * 0.85;
@@ -1753,6 +1830,16 @@ function drawSheetFighter(ctx, f, globalTime) {
         else if (fr < cfg.fireAt + 24) img = pose('_gs6') || idle;
         else if (fr < cfg.fireAt + 38) img = pose('_gs7') || idle;
         else img = pose('_gs8') || idle;
+      } else if (kindF === 'sblaze') {
+        // Sovereign Blaze: guard -> gather the orb (x2) -> double-palm thrust -> hold -> recoil -> cool -> guard
+        if (fr < cfg.prep) img = pose('_sb1') || idle;
+        else if (fr < cfg.c1) img = pose('_sb2') || idle;
+        else if (fr < cfg.c2) { img = pose('_sb3') || idle; offsetX = Math.sin(fr * 1.9) * 1.2; }   // straining
+        else if (fr < cfg.thrust) img = pose('_sb4') || idle;
+        else if (fr < cfg.fireAt) img = pose('_sb5') || idle;
+        else if (fr < cfg.recoil) { img = pose('_sb6') || idle; offsetX = -4 * Math.min(1, (fr - cfg.fireAt) / 6); }
+        else if (fr < cfg.cool) img = pose('_sb7') || idle;
+        else img = pose('_sb8') || idle;
       } else if (kindF === 'snare') {
         // Boot Snare: guard -> (chamber) front snap kick -> (knee chamber) high kick -> (knee chamber)
         // high kick -> (chamber) flying kick -> recover
