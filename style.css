@@ -2999,8 +2999,29 @@ body.versus-match #hud-score-box { display: none; }
 .cs-port .cs-slot { width: 8.76%; height: 5.96%; }
 .cs-slot canvas { display: block; width: 100%; height: 100%; filter: saturate(0.85) brightness(0.82); transition: filter 0.12s; }
 .cs-slot.beast canvas { filter: saturate(0.7) brightness(0.62); }
-.cs-slot.sealed { cursor: default; background: linear-gradient(160deg, #2a2420, #120f0d); }
-.cs-slot.sealed::after { content: ''; position: absolute; inset: 22%; border-radius: 50%; border: calc(var(--u) * 0.18) solid rgba(201, 145, 60, 0.35); }
+.cs-slot.sealed {
+  cursor: default;
+  background:
+    radial-gradient(ellipse at 50% 38%, rgba(190, 40, 20, 0.38), transparent 62%),
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.025) 0 calc(var(--u) * 0.25), transparent calc(var(--u) * 0.25) calc(var(--u) * 0.5)),
+    linear-gradient(170deg, #2b1612 0%, #140a09 55%, #07050a 100%);
+}
+.cs-slot.sealed::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(115deg, transparent 35%, rgba(255, 214, 120, 0.22) 50%, transparent 65%);
+  background-size: 300% 100%; background-position: 150% 0;
+  animation: csSheen 4.6s ease-in-out infinite; animation-delay: var(--d, 0s);
+}
+@keyframes csSheen { 0%, 70% { background-position: 150% 0; } 100% { background-position: -50% 0; } }
+.cs-q {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-family: Impact, 'Arial Black', sans-serif; font-weight: 900; line-height: 1;
+  font-size: calc(var(--u) * 3.2);
+  background-image: linear-gradient(180deg, #fff2c4 0%, #e0a640 45%, #8a5414 60%, #e8b660 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  opacity: 0.5; filter: drop-shadow(0 0 calc(var(--u) * 0.35) rgba(255, 90, 30, 0.55));
+}
+.cs-port .cs-q { font-size: calc(var(--u) * 5.6); }
 .cs-slot.cur canvas, .cs-slot.p2cur canvas, .cs-slot.cpucur canvas, .cs-slot.taken canvas { filter: none; }
 /* cursors: 1P gold/red, 2P & CPU blue; outlines sit just inside the painted gold slot border */
 .cs-slot::before {

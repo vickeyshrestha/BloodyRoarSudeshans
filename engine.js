@@ -1283,8 +1283,8 @@
   // ===================== Character Select (arcade board on painted frames) =====================
   // Two painted frames (16:9 landscape / 9:16 portrait) are swapped by the screen's own shape; the
   // board is fitted inside it (contain) and every slot / ring is placed in % of the frame (style.css).
-  // Human faces fill the roster; each fighter's beast face sits in the matching slot of the lower
-  // rows. Cursor, timer, picks and music all live outside the layout, so resizing or rotating the
+  // Human faces fill the roster (the beast shows in the big ring); the frame's spare slots are
+  // sealed 'coming soon' placeholders for future fighters. Cursor, timer, picks and music all live outside the layout, so resizing or rotating the
   // phone never resets them.
   const csStage = document.getElementById('cs-stage');
   const csTimerEl = selectScreen.querySelector('.cs-timer');
@@ -1352,14 +1352,18 @@
       s.el.style.left = L.cols[c] + '%';
       s.el.style.top = L.rows[r] + '%';
     });
-    // the frame's spare slots (portrait) show as sealed
+    // every spare slot in the frame is a sealed 'coming soon' placeholder for future fighters
     rosterGrid.querySelectorAll('.cs-slot.sealed').forEach((el) => el.remove());
+    let sealedN = 0;
     L.rows.forEach((top, r) => {
       L.cols.forEach((left, c) => {
         if (csOrient === 'port' && r === 3 && (c === 0 || c === 7)) return;   // the art has no slot there
         if (used.has(r + ':' + c)) return;
         const el = document.createElement('div');
         el.className = 'cs-slot sealed';
+        el.title = 'Coming soon';
+        el.innerHTML = '<span class="cs-q">?</span>';
+        el.style.setProperty('--d', `${(sealedN++ * 0.23) % 4.6}s`);
         el.style.left = left + '%';
         el.style.top = top + '%';
         rosterGrid.appendChild(el);
@@ -1376,7 +1380,7 @@
     rosterGrid.innerHTML = '';
     csSlots = [];
     FIGHTERS.forEach((f, idx) => {
-      [false, true].forEach((beast) => {
+      [false].forEach((beast) => {
         const el = document.createElement('div');
         el.className = (beast ? 'cs-slot beast' : 'cs-slot fighter-card');
         el.dataset.index = idx;
@@ -2592,11 +2596,11 @@
   }
 
   function buildArcadeLadder(playerFighter) {
-    // 10-stage ladder. Stage 1: Sunmaya, Suwas or Vickey at random (never the player's own fighter).
-    // Stages 2-9: shuffled roster, no mirror matches and no repeats. Stage 10: Vickey, the Final Boss
-    // (the only fighter who can appear twice, and the only mirror - when the player is Vickey).
+    // 10-stage ladder. Stage 1: Sunmaya or Suwas at random (never the player's own fighter).
+    // Stages 2-9: shuffled roster without Vickey, no mirror matches and no repeats. Stage 10: Vickey,
+    // the Final Boss - he appears nowhere else in the ladder (a mirror only when the player is Vickey).
     const boss = getFighterById('vickey');
-    const openers = ['sunmaya', 'suwas', 'vickey'].filter((id) => id !== playerFighter.id).map(getFighterById).filter(Boolean);
+    const openers = ['sunmaya', 'suwas'].filter((id) => id !== playerFighter.id).map(getFighterById).filter(Boolean);
     const first = openers[Math.floor(Math.random() * openers.length)];
     const pool = shuffleArray(FIGHTERS.filter((f) => f.id !== playerFighter.id && f.id !== 'vickey' && f !== first));
     const middle = [];
