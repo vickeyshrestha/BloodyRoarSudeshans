@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>Bloody Roar: Sudeshans</title>
-  <link rel="stylesheet" href="style.css?v=20261223a" />
+  <link rel="stylesheet" href="style.css?v=20261223b" />
 </head>
 <body>
   <!-- Launch sequence (intro.js): presents card -> SUDESHANS ROAR title -> press start -> main menu -->
@@ -213,25 +213,50 @@
         </div>
       </div>
 
-      <!-- Main Menu Overlay (3 Modes + High Scores) -->
-      <div id="menu-screen" class="screen-overlay hidden">
-        <div class="menu-card">
-          <div class="arcade-kicker">CLASS OF 2004 &bull; SELECT MODE</div>
-          <h2 class="menu-title">MAIN MENU</h2>
-          <div class="menu-buttons">
-            <button id="btn-mode-arcade" class="arcade-btn primary">ARCADE MODE (10 STAGES)</button>
-            <button id="btn-mode-online" class="arcade-btn primary">ONLINE MULTIPLAYER (EXPERIMENTAL)</button>
-            <button id="btn-mode-versus" class="arcade-btn primary pc-only">VERSUS (2 PLAYERS)</button>
-            <div id="versus-note" class="versus-note pc-only"></div>
-            <button id="btn-mode-practice" class="arcade-btn primary">PRACTICE MODE</button>
-            <button id="btn-mode-options" class="arcade-btn secondary">OPTIONS</button>
-            <button id="btn-mode-credits" class="arcade-btn secondary">CREDITS</button>
-            <button id="btn-mode-scores" class="arcade-btn secondary">ONLINE HIGH SCORES</button>
-            <button id="btn-mode-exit" class="arcade-btn secondary desktop-only">EXIT GAME</button>
-          </div>
-          <div class="admin-link-row">
-            <a href="#" id="link-admin" class="admin-link">Admin</a>
-          </div>
+      <!-- Main Menu: arcade mode select (slanted metal plates over an animated backdrop).
+           Every button keeps its id: engine.js wires each one with addEventListener('click', ...):
+             btn-mode-arcade   -> arcade intro / character select
+             btn-mode-online   -> online lobby
+             btn-mode-versus   -> 2-player select (locked until a controller is connected: updateVersusButton)
+             btn-mode-practice -> practice select
+             btn-mode-options  -> openOptions(false)
+             btn-mode-credits  -> credits roll
+             btn-mode-scores   -> online high scores
+             btn-mode-exit     -> desktop app only
+             link-admin        -> admin login
+           Keyboard / gamepad move the highlight (padNavigateDom); hover moves it too. -->
+      <div id="menu-screen" class="screen-overlay hidden mm-screen">
+        <div class="mm-bg" aria-hidden="true">
+          <div class="mm-bg-glow"></div>
+          <div class="mm-bg-grid"></div>
+          <div class="mm-bg-sweep"></div>
+          <div class="mm-embers"></div>
+          <div class="mm-bg-vignette"></div>
+        </div>
+        <div class="mm-wrap">
+          <header class="mm-head">
+            <div class="mm-kicker">CLASS OF 2004 &bull; SELECT MODE</div>
+            <h2 class="mm-title">
+              <span class="mm-title-main">SUDESHANS ROAR</span>
+              <span class="mm-title-sub">BREED OF 2060 B.S.</span>
+            </h2>
+          </header>
+          <nav class="mm-list menu-buttons" aria-label="Main menu">
+            <button id="btn-mode-arcade" class="mm-btn mm-hot"><span class="mm-plate"></span><span class="mm-label">ARCADE MODE (10 STAGES)</span></button>
+            <button id="btn-mode-online" class="mm-btn mm-hot"><span class="mm-plate"></span><span class="mm-label">ONLINE MULTIPLAYER (EXPERIMENTAL)</span></button>
+            <button id="btn-mode-versus" class="mm-btn mm-hot pc-only"><span class="mm-plate"></span><span class="mm-label">VERSUS (2 PLAYERS)</span><span class="mm-lock">LOCKED</span></button>
+            <div id="versus-note" class="versus-note mm-note pc-only"></div>
+            <button id="btn-mode-practice" class="mm-btn mm-hot"><span class="mm-plate"></span><span class="mm-label">PRACTICE MODE</span></button>
+            <button id="btn-mode-options" class="mm-btn mm-steel"><span class="mm-plate"></span><span class="mm-label">OPTIONS</span></button>
+            <button id="btn-mode-credits" class="mm-btn mm-steel"><span class="mm-plate"></span><span class="mm-label">CREDITS</span></button>
+            <button id="btn-mode-scores" class="mm-btn mm-steel"><span class="mm-plate"></span><span class="mm-label">ONLINE HIGH SCORES</span></button>
+            <button id="btn-mode-exit" class="mm-btn mm-steel desktop-only"><span class="mm-plate"></span><span class="mm-label">EXIT GAME</span></button>
+          </nav>
+          <footer class="mm-foot">
+            <span class="mm-hint"><span class="kb-only">&uarr; &darr; SELECT &nbsp;&bull;&nbsp; ENTER CONFIRM</span></span>
+            <span class="mm-attract">PRESS START</span>
+            <a href="#" id="link-admin" class="mm-admin">Admin</a>
+          </footer>
         </div>
       </div>
 
@@ -591,7 +616,7 @@
   <script src="intro.js?v=20261218a"></script>
   <script src="ai.js?v=20261223a"></script>
   <script src="gamepad.js?v=20261221a"></script>
-  <script src="engine.js?v=20261223b"></script>
+  <script src="engine.js?v=20261223c"></script>
   <script type="importmap">{ "imports": { "three": "./lib/three/three.module.min.js" } }</script>
   <script type="module" src="stage3d.js?v=20261223b"></script>
 </body>

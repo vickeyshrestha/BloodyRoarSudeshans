@@ -801,6 +801,9 @@
         togglePause();
       }
     }
+    // main menu: the arrows / Enter drive the highlighted plate (not the browser's own button focus,
+    // which would fire a focused button a second time)
+    if (gameMode === 'MENU' && ['Enter', 'NumpadEnter', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) e.preventDefault();
     keysHeld.add(code);
     handleMenuKey(code);
   });
@@ -821,6 +824,9 @@
       handleStageSelectKey(code);
     } else if (gameMode === 'VS' && (code === 'Enter' || code === 'Space')) {
       vsTimer = 1;
+    } else if (gameMode === 'MENU' && !menuScreen.classList.contains('hidden')) {
+      const k = code === 'Space' || code === 'NumpadEnter' ? 'Enter' : code;
+      if (['Enter', 'ArrowUp', 'ArrowDown'].includes(k)) padNavigateDom(k, menuScreen);
     } else if (gameMode === 'BOSS_VIDEO' && bossVideoCanSkip && (code === 'Enter' || code === 'Space' || code === 'Escape')) {
       finishBossVideo();
     }
@@ -1731,7 +1737,42 @@
     gameMode = 'MENU';
     hudEl.classList.add('hidden');
     showOnlyScreen(menuScreen);
+    menuFocusFirst();
   }
+
+  // ---- Main menu dressing (layout and look live in index.html / style.css) ----
+  // The cursor starts on the first mode; the mouse moves it on hover (so keyboard, pad and mouse share
+  // one highlight); a quick second tap / click within 450 ms is swallowed so a mode never fires twice.
+  function menuFocusFirst() {
+    const first = [...menuScreen.querySelectorAll('.mm-btn')].find((el) => el.offsetParent !== null);
+    if (first) padFocus(first);
+  }
+  menuScreen.querySelectorAll('.mm-btn').forEach((el) => {
+    el.addEventListener('pointerenter', (e) => {
+      if (e.pointerType !== 'mouse' || padFocusEl === el) return;
+      padFocus(el);
+      SoundFX.playMenuSelect();
+    });
+  });
+  let menuLastPress = 0;
+  menuScreen.addEventListener('click', (e) => {
+    if (!e.target.closest('.mm-btn')) return;
+    const now = performance.now();
+    if (now - menuLastPress < 450) { e.stopPropagation(); e.preventDefault(); return; }
+    menuLastPress = now;
+  }, true);
+  (function spawnMenuEmbers() {
+    const box = menuScreen.querySelector('.mm-embers');
+    if (!box) return;
+    const n = IS_MOBILE_DEVICE ? 14 : 24;
+    for (let i = 0; i < n; i++) {
+      const e = document.createElement('span');
+      e.className = 'mm-ember';
+      const sz = 2 + Math.random() * 4;
+      e.style.cssText = `--x:${(Math.random() * 100).toFixed(1)}%;--s:${sz.toFixed(1)}px;--d:${(6 + Math.random() * 8).toFixed(1)}s;--w:${(-Math.random() * 12).toFixed(1)}s;--dx:${((Math.random() - 0.3) * 120).toFixed(0)}px;--o:${(0.35 + Math.random() * 0.5).toFixed(2)}`;
+      box.appendChild(e);
+    }
+  })();
 
   function continueFromStory() {
     goToSelect();
