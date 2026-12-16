@@ -11,3 +11,4 @@ wrangler.jsonc
 .assetsignore
 _headers
 .wrangler/
+cloudflare/
