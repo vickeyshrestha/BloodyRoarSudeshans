@@ -113,15 +113,16 @@ const NPC = {
   // rigged grizzly (own idle / walk / run / lie-down / roar clips): Raptor Ridge, inside the fence behind the
   // fight, follows the view round; at stops it idles, lies down (and gets up: the clip played backwards)
   // or roars, and it always roars at the match-ending K.O. (bear: its own clip handling, updateBear)
-  bear: { file: IS_MOBILE ? 'bear_md.glb' : 'bear_hd.glb', fwd: 'z', size: 2.4, pbr: true, anim: 'idle', moveAnim: 'walk', walkV: 1.4, runAnim: 'run', runV: 5.4, bear: true },
+  bear: { file: IS_MOBILE ? 'bear_md.glb' : 'bear_hd.glb', fwd: 'z', size: 2.4, pbr: true, anim: 'idle', moveAnim: 'walk', walkV: 1.4, runAnim: 'run', runV: 5.4, bear: true, planarShadow: true },
   // Raptor Ridge playmates (mode 'play'): they chase each other round the valley floor beyond the fence.
   // Rigged velociraptor (own idle / move / sprint / roar / bite / taunt clips; ships untextured, so its
   // skin is painted in the shader: dinoSkin) and a rigged carnotaurus (own idle / walk / roar; it runs
   // on the walk clip sped up). walkV / runV: ground speed the clips are authored for (no foot slide);
-  // playV: top speed in the chase (the clip is sped up to match)
-  raptorRig: { file: 'raptor_rig.glb', fwd: 'z', size: 5, pbr: true, skin: 'raptor', anim: 'Idle', idleAlt: 'Idle_2', moveAnim: 'Move', walkV: 3.75, runAnim: 'Sprint', runV: 5.3, playV: 9.5,
+  // playV: top speed in the chase (the clip is sped up to match). planarShadow: the sun-projected
+  // ground shadow the T-rex uses (no shadow maps in this renderer)
+  raptorRig: { file: 'raptor_rig.glb', fwd: 'z', size: 5, pbr: true, planarShadow: true, skin: 'raptor', anim: 'Idle', idleAlt: 'Idle_2', moveAnim: 'Move', walkV: 3.75, runAnim: 'Sprint', runV: 5.3, playV: 9.5,
     acts: ['Roar', 'Taunt', 'Bite', 'Idle_2', 'Bite2', 'Roar'] },
-  carno: { file: IS_MOBILE ? 'carno_md.glb' : 'carno_hd.glb', fwd: 'z', size: 8.5, pbr: true, anim: 'idle', moveAnim: 'walk', walkV: 5.9, runAnim: 'walk', runV: 5.9, playV: 9,
+  carno: { file: IS_MOBILE ? 'carno_md.glb' : 'carno_hd.glb', fwd: 'z', size: 8.5, pbr: true, planarShadow: true, anim: 'idle', moveAnim: 'walk', walkV: 5.9, runAnim: 'walk', runV: 5.9, playV: 9,
     acts: ['Road', 'idle', 'Road'], roarClip: 'Road' },
   dog: { file: 'german_shepherd.glb', fwd: 'z', size: 1.15, anim: 'Idle', idleAlt: 'Sniff', moveAnim: 'Walk', walkV: 1.3, runAnim: 'Run', runV: 4.6 }
 };
