@@ -1748,7 +1748,9 @@
     if (first) padFocus(first);
   }
   menuScreen.querySelectorAll('.mm-btn').forEach((el) => {
-    el.addEventListener('pointerenter', (e) => {
+    // pointermove (not just enter): after the pad / keys moved the cursor away, nudging the mouse
+    // on the plate it rests on takes the cursor back
+    el.addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'mouse' || padFocusEl === el) return;
       padFocus(el);
       SoundFX.playMenuSelect();
