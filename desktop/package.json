@@ -1,7 +1,7 @@
 {
   "name": "bloody-roar-sudeshans",
   "productName": "Bloody Roar Sudeshans",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "Bloody Roar: Sudeshans - desktop edition (Windows / macOS) with Xbox and PlayStation controller support",
   "author": "vickeyshrestha",
   "license": "UNLICENSED",
@@ -56,6 +56,7 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
+      "include": "build/installer.nsh",
       "createDesktopShortcut": true,
       "shortcutName": "Bloody Roar Sudeshans",
       "artifactName": "BloodyRoarSudeshans-${version}-Windows-Setup.${ext}"
