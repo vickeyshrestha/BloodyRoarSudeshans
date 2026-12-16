@@ -65,6 +65,7 @@ const FIGHTERS = [
   {
     id: 'dinesh',
     name: 'Dinesh Sapkota',
+    guardWalk: { human: true, beast: true },   // walk keeps the guard up: only the legs stride
     beastName: 'Mole',
     // 14-pose photo sheet for the human form (baseline roster height). Human chain (confirmed contact;
     // crouching strikes never count): a 3rd strike that is a PUNCH fires the Ground Surge - he springs
@@ -106,6 +107,7 @@ const FIGHTERS = [
   {
     id: 'sumit',
     name: 'Sumit J Thapa',
+    guardWalk: { human: true, beast: true },   // walk keeps the guard up: only the legs stride
     beastName: 'Mouse',
     // 14-pose photo sheets for both forms. Mouse form: Kung Fu chain strike_1 -> strike_2 ->
     // spinning crescent-kick finisher (3rd chained attack). Same height + collision box in both forms.
@@ -177,6 +179,7 @@ const FIGHTERS = [
   {
     id: 'adheesh',
     name: 'Adheesh Bhandari',
+    guardWalk: { human: true, beast: true },   // walk keeps the guard up: only the legs stride
     beastName: 'Elephant',
     portraitSrc: 'assets/Adheesh.jpg',
     // 14-pose sheets for both forms. Elephant chain: beast punch/kick x2 -> Trunk Throw finisher
@@ -211,6 +214,7 @@ const FIGHTERS = [
   {
     id: 'krishna',
     name: 'Krishna Hari Thapa',
+    guardWalk: { human: true, beast: true },   // walk keeps the guard up: only the legs stride
     beastName: 'Cock Rooster',
     portraitSrc: 'assets/Krishna.jpg',
     // Human form: 14-pose photo sheet; suit jacket & tie sway lightly (sheetCoat = sway strength)
@@ -1341,19 +1345,28 @@ function legSplit(img) {
     const c = document.createElement('canvas'); c.width = iw; c.height = ih;
     const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0);
     const a = x.getImageData(0, 0, iw, ih).data;
-    const gapAt = (y) => {   // widest transparent run with body on both sides, in the middle 70%
-      let best = null, run = -1, seen = false;
+    // lower-body centre (rows 55-85%): the gap between the legs is the one nearest it, not one
+    // between toes / claws or under a tail
+    let sx = 0, sn = 0;
+    for (let y = Math.round(ih * 0.55); y < ih * 0.85; y += 2) for (let i = 0; i < iw; i += 2) if (a[(y * iw + i) * 4 + 3] > 100) { sx += i; sn++; }
+    const mid = sn ? sx / sn : iw / 2;
+    const gapAt = (y, near, maxD) => {   // transparent run with body on both sides, nearest x = near
+      let best = null, bd = 1e9, run = -1, seen = false;
       for (let i = 0; i < iw; i++) {
         const on = a[(y * iw + i) * 4 + 3] > 100;
-        if (on) { if (run >= 0 && seen && (!best || i - run > best[1] - best[0])) best = [run, i]; run = -1; seen = true; }
-        else if (run < 0) run = i;
+        if (on) {
+          if (run >= 0 && seen && i - run > iw * 0.03) { const d = Math.abs((run + i) / 2 - near); if (d < bd) { bd = d; best = [run, i]; } }
+          run = -1; seen = true;
+        } else if (run < 0) run = i;
       }
-      return best && best[1] - best[0] > iw * 0.03 && (best[0] + best[1]) / 2 > iw * 0.15 && (best[0] + best[1]) / 2 < iw * 0.85 ? best : null;
+      return best && bd < maxD ? best : null;
     };
-    const g0 = gapAt(Math.round(ih * 0.9));
-    if (g0) {
-      let y = Math.round(ih * 0.9), g = g0;
-      while (y > ih * 0.35) { const n = gapAt(y - 2); if (!n) break; g = n; y -= 2; }
+    // start at ankle height (above toes / claws), on the gap nearest the lower-body centre, then
+    // follow that same gap up row by row until the legs join (a tail beside a leg is not followed)
+    let y = Math.round(ih * 0.82), g = gapAt(y, mid, iw * 0.22);
+    if (!g) { y = Math.round(ih * 0.9); g = gapAt(y, mid, iw * 0.22); }
+    if (g) {
+      while (y > ih * 0.35) { const n = gapAt(y - 2, (g[0] + g[1]) / 2, iw); if (!n || n[0] >= g[1] || n[1] <= g[0]) break; g = n; y -= 2; }   // same gap = overlaps the one below
       res = { cx: Math.round((g[0] + g[1]) / 2), hip: Math.max(0, Math.round(y - ih * 0.06)) };
     }
   } catch (e) { res = null; }
