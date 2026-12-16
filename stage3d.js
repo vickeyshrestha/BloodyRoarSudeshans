@@ -61,7 +61,7 @@ const NPC = {
   aria: { file: !window.BR_NATIVE ? 'aria_web.glb' : IS_MOBILE ? 'aria_md.glb' : 'aria_hd.glb', fwd: 'z', size: 1.66, pbr: true, anim: 'km_idle_combat_bounce', moveAnim: 'run', walkV: 3.4, actsLoop: true, fan: true,
     acts: ['km_cheer', 'km_jump_in_place', 'km_fist_pump', 'km_clap', 'shout', 'km_battle_cry', 'jump', 'km_taunt', 'km_victory', 'victory_celebration', 'km_point_forward', 'km_wave_hello', 'dance_05', 'cheer'] },
   // rigged armoured knight with sword clips (root motion stripped: the game walks him)
-  knight: { file: IS_MOBILE ? 'knight_md.glb' : 'knight_hd.glb', fwd: 'z', size: 3.41, pbr: true, anim: 'idle_sword', idleAlt: 'km_warrior_idle_b_sword', moveAnim: 'km_walk_forward_sword', walkV: 2.5, acts: ['km_attack_slash_sword', 'km_parry_riposte_sword', 'victory_celebration_sword'] },
+  knight: { file: IS_MOBILE ? 'knight_md.glb' : 'knight_hd.glb', fwd: 'z', size: 3.41, pbr: true, planarShadow: true, anim: 'idle_sword', idleAlt: 'km_warrior_idle_b_sword', moveAnim: 'km_walk_forward_sword', walkV: 2.5, acts: ['km_attack_slash_sword', 'km_parry_riposte_sword', 'victory_celebration_sword'] },
   // rigged witch (Ironhold Summit): glides about behind the fight and casts / brews / curses / cackles
   witch: { file: IS_MOBILE ? 'witch_md.glb' : 'witch_hd.glb', fwd: 'z', size: 1.72, pbr: true, anim: 'km_idle_breathe', idleAlt: 'km_idle_look_around', moveAnim: 'km_glide_walk', walkV: 0.93, castGlow: '#a24dff',
     acts: ['cast_a_spell', 'km_cast_circle_summon', 'km_cast_overhead_storm', 'km_dark_ritual', 'km_hex_brew_stir', 'km_curse_point', 'km_cackle', 'km_levitate_cast', 'km_raise_dead', 'km_hex_dance', 'km_soul_pull', 'km_drain_life', 'km_crow_call', 'km_dark_blessing'] },
@@ -70,7 +70,7 @@ const NPC = {
   lxh: { file: IS_MOBILE ? 'lxh_md.glb' : 'lxh_hd.glb', fwd: 'z', size: 1.68, pbr: true },
   // rigged samurai (own walk; Bento sword drills retargeted onto his skeleton) with a drawn katana in his
   // right hand (his own sheathed sword stays on the belt): practises kata inside the fence at Kyoto
-  samurai: { file: IS_MOBILE ? 'samurai_md.glb' : 'samurai_hd.glb', fwd: 'z', size: 3.06, pbr: true, anim: 'km_guard_high_idle', idleAlt: 'idle_sword', moveAnim: 'walk', walkV: 2.3, actsLoop: true,
+  samurai: { file: IS_MOBILE ? 'samurai_md.glb' : 'samurai_hd.glb', fwd: 'z', size: 3.06, pbr: true, planarShadow: true, anim: 'km_guard_high_idle', idleAlt: 'idle_sword', moveAnim: 'walk', walkV: 2.3, actsLoop: true,
     katana: { bone: 'RightHand', axis: [0.684, 0.267, -0.679], edge: [0.247, -0.960, -0.128], grip: [0.0346, 0.0414, 0.0407], unit: 100 },
     acts: ['km_attack_combo', 'km_attack_overhead', 'km_attack_slash', 'km_attack_thrust', 'km_rising_cut', 'km_spin_slash', 'km_lunge_thrust_2h', 'km_parry_riposte', 'km_block', 'km_attack_overhead', 'km_attack_combo', 'bow'] },
   // rigged dragonkin brawler (own walk; Bento clips retargeted): Ironhold Summit, beside the witch
@@ -106,7 +106,7 @@ const NPC = {
   tourist: { file: IS_MOBILE ? 'tourist_md.glb' : 'tourist_hd.glb', fwd: 'z', size: 1.68, pbr: true, anim: 'km_idle_relaxed', idleAlt: 'look_around', moveAnim: 'walk', walkV: 1.3, runAnim: 'run', runV: 4.2,
     phone: 'RightHand', flash: true, acts: ['photo', 'selfie', 'photo', 'km_wave_hello', 'selfie', 'photo', 'km_point_forward', 'km_cheer'] },
   // rigged alpaca (own idle / chew / alert / walk / run clips): grazes inside the Stonehaven fence
-  alpaca: { file: IS_MOBILE ? 'alpaca_md.glb' : 'alpaca_hd.glb', fwd: 'z', size: 1.8, pbr: true, anim: 'idle', moveAnim: 'walk', walkV: 1.0, runAnim: 'run', runV: 4.2 },
+  alpaca: { file: IS_MOBILE ? 'alpaca_md.glb' : 'alpaca_hd.glb', fwd: 'z', size: 1.8, pbr: true, planarShadow: true, anim: 'idle', moveAnim: 'walk', walkV: 1.0, runAnim: 'run', runV: 4.2 },
   // rigged labrador (own idle / eat / wag-tail / walk / run clips): Angel City Overpass, inside the fence,
   // trots round to stay in the middle of the view, then stands watching the fight, eating or wagging
   labrador: { file: IS_MOBILE ? 'labrador_md.glb' : 'labrador_hd.glb', fwd: 'z', size: 1.05, pbr: true, anim: 'idle', idleAlt: 'wag-tail', moveAnim: 'walk', walkV: 1.25, runAnim: 'run', runV: 4.6,
@@ -125,7 +125,7 @@ const NPC = {
     acts: ['Roar', 'Taunt', 'Bite', 'Idle_2', 'Bite2', 'Roar'] },
   carno: { file: IS_MOBILE ? 'carno_md.glb' : 'carno_hd.glb', fwd: 'z', size: 8.5, pbr: true, planarShadow: true, anim: 'idle', moveAnim: 'walk', walkV: 5.9, runAnim: 'walk', runV: 5.9, playV: 9,
     acts: ['Road', 'idle', 'Road'], roarClip: 'Road' },
-  dog: { file: 'german_shepherd.glb', fwd: 'z', size: 1.15, anim: 'Idle', idleAlt: 'Sniff', moveAnim: 'Walk', walkV: 1.3, runAnim: 'Run', runV: 4.6 }
+  dog: { file: 'german_shepherd.glb', fwd: 'z', size: 1.73, planarShadow: true, anim: 'Idle', idleAlt: 'Sniff', moveAnim: 'Walk', walkV: 1.95, runAnim: 'Run', runV: 6.9 }
 };
 
 
@@ -349,8 +349,9 @@ const STAGES = [
     pano: { file: 'cliffside_village', rot: 0.12, shift: -0.24, zoom: 7.0, sunU: 0.57, ground: false }, 
     props: [],
     npcs: [
-      // Just the road roller working the village green: drums roll, the front frame steers
-      { type: 'roadRoller', mode: 'roam', x: [-15, 15], z: [-27, -20], speed: 1.7, turn: 0.32, pause: [1.5, 4], look: 0, keepAway: 8 },
+      // Just the road roller working the village green: drums roll, the front frame steers. Its lane stays
+      // on the grass deck (which ends at z -23; this photo has no ground of its own) and behind the fence
+      { type: 'roadRoller', mode: 'roam', x: [-15, 15], z: [-19.2, -18], speed: 1.7, turn: 0.32, pause: [1.5, 4], look: 0, keepAway: 8 },
       // the knight stays inside the fence but ~10 m behind the fight line (never near the fighters);
       // like the Raptor Ridge T-rex he walks round to stay in the middle of the view when the arena
       // turns, and at each stop faces the fight and runs a sword drill (slash / parry / flourish)
@@ -470,6 +471,9 @@ let initTried = false;
 let envRT = null;
 let pmrem = null;
 let bloom = null;
+// HDR option (desktop / mobile apps): filmic tone mapping of the half-float scene, stronger glow on highlights
+let hdrOn = false;
+const HDR_EXPOSURE = 1.05, HDR_BLOOM = 1.45;
 let flashLight = null;
 let flashAmt = 0;
 let flashColor = new THREE.Color('#ffffff');
@@ -524,7 +528,8 @@ function init() {
     return false;
   }
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.toneMapping = hdrOn ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+  renderer.toneMappingExposure = HDR_EXPOSURE;
   // No real-time shadow maps anywhere: the fighters use projected silhouettes (SilhouetteShadowSystem)
   renderer.shadowMap.enabled = false;
   try {
@@ -4533,11 +4538,14 @@ function createBloom() {
     depthTest: false, depthWrite: false
   });
   const comp = new THREE.ShaderMaterial({
-    uniforms: { base: { value: null }, b1: { value: null }, b2: { value: null }, strength: { value: 0.5 }, flash: { value: new THREE.Vector3() } },
+    uniforms: { base: { value: null }, b1: { value: null }, b2: { value: null }, strength: { value: 0.5 }, flash: { value: new THREE.Vector3() }, hdr: { value: 0 }, exposure: { value: 1 } },
     vertexShader: vs,
-    fragmentShader: `uniform sampler2D base; uniform sampler2D b1; uniform sampler2D b2; uniform float strength; uniform vec3 flash; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D base; uniform sampler2D b1; uniform sampler2D b2; uniform float strength; uniform vec3 flash; uniform float hdr; uniform float exposure; varying vec2 vUv;
+      vec3 acesFit(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
       void main() {
         vec3 c = texture2D(base, vUv).rgb + (texture2D(b1, vUv).rgb * 0.65 + texture2D(b2, vUv).rgb * 0.55) * strength + flash;
+        // HDR: keep the over-bright range (sun, fire, neon, lightning) and roll it off filmically instead of clipping
+        if (hdr > 0.5) c = acesFit(c * exposure);
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -4574,6 +4582,8 @@ function createBloom() {
       comp.uniforms.b2.value = a2.texture;
       comp.uniforms.strength.value = strength;
       comp.uniforms.flash.value.copy(flashRGB);
+      comp.uniforms.hdr.value = hdrOn ? 1 : 0;
+      comp.uniforms.exposure.value = HDR_EXPOSURE;
       pass(comp, null);
     }
   };
@@ -4658,7 +4668,7 @@ function tick(now) {
   camera.getWorldDirection(_camFwd);
   skyMesh.material.uniforms.camAz.value = Math.atan2(_camFwd.z, _camFwd.x);
   if (horizonMesh) { horizonMesh.position.x = camera.position.x; horizonMesh.position.z = camera.position.z; }
-  if (bloom && bloom.enabled) bloom.render(bloomStrength * (1 + flashAmt * 0.6), bloomThreshold, flashRGB);
+  if (bloom && bloom.enabled) bloom.render(bloomStrength * (hdrOn ? HDR_BLOOM : 1) * (1 + flashAmt * 0.6), bloomThreshold, flashRGB);
   else renderer.render(scene, camera);
   adaptResolution(dt);
 }
@@ -4798,6 +4808,12 @@ window.Stage3D = {
     scene.traverseVisible((o) => { if (!o.isMesh) return; const g = o.geometry; const t = (g.index ? g.index.count : g.attributes.position.count) / 3; add(label(o), Math.round(t), o.castShadow); });
     return out;
   },
+  setHDR(on) {
+    hdrOn = !!on;
+    // the direct path (no bloom: perf fallback) tone-maps in the renderer; the bloom path does it in its composite
+    if (renderer) { renderer.toneMapping = hdrOn ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping; renderer.toneMappingExposure = HDR_EXPOSURE; }
+  },
+  getHDR() { return hdrOn; },
   debugSet(o) {
     if ('bloom' in o && bloom) bloom.enabled = o.bloom;
     if ('shadows' in o) { renderer.shadowMap.enabled = o.shadows; scene.traverse((q) => { if (q.material) [].concat(q.material).forEach((m) => { m.needsUpdate = true; }); }); }

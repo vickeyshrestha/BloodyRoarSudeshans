@@ -117,47 +117,82 @@ html,body{margin:0;height:100%;background:#07080c;color:#f3e7c9;font-family:Geor
 </body></html>`;
 }
 
-// Windows: the old copy has to exit before the silent installer can replace it, which would leave a few
-// seconds with nothing on screen. This stand-alone splash (PowerShell, not part of the app, so the
-// installer never closes it) shows the title art until the new version's window is up (or 90 s pass).
-function windowsInstallSplash(gameRoot, version) {
-  try {
-    const img = path.join(os.tmpdir(), 'brs-update-splash.png');
-    const src = path.join(gameRoot, 'assets', 'title_art.webp');
-    // WinForms can't read WebP: hand it a PNG rendered from the art by Electron
-    const { nativeImage } = require('electron');
-    const ni = nativeImage.createFromPath(src);
-    if (!ni.isEmpty()) fs.writeFileSync(img, ni.toPNG());
-    const exe = path.basename(process.execPath, '.exe').replace(/'/g, "''");
-    const ps1 = path.join(os.tmpdir(), 'brs-update-splash.ps1');
-    fs.writeFileSync(ps1, [
-      'Add-Type -AssemblyName System.Windows.Forms',
-      'Add-Type -AssemblyName System.Drawing',
-      '$f = New-Object System.Windows.Forms.Form',
-      "$f.FormBorderStyle = 'None'; $f.WindowState = 'Maximized'; $f.TopMost = $true",
-      '$f.BackColor = [System.Drawing.Color]::FromArgb(7, 8, 12)',
-      `if (Test-Path '${img.replace(/'/g, "''")}') { $pb = New-Object System.Windows.Forms.PictureBox; $pb.Dock = 'Fill'; $pb.SizeMode = 'Zoom'; $pb.Image = [System.Drawing.Image]::FromFile('${img.replace(/'/g, "''")}'); $f.Controls.Add($pb) }`,
-      '$l = New-Object System.Windows.Forms.Label',
-      "$l.Dock = 'Bottom'; $l.Height = 70; $l.TextAlign = 'MiddleCenter'",
-      "$l.Font = New-Object System.Drawing.Font('Georgia', 18, [System.Drawing.FontStyle]::Bold)",
-      '$l.ForeColor = [System.Drawing.Color]::FromArgb(242, 179, 61); $l.BackColor = [System.Drawing.Color]::FromArgb(7, 8, 12)',
-      `$base = 'INSTALLING v${String(version).replace(/'/g, '')} - THE GAME WILL START IN A MOMENT'`,
-      '$l.Text = $base; $f.Controls.Add($l)',
-      '$start = Get-Date; $n = 0',
-      '$t = New-Object System.Windows.Forms.Timer; $t.Interval = 400',
-      '$t.Add_Tick({',
-      "  $script:n = ($script:n + 1) % 4; $l.Text = $base + ('.' * $script:n)",
-      `  $up = $false; try { $up = [bool](Get-Process -Name '${exe}' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.StartTime -gt $start }) } catch {}`,
-      '  if ($up -or ((Get-Date) - $start).TotalSeconds -gt 90) { $t.Stop(); $f.Close() }',
-      '})',
-      '$t.Start(); [System.Windows.Forms.Application]::Run($f)'
-    ].join('\r\n'), 'utf8');
-    spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ps1], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-  } catch { /* cosmetic only */ }
+// Windows: the old copy has to exit before the silent installer can replace it, and the silent install
+// of the whole game takes a while with nothing of its own on screen. This stand-alone splash (PowerShell,
+// not part of the app, so the installer never closes it) shows the title art, a moving progress bar and
+// the time so far for as long as the installer runs, and closes once the new version's window is up.
+// Resolves once the splash is actually on screen (or after 8 s), so there is never a blank gap.
+function windowsInstallSplash(gameRoot, version, installerFile) {
+  return new Promise((resolve) => {
+    try {
+      const img = path.join(os.tmpdir(), 'brs-update-splash.png');
+      const ready = path.join(os.tmpdir(), 'brs-update-splash.ready');
+      try { fs.rmSync(ready, { force: true }); } catch { /* none */ }
+      const src = path.join(gameRoot, 'assets', 'title_art.webp');
+      // WinForms can't read WebP: hand it a PNG rendered from the art by Electron
+      const { nativeImage } = require('electron');
+      const ni = nativeImage.createFromPath(src);
+      if (!ni.isEmpty()) fs.writeFileSync(img, ni.toPNG());
+      const q = (x) => String(x).replace(/'/g, "''");
+      const exe = q(path.basename(process.execPath, '.exe'));
+      const inst = q(path.basename(installerFile || '', '.exe'));
+      const ps1 = path.join(os.tmpdir(), 'brs-update-splash.ps1');
+      fs.writeFileSync(ps1, [
+        'Add-Type -AssemblyName System.Windows.Forms',
+        'Add-Type -AssemblyName System.Drawing',
+        '[System.Windows.Forms.Application]::EnableVisualStyles()',
+        '$f = New-Object System.Windows.Forms.Form',
+        "$f.FormBorderStyle = 'None'; $f.WindowState = 'Maximized'; $f.TopMost = $true; $f.ShowInTaskbar = $true",
+        "$f.Text = 'Bloody Roar Sudeshans - updating'",
+        '$f.BackColor = [System.Drawing.Color]::FromArgb(7, 8, 12)',
+        `if (Test-Path '${q(img)}') { $pb = New-Object System.Windows.Forms.PictureBox; $pb.Dock = 'Fill'; $pb.SizeMode = 'Zoom'; $pb.Image = [System.Drawing.Image]::FromFile('${q(img)}'); $f.Controls.Add($pb) }`,
+        '$bar = New-Object System.Windows.Forms.ProgressBar',
+        "$bar.Dock = 'Bottom'; $bar.Height = 14; $bar.Style = 'Marquee'; $bar.MarqueeAnimationSpeed = 25",
+        '$l = New-Object System.Windows.Forms.Label',
+        "$l.Dock = 'Bottom'; $l.Height = 96; $l.TextAlign = 'MiddleCenter'",
+        "$l.Font = New-Object System.Drawing.Font('Georgia', 18, [System.Drawing.FontStyle]::Bold)",
+        '$l.ForeColor = [System.Drawing.Color]::FromArgb(242, 179, 61); $l.BackColor = [System.Drawing.Color]::FromArgb(7, 8, 12)',
+        `$base = 'UPDATING TO v${q(version).replace(/[^0-9A-Za-z.\-]/g, '')} - INSTALLING, PLEASE WAIT'`,
+        "$l.Text = $base + [Environment]::NewLine + 'The game will start by itself when the update is done'",
+        '$f.Controls.Add($l); $f.Controls.Add($bar)',
+        `$f.Add_Shown({ Set-Content -Path '${q(ready)}' -Value 1 })`,
+        "$f.Add_KeyDown({ if ($_.KeyCode -eq 'Escape') { $f.Close() } }); $f.KeyPreview = $true",
+        '$start = Get-Date; $n = 0; $gone = $null',
+        '$t = New-Object System.Windows.Forms.Timer; $t.Interval = 500',
+        '$t.Add_Tick({',
+        '  $s = [int]((Get-Date) - $start).TotalSeconds',
+        "  $script:n = ($script:n + 1) % 4",
+        "  $l.Text = $base + ('.' * $script:n) + [Environment]::NewLine + ('{0}:{1:00} - the game will start by itself when the update is done' -f [int][math]::Floor($s / 60), ($s % 60))",
+        `  $up = $false; try { $up = [bool](Get-Process -Name '${exe}' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.StartTime -gt $start }) } catch {}`,
+        // the installer finished (or never started) and no game window came up: give it 40 s, then go
+        `  $busy = $true; if ('${inst}' -ne '') { $busy = [bool](Get-Process -Name '${inst}' -ErrorAction SilentlyContinue) }`,
+        '  if ($busy) { $script:gone = $null } elseif (-not $script:gone) { $script:gone = Get-Date }',
+        '  $idle = $script:gone -and ((Get-Date) - $script:gone).TotalSeconds -gt 40',
+        '  if ($up -or $idle -or $s -gt 900) { $t.Stop(); $f.Close() }',
+        '})',
+        '$t.Start(); [System.Windows.Forms.Application]::Run($f)'
+      ].join('\r\n'), 'utf8');
+      // PowerShell spawned 'detached' gets no console and quits at once, and a plain child dies with this
+      // copy: start it through wscript (hidden, outlives us), or failing that through cmd's 'start'
+      const vbs = path.join(os.tmpdir(), 'brs-update-splash.vbs');
+      fs.writeFileSync(vbs, 'CreateObject("WScript.Shell").Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""' + ps1 + '""", 0, False\r\n', 'utf8');
+      const launch = (cmd, args) => { try { const c = spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true }); c.on('error', () => {}); c.unref(); } catch { /* next way */ } };
+      launch('wscript.exe', ['//B', '//Nologo', vbs]);
+      const t0 = Date.now();
+      let fallback = false;
+      const poll = setInterval(() => {
+        if (fs.existsSync(ready) || Date.now() - t0 > 9000) { clearInterval(poll); resolve(); return; }
+        if (!fallback && Date.now() - t0 > 4000) {
+          fallback = true;
+          launch('cmd.exe', ['/c', 'start', '""', '/min', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ps1]);
+        }
+      }, 100);
+    } catch { resolve(); /* cosmetic only */ }
+  });
 }
 
 // hand over to the downloaded version; the caller quits this copy right after
-function install(file, version, gameRoot) {
+async function install(file, version, gameRoot) {
   if (process.platform === 'win32' && PORTABLE) {
     // a running portable exe can't overwrite itself: start the new one (saved next to it)
     spawn(file, [], { detached: true, stdio: 'ignore' }).unref();
@@ -166,7 +201,7 @@ function install(file, version, gameRoot) {
   if (process.platform === 'win32') {
     // NSIS: --updated = update in place (same install folder), /S = silent, --force-run = start the game after
     const args = ['--updated', '/S', '--force-run'];
-    windowsInstallSplash(gameRoot, version);
+    await windowsInstallSplash(gameRoot, version, file);   // on screen before this copy hands over
     const elevated = () => {
       // installed for all users (Program Files): ShellExecute asks for admin rights
       const ps = `Start-Process -FilePath '${file.replace(/'/g, "''")}' -ArgumentList '${args.join("','")}' -Verb RunAs`;
@@ -247,7 +282,7 @@ async function runLaunchUpdate(win, gameRoot, quit) {
       }
     }
     set(`INSTALLING v${v} - THE GAME WILL RESTART`, 100);
-    const wait = install(dest, v, gameRoot);
+    const wait = await install(dest, v, gameRoot);
     if (!wait) return false;
     setTimeout(quit, wait);
     return true;

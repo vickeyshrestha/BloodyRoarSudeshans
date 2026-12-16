@@ -293,6 +293,9 @@
   const optTime = document.getElementById('opt-time');
   const optGore = document.getElementById('opt-gore');
   const optVibe = document.getElementById('opt-vibe');
+  const optHdr = document.getElementById('opt-hdr');
+  // HDR is offered in the native builds only (desktop exe/dmg, mobile app): the web keeps the standard look
+  if (window.BR_NATIVE) document.querySelectorAll('.native-only').forEach((el) => el.classList.remove('hidden'));
   const btnOptSfx = document.getElementById('btn-opt-sfx');
   const btnOptMusic = document.getElementById('btn-opt-music');
   const btnOptFullscreen = document.getElementById('btn-opt-fullscreen');
@@ -635,7 +638,8 @@
     difficulty: (optsCurrent && savedOpts.difficulty) || 'medium',
     matchTime: (optsCurrent && Number(savedOpts.matchTime)) || 99,
     bloodGore: savedOpts.bloodGore !== undefined ? !!savedOpts.bloodGore : true,
-    vibration: savedOpts.vibration !== undefined ? !!savedOpts.vibration : true
+    vibration: savedOpts.vibration !== undefined ? !!savedOpts.vibration : true,
+    hdr: !!window.BR_NATIVE && savedOpts.hdr === true
   };
 
   // Input Tracking (Strict Mapping)
@@ -1917,6 +1921,7 @@
     if (optTime) optTime.value = String(gameOptions.matchTime);
     if (optGore) optGore.value = gameOptions.bloodGore ? 'on' : 'off';
     if (optVibe) optVibe.value = gameOptions.vibration ? 'on' : 'off';
+    if (optHdr) optHdr.value = gameOptions.hdr ? 'on' : 'off';
     syncOptionButtons();
     if (optionsReturnToPause) {
       pauseScreen.classList.add('hidden');
@@ -1933,6 +1938,8 @@
     if (optTime) gameOptions.matchTime = Number(optTime.value) || 99;
     if (optGore) gameOptions.bloodGore = optGore.value === 'on';
     if (optVibe) gameOptions.vibration = optVibe.value === 'on';
+    if (optHdr && window.BR_NATIVE) gameOptions.hdr = optHdr.value === 'on';
+    if (window.Stage3D && window.Stage3D.setHDR) window.Stage3D.setHDR(gameOptions.hdr);
     localStorage.setItem('br_options', JSON.stringify(gameOptions));
     if (optionsReturnToPause) {
       optionsReturnToPause = false;
@@ -2550,6 +2557,7 @@
   function attachStage3DListeners() {
     if (!window.Stage3D || attachStage3DListeners.done) return;
     attachStage3DListeners.done = true;
+    if (window.Stage3D.setHDR) window.Stage3D.setHDR(gameOptions.hdr);
     // a lightning strike in a rainy stage: thunder follows the flash (only while a fight is on screen)
     window.Stage3D.on('lightning', () => {
       if (['VS', 'ROUND_INTRO', 'FIGHT', 'ROUND_END', 'POST_MATCH_BANNER'].includes(gameMode) && SoundFX.playThunder) SoundFX.playThunder();
@@ -6337,8 +6345,9 @@
       rimCtx = rimCanvas.getContext('2d');
     }
     const T = c.getTransform();
-    // Fighter bounds in world px -> device px
-    const x0 = f.x - 240, x1 = f.x + 240, y0 = f.y - 360, y1 = f.y + 40;
+    // Fighter bounds in world px -> device px (generous below the feet: airborne / hit poses such as
+    // Ibu's hippo tuck hang the legs well under the body's anchor point)
+    const x0 = f.x - 260, x1 = f.x + 260, y0 = f.y - 400, y1 = f.y + 130;
     const pts = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => [T.a * x + T.c * y + T.e, T.b * x + T.d * y + T.f]);
     let bx = Math.floor(Math.max(0, Math.min(...pts.map((p) => p[0]))));
     let by = Math.floor(Math.max(0, Math.min(...pts.map((p) => p[1]))));
