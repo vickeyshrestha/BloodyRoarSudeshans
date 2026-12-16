@@ -123,7 +123,7 @@ const STAGES = [
     id: 'jackpot', fence: 'iron_b', name: 'NEON JACKPOT STRIP', tag: 'Las Vegas • Midnight', night: true,
     sky: ['#0c0626', '#7a3a8c', '#1a0c22'], fog: ['#3a1c48', 160, 1100],
     hemi: ['#d8c8ff', '#4a3a40', 1.75], sun: ['#ffe2c0', 1.35, [-0.4, 0.8, 0.5]],
-    floor: { proc: 'concrete', ground: '#3a3a3e' }, edge: 'neon',
+    floor: { proc: 'concrete', ground: '#3a3a3e', size: [42, 50] }, edge: 'neon',   // deep enough to reach under the Welcome sign
     pano: { file: 'las_vegas', rot: 0.15, shift: -0.04, zoom: 1.25, sunU: 0.72, ground: false }, 
     props: [
       { file: 'vegas.glb', fit: ['y', 13], pos: [12.5, 0, -26], rotY: -Math.PI / 2 - 0.5, ground: 0.0 }
