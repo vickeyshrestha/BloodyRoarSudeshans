@@ -37,6 +37,7 @@ const FIGHTERS = [
     humanSheet: true,
     sheetCoat: 0.3, // loose beach shirt: light fabric sway
     beastName: 'Ant',
+    guardWalk: { human: 'fwd', beast: true },   // walk keeps the guard up (human walk-back already does)
     // Ant: 14-pose chitin beast sheet + 8 dash-rush poses. Beast chain (confirmed contact): any 3rd
     // strike fires the Mandible Rush - a rocket dash into 5 rapid strikes (0.15 s freeze each, hit or
     // guard); the 5th sends them flying far, then a lunge, a skidding brake and recovery
@@ -1803,7 +1804,10 @@ function drawSheetFighter(ctx, f, globalTime) {
       const step = Math.floor(wf / 9) % 2 === 1;
       const speedK = Math.min(1, Math.abs(f.vx) / 3 + (f.sidewalking ? 0.6 : 0));
       const ph = (wf * Math.PI) / 9;               // one bob per step, synced to the stride
-      const gw = f.data.guardWalk && f.data.guardWalk[beast ? 'beast' : 'human'];
+      // guardWalk per form: true = both directions, 'fwd' = forward only (its walk-back pose already
+      // keeps the guard up)
+      const gwv = f.data.guardWalk && f.data.guardWalk[beast ? 'beast' : 'human'];
+      const gw = gwv === true || (gwv === 'fwd' && !back);
       if (gw) {
         // guard walk: the idle guard pose throughout (no arms-down walk pose flipping in and out,
         // which read as bicep curls); only the legs stride, drawn by drawSpriteFighter
