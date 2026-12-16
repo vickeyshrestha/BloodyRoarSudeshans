@@ -1,7 +1,7 @@
 {
   "name": "bloody-roar-sudeshans",
   "productName": "Bloody Roar Sudeshans",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "Bloody Roar: Sudeshans - desktop edition (Windows / macOS) with Xbox and PlayStation controller support",
   "author": "vickeyshrestha",
   "license": "UNLICENSED",
@@ -26,6 +26,7 @@
     },
     "files": [
       "main.js",
+      "updater.js",
       "preload.js",
       "build/icon.png",
       "package.json"

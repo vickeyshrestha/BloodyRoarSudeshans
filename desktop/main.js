@@ -6,6 +6,8 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
+const { runLaunchUpdate } = require('./updater');
+
 const PREFERRED_PORT = 47321;
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -135,7 +137,15 @@ async function createWindow() {
       e.preventDefault();
     }
   });
+  // launch gate: a newer release on GitHub is downloaded and installed first (it relaunches itself)
+  if (await runLaunchUpdate(win, gameRoot(), hardQuit)) return;
   win.loadURL(`http://127.0.0.1:${port}/index.html`);
+}
+
+// exit for real (the update hand-over must not be vetoed by a closing window)
+function hardQuit() {
+  for (const w of BrowserWindow.getAllWindows()) { try { w.removeAllListeners(); w.destroy(); } catch { /* gone */ } }
+  app.exit(0);
 }
 
 if (!app.requestSingleInstanceLock()) {
