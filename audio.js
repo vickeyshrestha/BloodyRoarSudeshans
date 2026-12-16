@@ -796,6 +796,47 @@ const SoundFX = (() => {
       ns.connect(bp); bp.connect(ng); ng.connect(lp);
       ns.start(now); ns.stop(now + dur);
     },
+    // Grizzly roar (Raptor Ridge bear): shorter and higher than the T-rex - a snarling bellow with a
+    // fast throat flutter and a lot of breath, ~1.8 s
+    playBearRoar(vol = 0.6) {
+      if (muted) return;
+      const c = ensureContext();
+      if (!c) return;
+      const now = c.currentTime, dur = 1.8;
+      const out = c.createGain();
+      out.gain.setValueAtTime(0.0001, now);
+      out.gain.exponentialRampToValueAtTime(vol * 0.55, now + 0.18);
+      out.gain.setValueAtTime(vol * 0.55, now + dur * 0.55);
+      out.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      const lp = c.createBiquadFilter();
+      lp.type = 'lowpass'; lp.Q.value = 2.2;
+      lp.frequency.setValueAtTime(700, now);
+      lp.frequency.linearRampToValueAtTime(1500, now + 0.3);
+      lp.frequency.exponentialRampToValueAtTime(380, now + dur);
+      lp.connect(out); out.connect(c.destination);
+      const vib = c.createOscillator(), vibG = c.createGain();
+      vib.frequency.value = 13; vibG.gain.value = 14;
+      vib.connect(vibG);
+      [[128, 'sawtooth', 0.5], [136, 'sawtooth', 0.4], [64, 'triangle', 0.7]].forEach(([f, type, g]) => {
+        const o = c.createOscillator(), og = c.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(f * 0.85, now);
+        o.frequency.linearRampToValueAtTime(f * 1.15, now + 0.25);
+        o.frequency.exponentialRampToValueAtTime(f * 0.6, now + dur);
+        vibG.connect(o.frequency);
+        og.gain.value = g;
+        o.connect(og); og.connect(lp);
+        o.start(now); o.stop(now + dur + 0.05);
+      });
+      vib.start(now); vib.stop(now + dur + 0.05);
+      const len = Math.floor(c.sampleRate * dur), buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (0.5 + 0.5 * Math.sin(i / c.sampleRate * 2 * Math.PI * 31));
+      const ns = c.createBufferSource(); ns.buffer = buf;
+      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 0.8;
+      const ng = c.createGain(); ng.gain.value = 0.8;
+      ns.connect(bp); bp.connect(ng); ng.connect(lp);
+      ns.start(now); ns.stop(now + dur);
+    },
     playBlock() {
       if (muted) return;
       if (playSample('block', 0.9, 0.96 + Math.random() * 0.08)) return;

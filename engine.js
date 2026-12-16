@@ -6414,7 +6414,11 @@
       for (const f of [p1, p2]) {
         const pv = f.s3Prev || { state: f.state, beast: !!f.isBeast };
         if (f.state === 'knockdown' && pv.state !== 'knockdown') S3.react('knockdown', f.x);
-        else if (f.state === 'ko' && pv.state !== 'ko') S3.react('ko', f.x);
+        else if (f.state === 'ko' && pv.state !== 'ko') {
+          S3.react('ko', f.x);
+          // the final blow of the match (a fighter has just reached 2 rounds): stage animals roar
+          if (!practiceMode && (p1.roundsWon >= 2 || p2.roundsWon >= 2)) S3.react('matchKO', f.x);
+        }
         if ((f.state === 'transform' && pv.state !== 'transform') || (f.isBeast && !pv.beast && pv.state !== 'transform')) S3.react('beast', f.x);
         f.s3Prev = { state: f.state, beast: !!f.isBeast };
       }

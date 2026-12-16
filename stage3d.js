@@ -107,6 +107,14 @@ const NPC = {
     phone: 'RightHand', flash: true, acts: ['photo', 'selfie', 'photo', 'km_wave_hello', 'selfie', 'photo', 'km_point_forward', 'km_cheer'] },
   // rigged alpaca (own idle / chew / alert / walk / run clips): grazes inside the Stonehaven fence
   alpaca: { file: IS_MOBILE ? 'alpaca_md.glb' : 'alpaca_hd.glb', fwd: 'z', size: 1.8, pbr: true, anim: 'idle', moveAnim: 'walk', walkV: 1.0, runAnim: 'run', runV: 4.2 },
+  // rigged labrador (own idle / eat / wag-tail / walk / run clips): Angel City Overpass, inside the fence,
+  // trots round to stay in the middle of the view, then stands watching the fight, eating or wagging
+  labrador: { file: IS_MOBILE ? 'labrador_md.glb' : 'labrador_hd.glb', fwd: 'z', size: 1.05, pbr: true, anim: 'idle', idleAlt: 'wag-tail', moveAnim: 'walk', walkV: 1.25, runAnim: 'run', runV: 4.6,
+    acts: ['eat', 'wag-tail', 'eat', 'wag-tail', 'eat'] },
+  // rigged grizzly (own idle / walk / run / lie-down / roar clips): Raptor Ridge, inside the fence behind the
+  // fight, follows the view round; at stops it idles, lies down (and gets up: the clip played backwards)
+  // or roars, and it always roars at the match-ending K.O. (bear: its own clip handling, updateBear)
+  bear: { file: IS_MOBILE ? 'bear_md.glb' : 'bear_hd.glb', fwd: 'z', size: 2.4, pbr: true, anim: 'idle', moveAnim: 'walk', walkV: 1.4, runAnim: 'run', runV: 5.4, bear: true },
   dog: { file: 'german_shepherd.glb', fwd: 'z', size: 1.15, anim: 'Idle', idleAlt: 'Sniff', moveAnim: 'Walk', walkV: 1.3, runAnim: 'Run', runV: 4.6 }
 };
 
@@ -167,7 +175,9 @@ const STAGES = [
     lights: [['#ffb347', 2.0, [-7, 4.5, -4], 18], ['#7fd0ff', 1.6, [7, 4.5, -4], 18]],
     npcs: [
       { type: 't34', mode: 'roam', x: [-14, 14], z: [-22.5, -19.5], speed: 2.4, turn: 0.35, pause: [2, 5], look: 0 },
-      { type: 'lxh', mode: 'idle', facing: true, pos: [1.4, 0, -14.4] }   // still figure behind the fence
+      { type: 'lxh', mode: 'idle', facing: true, pos: [1.4, 0, -14.4] },   // still figure behind the fence
+      // labrador inside the fence: follows the view round (runs when it is far off, walks the last bit)
+      { type: 'labrador', mode: 'roam', x: [-2, 2], z: [-8, -7], speed: 1.25, burst: 1.2, turn: 2.6, pause: [4, 8], look: 0.25, faceArena: true, keepAway: 1.2, followView: { r: [6.8, 8.2], off: 0, spread: 0.22, rejoin: 1.0, runFar: 3.4 } }
     ],
     weather: ['sunny', 'rain'], accent: '#38b6ff'
   },
@@ -275,7 +285,9 @@ const STAGES = [
       { type: 'trexScan', mode: 'roam', x: [-4, 28], z: [-42, -36], speed: 3.2, turn: 0.4, pause: [2.5, 6], look: 0.25, roar: true, roarAtPlayers: true, followView: { r: [36, 44], off: -0.3, spread: 0.22 } },
       // two velociraptors fighting it out on the left of the valley floor
       { type: 'velociraptor', mode: 'duel', duel: 'r1', side: 0, x: [-9, -1], z: [-31, -27] },
-      { type: 'velociraptor', mode: 'duel', duel: 'r1', side: 1, x: [-9, -1], z: [-31, -27] }
+      { type: 'velociraptor', mode: 'duel', duel: 'r1', side: 1, x: [-9, -1], z: [-31, -27] },
+      // grizzly inside the fence, ~9-10 m behind the fight line (never reaches the fighters), kept in view
+      { type: 'bear', mode: 'roam', x: [-2, 2], z: [-10.5, -9.5], speed: 1.4, burst: 1.3, turn: 1.6, pause: [6, 11], look: 0.15, faceArena: true, keepAway: 2, followView: { r: [9, 10.8], off: 0.08, spread: 0.2, rejoin: 1.0, runFar: 3.2 } }
     ],
     crowd: false,
     weather: ['sunny', 'rain'], accent: '#c7e35a'
@@ -3776,6 +3788,85 @@ function updateGraze(n, dt) {
   }
 }
 
+// ---- Grizzly (Raptor Ridge) ----------------------------------------------------------------------
+// The roam walker moves it; this picks its clips. Stopped a while, it may lie down (clip once, held
+// on its last frame) and later get up (the same clip backwards), or roar. While lying / rising /
+// roaring it is held in place (bearHold). The match-ending K.O. (Stage3D.react('matchKO')) makes it
+// stop and roar - getting up first, quickly, if it was lying.
+function bearAct(n, name, speed) {
+  const a = n.actions[name];
+  if (!a) return 0;
+  a.setLoop(THREE.LoopOnce, 1);
+  a.clampWhenFinished = true;
+  a.timeScale = speed || 1;
+  if (n.current === a) { a.reset(); a.timeScale = speed || 1; a.play(); }
+  else playAnim(n, name);
+  return a.getClip().duration / Math.abs(speed || 1);
+}
+function bearRoar(n) {
+  const B = n.bear;
+  B.mode = 'roar'; B.t = bearAct(n, 'roar', 0.9) + 0.25;
+  if (typeof SoundFX !== 'undefined' && SoundFX.playBearRoar) SoundFX.playBearRoar();
+}
+function bearHold(n, dt) {
+  const R = n.roam, B = n.bear || (n.bear = { mode: 'free', t: 0, stopId: -1 });
+  if (!R) return;
+  if (B.mode !== 'free') {
+    R.state = 'pause'; R.v = 0; R.t = Math.max(R.t, 0.4);
+    R.face = false;
+  }
+  if (B.pendingRoar && B.mode === 'free') { B.pendingRoar = false; R.state = 'pause'; R.v = 0; R.t = Math.max(R.t, 3); bearRoar(n); }
+  else if (B.pendingRoar && B.mode === 'lying') { B.mode = 'rise'; B.t = bearRise(n, 2.4); }
+}
+function bearRise(n, speed) {
+  const a = n.actions['lie-down'];
+  if (!a) return 0;
+  a.paused = false; a.enabled = true;
+  a.timeScale = -speed;
+  if (a.time <= 0.01) a.time = a.getClip().duration - 0.01;
+  return a.getClip().duration / speed;
+}
+function updateBear(n, R) {
+  const d = n.def, B = n.bear || (n.bear = { mode: 'free', t: 0, stopId: -1 });
+  const dt = n._dt || 1 / 60;
+  if (!n.mixer) return;
+  if (B.mode !== 'free') {
+    B.t -= dt;
+    if (B.mode === 'lie' && B.t <= 0) { B.mode = 'lying'; B.until = n.t + 4 + Math.random() * 6; }
+    else if (B.mode === 'lying') {
+      // get up when the rest is over or the view has swung off (it must follow)
+      if (n.t >= B.until || R.follow) { B.mode = 'rise'; B.t = bearRise(n, 1.3); }
+    } else if ((B.mode === 'rise' || B.mode === 'roar') && B.t <= 0) {
+      B.mode = 'free';
+      const a = n.actions['lie-down']; if (a) a.timeScale = 1;
+      playAnim(n, d.anim);
+      if (B.pendingRoar) { B.pendingRoar = false; bearRoar(n); }
+      else if (R.state === 'pause') R.t = Math.min(R.t, 1.5 + Math.random() * 2);   // stood back up: wander on soon
+    }
+    return;
+  }
+  // free: clips by speed; a fresh stop may turn into a lie-down or a roar
+  if (R.state === 'pause' && R.v < 0.1) {
+    if (B.stopId !== R.stops) {
+      B.stopId = R.stops;
+      B.choice = R.follow ? 'idle' : (Math.random() < 0.38 ? 'lie' : Math.random() < 0.45 ? 'roar' : 'idle');
+      B.at = n.t + 0.8 + Math.random() * 1.2;
+    }
+    if (B.choice !== 'idle' && n.t >= B.at && !R.follow) {
+      const c = B.choice; B.choice = 'idle';
+      if (c === 'lie') { B.mode = 'lie'; B.t = bearAct(n, 'lie-down', 1); R.t = Math.max(R.t, 9); return; }
+      bearRoar(n); return;
+    }
+    playAnim(n, d.anim);
+    if (n.current) n.current.timeScale = 1;
+    return;
+  }
+  const running = R.v > (d.walkV + d.runV) * 0.5;
+  const want = R.v < 0.15 ? d.anim : running ? d.runAnim : d.moveAnim;
+  playAnim(n, want);
+  if (n.current) n.current.timeScale = want === d.runAnim ? Math.max(0.6, Math.min(1.4, R.v / d.runV)) : want === d.moveAnim ? Math.max(0.5, Math.min(1.6, R.v / d.walkV)) : 1;
+}
+
 // Free-roaming animal: walks curved paths to random spots in its pasture, eases in and out of
 // its stride, then stops to look around. Legs (gait clock / rig) follow its real speed.
 function updateRoam(n, dt) {
@@ -3864,7 +3955,7 @@ function updateRoam(n, dt) {
     vGoal = walk * R.burst * Math.max(0.2, Math.cos(dr)) * Math.min(1, dist / (walk * 1.5));
     R.timeout -= dt;
     if (dist < Math.max(0.8, walk * 0.35) || R.timeout <= 0) {
-      R.state = 'pause';
+      R.state = 'pause'; R.stops = (R.stops || 0) + 1;
       if (fv && Math.abs(fvDiff) > 0.4) { R.t = 0; R.follow = true; }
       else {
       const arrived = fv && R.follow;   // just walked into view: turn to the fighters and roar
@@ -3898,7 +3989,8 @@ function updateRoam(n, dt) {
     o.position.z = Math.max(c.z[0] - 1, Math.min(c.z[1] + 1, o.position.z));
   }
   n.moveK = R.v / walk;
-  if (n.mixer && n.def.moveAnim) {
+  if (n.def.bear) updateBear(n, R);
+  else if (n.mixer && n.def.moveAnim) {
     const d = n.def;
     if (R.state === 'pause' && R.altFor === undefined) R.altFor = Math.random() < 0.45;
     if (R.state !== 'pause') R.altFor = undefined;
@@ -3963,10 +4055,12 @@ function updateNPCs(dt) {
     const c = n.cfg;
     const o = n.obj;
     n.t += dt;
+    n._dt = dt;
     if (n.rig) updateProcRig(n, dt, c.mode === 'roam' ? (n.moveK || 0) : c.mode === 'patrol' && !n.roaring);
     if (c.mode === 'duel') {
       if (c.side === 0 && n.rap) { const mate = npcs.find((m) => m !== n && m.cfg.duel === c.duel); if (mate && mate.rap) updateRaptorDuel(n, mate, dt); }
     } else if (c.mode === 'roam') {
+      if (n.def.bear) bearHold(n, dt);
       updateRoam(n, dt);
     } else if (c.mode === 'graze') {
       updateGraze(n, dt);
@@ -4677,7 +4771,8 @@ window.Stage3D = {
   // Crowd event: 'hit' | 'knockdown' | 'beast' | 'ko', at a 2D arena x (ripples out from there)
   // Blocked hit: 3D silver guard dust at 2D arena (xPx, yPx), sprayed toward `away` (+1/-1 along the fight line)
   blockDust(xPx, yPx, away) { spawnGuardDust(xPx, yPx, away); },
-  react(kind) { excitement = Math.max(excitement, kind === 'hit' ? 0.7 : 1); },
+  react(kind) {
+    if (kind === 'matchKO') { for (const n of npcs) if (n.def.bear) { n.bear = n.bear || { mode: 'free', t: 0, stopId: -1 }; n.bear.pendingRoar = true; } } excitement = Math.max(excitement, kind === 'hit' ? 0.7 : 1); },
   // Stages with planar silhouette shadows want the fighters' live pose each frame
   wantsSilhouettes() { return silhouetteMode; },
   debugPano(o) {
@@ -4806,7 +4901,7 @@ window.Stage3D = {
     }
     return rows;
   },
-  herd(i, x, z) { if (i !== undefined) { const a = npcs.filter((n) => n.cfg.mode === 'graze')[i]; if (a) { a.obj.position.x = x; a.obj.position.z = z; } } return npcs.filter((n) => n.cfg.mode === 'graze' || n.cfg.type === 'knight').map((n) => ({ t: n.cfg.type, x: +n.obj.position.x.toFixed(2), z: +n.obj.position.z.toFixed(2), st: n.graze ? n.graze.state + (n.graze.run ? '/run' : '') : '', a: n.current ? n.current.getClip().name : '' })); },
+  herd(i, x, z) { if (i !== undefined) { const a = npcs.filter((n) => n.cfg.mode === 'graze')[i]; if (a) { a.obj.position.x = x; a.obj.position.z = z; } } return npcs.filter((n) => n.cfg.mode === 'graze' || n.cfg.type === 'knight' || n.cfg.type === 'labrador' || n.cfg.type === 'bear').map((n) => ({ ndc: (() => { const v = n.obj.position.clone(); v.y += 1; v.project(camera); return [+v.x.toFixed(2), +v.y.toFixed(2)]; })(), b: n.bear ? n.bear.mode : '', f: n.roam ? !!n.roam.follow : null, rt: n.roam ? +n.roam.t.toFixed(1) : null, rs: n.roam ? n.roam.state : '', t: n.cfg.type, x: +n.obj.position.x.toFixed(2), z: +n.obj.position.z.toFixed(2), st: n.graze ? n.graze.state + (n.graze.run ? '/run' : '') : '', a: n.current ? n.current.getClip().name : '' })); },
   debugFollow(type) { debugFollow = type || null; const n = npcs.find((q) => q.cfg.type === type); return n ? { dir: n.dir, x: +n.obj.position.x.toFixed(1) } : null; }
 };
 init();
