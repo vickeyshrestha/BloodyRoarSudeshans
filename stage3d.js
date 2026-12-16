@@ -105,6 +105,8 @@ const NPC = {
   // right hand: Pacific Reef, follows the view behind the fence, snaps selfies and flash photos of the fight
   tourist: { file: IS_MOBILE ? 'tourist_md.glb' : 'tourist_hd.glb', fwd: 'z', size: 1.68, pbr: true, anim: 'km_idle_relaxed', idleAlt: 'look_around', moveAnim: 'walk', walkV: 1.3, runAnim: 'run', runV: 4.2,
     phone: 'RightHand', flash: true, acts: ['photo', 'selfie', 'photo', 'km_wave_hello', 'selfie', 'photo', 'km_point_forward', 'km_cheer'] },
+  // rigged alpaca (own idle / chew / alert / walk / run clips): grazes inside the Stonehaven fence
+  alpaca: { file: IS_MOBILE ? 'alpaca_md.glb' : 'alpaca_hd.glb', fwd: 'z', size: 1.8, pbr: true, anim: 'idle', moveAnim: 'walk', walkV: 1.0, runAnim: 'run', runV: 4.2 },
   dog: { file: 'german_shepherd.glb', fwd: 'z', size: 1.15, anim: 'Idle', idleAlt: 'Sniff', moveAnim: 'Walk', walkV: 1.3, runAnim: 'Run', runV: 4.6 }
 };
 
@@ -328,7 +330,13 @@ const STAGES = [
       // the knight stays inside the fence but ~10 m behind the fight line (never near the fighters);
       // like the Raptor Ridge T-rex he walks round to stay in the middle of the view when the arena
       // turns, and at each stop faces the fight and runs a sword drill (slash / parry / flourish)
-      { type: 'knight', mode: 'roam', x: [-2, 2], z: [-10.5, -9.5], speed: 2.5, turn: 1.1, pause: [4.5, 8], look: 0.12, faceArena: true, keepAway: 8, followView: { r: [9.5, 11], off: 0, spread: 0.16, rejoin: 1.0 } }
+      { type: 'knight', mode: 'roam', x: [-2, 2], z: [-10.5, -9.5], speed: 2.5, turn: 1.1, pause: [4.5, 8], look: 0.12, faceArena: true, keepAway: 8, followView: { r: [9.5, 11], off: 0, spread: 0.16, rejoin: 1.0 } },
+      // four alpacas grazing inside the fence, well apart, behind / beside the fight; they bump into
+      // nothing (each other or the knight) and trot off a few metres when the knight comes near
+      { type: 'alpaca', mode: 'graze', pos: [-7.8, -6.2] },
+      { type: 'alpaca', mode: 'graze', pos: [-4.8, -10.2] },
+      { type: 'alpaca', mode: 'graze', pos: [4.6, -9.8] },
+      { type: 'alpaca', mode: 'graze', pos: [7.9, -6] }
     ],
     crowd: false,
     weather: ['sunny', 'rain'], accent: '#e0c27a'
@@ -2845,6 +2853,10 @@ async function spawnNPC(cfg, ctx) {
   } else if (cfg.mode === 'roam') {
     holder.position.set(cfg.x[0] + Math.random() * (cfg.x[1] - cfg.x[0]), 0, cfg.z[0] + Math.random() * (cfg.z[1] - cfg.z[0]));
     holder.rotation.y = Math.random() * Math.PI * 2;
+  } else if (cfg.mode === 'graze') {
+    holder.position.set(cfg.pos[0], 0, cfg.pos[1]);
+    holder.rotation.y = Math.random() * Math.PI * 2;
+    if (inst.actions['idle-chew']) inst.actions['idle-chew'].time = Math.random() * 4;
   } else if (cfg.mode === 'idle' || cfg.mode === 'lurk' || cfg.mode === 'cheer') {
     holder.position.set(...cfg.pos);
     holder.rotation.y = cfg.facing ? Math.atan2(-cfg.pos[0], -cfg.pos[2]) : (cfg.heading || 0);
@@ -3620,6 +3632,150 @@ function updateSprites2D() {
   }
 }
 
+// ---- Grazing herd (Stonehaven alpacas) ---------------------------------------------------------
+// Each animal wanders short legs inside the fence, stops to chew / look about, and never walks
+// through another animal or the knight: it checks the way ahead, steps round or stops, and a hard
+// body push backs that up. When the knight (any 'roam' walker with keepAway) comes within
+// GRAZE_FLEE m it trots off a few metres. The fight floor and the camera side of it are kept clear:
+// in the fight frame (which turns with sidesteps) they stay behind the fighters or out at the sides.
+const GRAZE_BODY = 0.95;          // body radius (m)
+const GRAZE_FLEE = 4.2;           // the knight this close: run
+const GRAZE_FENCE = 12.2;         // stay this far inside the fence
+function grazeLocal(x, z) {       // world -> fight frame
+  const c = Math.cos(arenaYawShown), sn = Math.sin(arenaYawShown);
+  return { x: x * c - z * sn, z: x * sn + z * c };
+}
+function grazeOK(lx, lz) {          // the pasture behind the fight, in view, inside the fence
+  return Math.hypot(lx, lz) < GRAZE_FENCE && lz < -5.2 && Math.abs(lx) < 9.5;
+}
+function grazeOthers(n) {
+  return npcs.filter((m) => m !== n && m.obj && (m.cfg.mode === 'graze' || m.cfg.mode === 'roam'));
+}
+function grazePick(n, R, fromX, fromZ, minD, maxD, awayX, awayZ) {
+  // a reachable free spot: allowed, clear of the others (and their targets), away from the knight
+  const others = grazeOthers(n);
+  let best = null, bestS = -1e9;
+  for (let i = 0; i < 28; i++) {
+    let a = Math.random() * Math.PI * 2;
+    if (awayX !== undefined) a = Math.atan2(awayX, awayZ) + (Math.random() * 2 - 1) * 1.1;
+    const r = minD + Math.random() * (maxD - minD);
+    const x = fromX + Math.sin(a) * r, z = fromZ + Math.cos(a) * r;
+    const L = grazeLocal(x, z);
+    if (!grazeOK(L.x, L.z)) continue;
+    let s = 0;
+    for (const m of others) {
+      const dm = Math.hypot(x - m.obj.position.x, z - m.obj.position.z);
+      const isK = m.cfg.mode === 'roam';
+      s -= Math.max(0, (isK ? 7 : 3.6) - dm) * (isK ? 2 : 1.5);
+      if (m.graze && m.graze.state === 'go') s -= Math.max(0, 3 - Math.hypot(x - m.graze.tx, z - m.graze.tz)) * 1.5;
+    }
+    s += Math.random() * 0.4;
+    if (s > bestS) { bestS = s; best = { x, z }; }
+  }
+  if (!best) {   // nothing free around: head for the back pasture
+    const c = Math.cos(arenaYawShown), sn = Math.sin(arenaYawShown);
+    const lx = (Math.random() * 2 - 1) * 8, lz = -6.5 - Math.random() * 4;
+    best = { x: lx * c + lz * sn, z: -lx * sn + lz * c };
+  }
+  R.tx = best.x; R.tz = best.z;
+}
+function updateGraze(n, dt) {
+  const o = n.obj, d = n.def;
+  const R = n.graze || (n.graze = { state: 'pause', t: 1 + Math.random() * 4, v: 0, tx: 0, tz: 0, run: false, anim: 'idle-chew', block: 0 });
+  const p = o.position;
+  const L = grazeLocal(p.x, p.z);
+  // the knight (any roaming walker)
+  let kx = 0, kz = 0, kd = 1e9;
+  for (const m of npcs) {
+    if (m.cfg.mode !== 'roam' || !m.obj) continue;
+    const dd = Math.hypot(m.obj.position.x - p.x, m.obj.position.z - p.z);
+    if (dd < kd) { kd = dd; kx = m.obj.position.x; kz = m.obj.position.z; }
+  }
+  if (kd < GRAZE_FLEE && !(R.state === 'go' && R.run)) {
+    // startled: trot away from him
+    grazePick(n, R, p.x, p.z, 3.5, 6, p.x - kx, p.z - kz);
+    R.state = 'go'; R.run = true; R.timeout = 6; R.flee = true;
+  } else if (!grazeOK(L.x, L.z) && (R.state !== 'go' || !grazeOK(grazeLocal(R.tx, R.tz).x, grazeLocal(R.tx, R.tz).z))) {
+    // a sidestep swung the fight round: back into the pasture behind it
+    const c = Math.cos(arenaYawShown), sn = Math.sin(arenaYawShown);
+    let lx, lz;
+    if (Math.abs(L.x) < 10.5 && L.z > -2.5) {
+      // now on the fight floor / camera side: like the knight, it rejoins from the back pasture
+      lx = Math.max(-8, Math.min(8, L.x)) * 0.9; lz = -7 - Math.random() * 3.5;
+      for (let i = 0; i < 8; i++) {
+        const wx = lx * c + lz * sn, wz = -lx * sn + lz * c;
+        if (grazeOthers(n).every((m) => Math.hypot(wx - m.obj.position.x, wz - m.obj.position.z) > 3)) break;
+        lx = (Math.random() * 2 - 1) * 8; lz = -6.5 - Math.random() * 4.5;
+      }
+      p.x = lx * c + lz * sn; p.z = -lx * sn + lz * c;
+      o.rotation.y = Math.random() * Math.PI * 2;
+      R.state = 'pause'; R.t = 1 + Math.random() * 2; R.v = 0; R.anim = 'idle-chew'; R.run = false; R.flee = false;
+    } else {
+      lx = Math.max(-9, Math.min(9, L.x)); lz = Math.min(-5.8, L.z);
+      if (Math.hypot(lx, lz) > GRAZE_FENCE - 0.3) { const k = (GRAZE_FENCE - 0.5) / Math.hypot(lx, lz); lx *= k; lz *= k; }
+      R.tx = lx * c + lz * sn; R.tz = -lx * sn + lz * c;
+      R.state = 'go'; R.run = Math.hypot(R.tx - p.x, R.tz - p.z) > 3; R.timeout = 10; R.flee = false;
+    }
+  }
+  let vGoal = 0;
+  if (R.state === 'pause') {
+    R.t -= dt;
+    if (R.t <= 0) {
+      grazePick(n, R, p.x, p.z, 2.2, 5.5);
+      R.state = 'go'; R.run = false; R.timeout = 14; R.flee = false;
+    }
+  } else {
+    const dx = R.tx - p.x, dz = R.tz - p.z, dist = Math.hypot(dx, dz);
+    const top = R.run ? d.runV : d.walkV;
+    let dr = Math.atan2(dx, dz) - o.rotation.y;
+    dr = Math.atan2(Math.sin(dr), Math.cos(dr));
+    const turn = R.run ? 3.2 : 1.5;
+    o.rotation.y += Math.max(-turn * dt, Math.min(turn * dt, dr));
+    vGoal = top * Math.max(0.15, Math.cos(dr)) * Math.min(1, dist / (R.run ? 2.2 : 1.2));
+    // the way ahead: someone within a body or two in front -> step round, or stop and rethink
+    const hx = Math.sin(o.rotation.y), hz = Math.cos(o.rotation.y);
+    for (const m of grazeOthers(n)) {
+      const ex = m.obj.position.x - p.x, ez = m.obj.position.z - p.z, de = Math.hypot(ex, ez);
+      const reach = GRAZE_BODY * 2 + (m.cfg.mode === 'roam' ? 0.6 : 0.3) + R.v * 0.5;
+      if (de > reach || de < 1e-3) continue;
+      const ahead = (ex * hx + ez * hz) / de;
+      if (ahead < 0.35) continue;
+      const side = ex * hz - ez * hx;                    // >0: it's on our left -> veer right
+      o.rotation.y += (side > 0 ? -1 : 1) * turn * 0.8 * dt;
+      vGoal *= Math.max(0.1, (de - GRAZE_BODY * 2) / (reach - GRAZE_BODY * 2));
+      if (de < GRAZE_BODY * 2 + 0.25) R.block += dt;
+    }
+    R.timeout -= dt;
+    if (R.block > 0.8 && !R.flee) { R.block = 0; grazePick(n, R, p.x, p.z, 2, 4.5); }
+    if (dist < (R.run ? 0.9 : 0.5) || R.timeout <= 0) {
+      R.state = 'pause'; R.block = 0;
+      // after a fright it stands alert a while, otherwise it grazes (chews) or idles
+      const roll = Math.random();
+      R.anim = R.flee ? 'alert' : roll < 0.62 ? 'idle-chew' : roll < 0.86 ? 'idle' : 'alert';
+      R.t = R.anim === 'alert' ? 3.2 + Math.random() * 1.5 : 4 + Math.random() * 6;
+      R.flee = false; R.run = false;
+    }
+  }
+  const acc = R.run ? 6 : 1.6;
+  R.v += Math.max(-acc * 1.5 * dt, Math.min(acc * dt, vGoal - R.v));
+  if (R.v < 0) R.v = 0;
+  p.x += Math.sin(o.rotation.y) * R.v * dt;
+  p.z += Math.cos(o.rotation.y) * R.v * dt;
+  // hard bodies: never overlap another animal or the knight
+  for (const m of grazeOthers(n)) {
+    const ex = p.x - m.obj.position.x, ez = p.z - m.obj.position.z, de = Math.hypot(ex, ez);
+    const min = m.cfg.mode === 'graze' ? GRAZE_BODY * 2 : GRAZE_BODY + m.def.size * 0.3;
+    if (de > 1e-3 && de < min) { const k = (min - de) / de * (m.cfg.mode === 'graze' ? 0.5 : 1); p.x += ex * k; p.z += ez * k; }
+  }
+  const rr = Math.hypot(p.x, p.z);
+  if (rr > GRAZE_FENCE) { p.x *= GRAZE_FENCE / rr; p.z *= GRAZE_FENCE / rr; }
+  if (n.mixer) {
+    const want = R.v > 0.12 ? (R.v > (d.walkV + d.runV) * 0.5 ? d.runAnim : d.moveAnim) : R.state === 'pause' ? R.anim : d.anim;
+    playAnim(n, want);
+    if (n.current) n.current.timeScale = want === d.runAnim ? Math.max(0.6, Math.min(1.3, R.v / d.runV)) : want === d.moveAnim ? Math.max(0.5, Math.min(1.8, R.v / d.walkV)) : 1;
+  }
+}
+
 // Free-roaming animal: walks curved paths to random spots in its pasture, eases in and out of
 // its stride, then stops to look around. Legs (gait clock / rig) follow its real speed.
 function updateRoam(n, dt) {
@@ -3726,9 +3882,11 @@ function updateRoam(n, dt) {
   o.position.z += Math.cos(o.rotation.y) * R.v * dt;
   // keep a polite distance from the other animals
   for (const m of npcs) {
-    if (m === n || !(m.cfg.mode === 'roam' || m.cfg.mode === 'cheer' || m.cfg.mode === 'idle')) continue;   // walkers step round standing figures too
+    if (m === n || !(m.cfg.mode === 'roam' || m.cfg.mode === 'cheer' || m.cfg.mode === 'idle' || m.cfg.mode === 'graze')) continue;   // walkers step round standing figures too
     const ex = o.position.x - m.obj.position.x, ez = o.position.z - m.obj.position.z;
-    const d = Math.hypot(ex, ez), min = Math.max((n.def.size + m.def.size) * 0.32, c.keepAway || 0, m.cfg.keepAway || 0);
+    const d = Math.hypot(ex, ez);
+    // grazing animals: bodies only (they get out of the way themselves)
+    const min = m.cfg.mode === 'graze' ? GRAZE_BODY + n.def.size * 0.3 : Math.max((n.def.size + m.def.size) * 0.32, c.keepAway || 0, m.cfg.keepAway || 0);
     if (d > 1e-3 && d < min) { const k = ((min - d) / d) * Math.min(1, dt * 3); o.position.x += ex * k; o.position.z += ez * k; }
   }
   if (fv) {   // stays in the ring of valley floor round the arena
@@ -3810,6 +3968,8 @@ function updateNPCs(dt) {
       if (c.side === 0 && n.rap) { const mate = npcs.find((m) => m !== n && m.cfg.duel === c.duel); if (mate && mate.rap) updateRaptorDuel(n, mate, dt); }
     } else if (c.mode === 'roam') {
       updateRoam(n, dt);
+    } else if (c.mode === 'graze') {
+      updateGraze(n, dt);
     } else if (c.mode === 'patrol') {
       const [a, b] = c.x;
       if (n.roaring) { shakeAmt = Math.max(shakeAmt, 0.015); continue; }
@@ -4646,6 +4806,7 @@ window.Stage3D = {
     }
     return rows;
   },
+  herd(i, x, z) { if (i !== undefined) { const a = npcs.filter((n) => n.cfg.mode === 'graze')[i]; if (a) { a.obj.position.x = x; a.obj.position.z = z; } } return npcs.filter((n) => n.cfg.mode === 'graze' || n.cfg.type === 'knight').map((n) => ({ t: n.cfg.type, x: +n.obj.position.x.toFixed(2), z: +n.obj.position.z.toFixed(2), st: n.graze ? n.graze.state + (n.graze.run ? '/run' : '') : '', a: n.current ? n.current.getClip().name : '' })); },
   debugFollow(type) { debugFollow = type || null; const n = npcs.find((q) => q.cfg.type === type); return n ? { dir: n.dir, x: +n.obj.position.x.toFixed(1) } : null; }
 };
 init();
