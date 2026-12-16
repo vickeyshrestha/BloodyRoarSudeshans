@@ -4265,6 +4265,7 @@
     return window.CpuAI.compute(cpu, player, {
       getAttackSpec, STAGE,
       difficulty: gameOptions.difficulty || 'medium',
+      projBox: projectileBox, hurtBox: getHurtbox,
       arcadeStage,
       isBoss: arcadeStage === ARCADE_FINAL && cpu === p2
     });
@@ -4491,6 +4492,17 @@
     const cfg = BEAST_FINISHERS.sblaze, s = getFighterScale(f);
     const cy = STAGE.groundY - cfg.ballY * s;
     return { x: f.pwX - cfg.boxW / 2, y: cy - cfg.boxH / 2, w: cfg.boxW, h: cfg.boxH };
+  }
+  // Any live projectile's hit area (the CPU reads it to time its guard / jump / sidestep): a ball-type
+  // projectile (boxW / boxH / ballY in its finisher config) or else a floor-skimming wave
+  function projectileBox(f) {
+    const cfg = BEAST_FINISHERS[f.pwKind];
+    if (f.pwKind === 'sblaze') return blazeBallBox(f);
+    if (cfg && cfg.boxW && cfg.boxH) {
+      const cy = STAGE.groundY - (cfg.ballY || cfg.boxH / 2) * getFighterScale(f);
+      return { x: f.pwX - cfg.boxW / 2, y: cy - cfg.boxH / 2, w: cfg.boxW, h: cfg.boxH };
+    }
+    return groundWaveBox(f);
   }
   function updateBlazeBall(owner, defender) {
     const cfg = BEAST_FINISHERS.sblaze;

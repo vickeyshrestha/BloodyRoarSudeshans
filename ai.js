@@ -32,15 +32,24 @@
     brutal: { reactionTimeMs: 150, aggressionWeight: 0.66, blockChance: 0.74, whiffPunishChance: 0.85, comboLengthMax: 3, sidestepChance: 0.24, attackGapMs: 260, adapt: 1.0, beastIQ: 1.2 }
   };
   // Arcade ramp: each stage after Stage 1 gets a little sharper (the Stage 10 boss is fixed at Hard)
-  // Incoming projectiles (Dinesh's Ground Surge wave, Adheesh's Sovereign Blaze fireball): one roll
-  // per projectile picks guard / jump over / sidestep; whatever is left over it simply eats.
-  // The fireball flies at chest height, so its jump share goes to the guard instead.
+  // Incoming projectiles - any finisher marked `projectile: true` (today Dinesh's Ground Surge wave and
+  // Adheesh's Sovereign Blaze fireball; new ones are handled the same way). One roll per projectile,
+  // made when the wind-up is seen: the chance it simply eats it shrinks with the distance between the
+  // fighters (near = point blank, barely time to react; far = across the screen, all the time in the
+  // world). Otherwise it guards, jumps over (only a projectile low enough to clear) or sidesteps.
   const AI_PROJ = {
-    easy:   { block: 0.2,  jump: 0.15, side: 0.05 },
-    medium: { block: 0.3,  jump: 0.22, side: 0.08 },
-    hard:   { block: 0.37, jump: 0.27, side: 0.1 },
-    brutal: { block: 0.44, jump: 0.3,  side: 0.12 }
+    easy:   { near: 0.55, far: 0.18 },
+    medium: { near: 0.38, far: 0.06 },
+    hard:   { near: 0.28, far: 0.03 },
+    brutal: { near: 0.18, far: 0.01 }
   };
+  const PROJ_NEAR = 200, PROJ_FAR = 650;   // px between the fighters when the wind-up starts
+  const PROJ_DODGE = { low: { block: 0.4, jump: 0.4, side: 0.2 }, high: { block: 0.6, jump: 0, side: 0.4 } };
+  const PROJ_JUMP_CLEAR = 130;             // a projectile whose top is at most this high can be jumped
+  const projCfg = (kind) => (typeof BEAST_FINISHERS !== 'undefined' && BEAST_FINISHERS[kind]) || null;
+  const isProjKind = (kind) => !!(kind && projCfg(kind) && projCfg(kind).projectile);
+  // low (jumpable) or high, from the config before it exists: a ball-type projectile flies at ballY
+  const projLowCfg = (kind) => { const c = projCfg(kind); if (c && c.aiLow != null) return !!c.aiLow; return !(c && c.boxH) || (c.ballY || c.boxH / 2) + c.boxH / 2 <= PROJ_JUMP_CLEAR; };
   const AI_STAGE_RAMP = { reactionTimeMs: -12, aggressionWeight: 0.03, blockChance: 0.03, whiffPunishChance: 0.04, attackGapMs: -25 };
   const SIM_HZ = 80; // fallback; the engine publishes window.GAME_SIM_HZ
 
@@ -170,24 +179,52 @@
     m.t++;
 
     // ---- incoming projectile: guard it, jump it, sidestep it, or (sometimes) just eat it ----
+    // One roll per projectile, made as soon as the wind-up is seen, from the distance between the two
+    // fighters then: the further apart, the more time to react, the smaller the chance it eats it.
+    const rollProj = (kind, d) => {
+      const C = env.isBoss ? AI_PROJ.hard : AI_PROJ[env.difficulty] || AI_PROJ.medium;
+      const W = PROJ_DODGE[projLowCfg(kind) ? 'low' : 'high'];
+      const k = Math.min(1, Math.max(0, (d - PROJ_NEAR) / (PROJ_FAR - PROJ_NEAR)));
+      if (Math.random() < C.near + (C.far - C.near) * k) return 'none';
+      const r = Math.random();
+      return r < W.block ? 'block' : r < W.block + W.jump ? 'jump' : 'side';
+    };
+    const pKind = player.state === 'finisher' && isProjKind(player.finKind) ? player.finKind : null;
+    if (pKind && !player.pwActive) {
+      // wind-up: roll now; if it means to deal with it, stop walking into it and wait
+      if (!m.projPre || m.projPre.kind !== pKind || player.stateFrame < m.projPre.f) m.projPre = { kind: pKind, mode: rollProj(pKind, dist) };
+      m.projPre.f = player.stateFrame;
+      if (m.projPre.mode !== 'none' && !busy && grounded) return out;
+    }
     if (player.pwActive && player.pwPhase !== 1 && player.pwKind && Math.sign(cpu.x - player.pwX) === player.pwDir) {
       let P = m.proj;
       if (!P || player.pwT < P.lastT || P.kind !== player.pwKind) {
-        const C = AI_PROJ[env.difficulty] || AI_PROJ.medium;
-        const r = Math.random(), wave = player.pwKind === 'gsurge';
-        const block = C.block + (wave ? 0 : C.jump);
-        const mode = r < block ? 'block' : wave && r < block + C.jump ? 'jump' : r < block + (wave ? C.jump : 0) + C.side ? 'side' : 'none';
+        const pre = m.projPre && m.projPre.kind === player.pwKind ? m.projPre.mode : null;
+        m.projPre = null;
+        const mode = pre || rollProj(player.pwKind, Math.abs(cpu.x - player.pwX) + 80);
         P = m.proj = { kind: player.pwKind, mode, lastT: player.pwT, lastX: player.pwX, v: 0, done: false };
       }
       P.v = Math.max(P.v * 0.5, Math.abs(player.pwX - P.lastX));
       P.lastT = player.pwT; P.lastX = player.pwX;
-      const eta = (Math.abs(cpu.x - player.pwX) - 95) / Math.max(2, P.v);   // frames until it reaches the body
+      // timing from the real boxes: gap = projectile front to body front, pass = ticks to sweep through
+      const box = env.projBox ? env.projBox(player) : { x: player.pwX - 58, y: STAGE.groundY - 105, w: 116, h: 105 };
+      const hb = env.hurtBox ? env.hurtBox(cpu) : { x: cpu.x - 40, w: 80 };
+      const gap = player.pwDir > 0 ? hb.x - (box.x + box.w) : box.x - (hb.x + hb.w);
+      const v = Math.max(2, P.v), eta = gap / v;
+      const low = box.y >= STAGE.groundY - PROJ_JUMP_CLEAR;
+      if (P.mode === 'jump' && !low) P.mode = 'side';          // too high to clear: step round it
       if (!busy && grounded && !P.done) {
-        if (P.mode === 'block' && eta < 26) { walk(-1); if (P.kind === 'gsurge') out.down = true; return out; }   // back (+ down for the low wave)
+        if (P.mode === 'block' && eta < 26) { walk(-1); if (low) out.down = true; return out; }   // back (+ down for a low one)
         if (P.mode === 'jump' && eta <= 11 && eta >= 5) { P.done = true; out.up = true; return out; }
-        if (P.mode === 'side' && eta <= 20) { P.done = true; side(randi(24, 30)); return out; }
+        // the sidestep's evade window is short (16 ticks): start it just before contact so it covers the pass
+        // (the step is pressed this very tick, not from the next one, so the evade is already up)
+        if (P.mode === 'side' && eta <= 2.2) {
+          P.done = true; side(randi(24, 30)); cpu.aiSideFrames--;
+          out.sideIn = cpu.aiSideDir < 0; out.sideOut = cpu.aiSideDir > 0; return out;
+        }
       }
     } else if (m.proj && !player.pwActive) m.proj = null;
+    if (!pKind && !player.pwActive) m.projPre = null;
 
     // ---- the player sidestepped in range: answer with the tracking low sweep (one roll per sidestep) ----
     if (player.sideEvade > 0 && !busy && grounded) {
