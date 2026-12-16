@@ -7,3 +7,7 @@ assets/npc3d/aria_hd.glb
 assets/npc3d/aria_md.glb
 assets/sudeshan_roar_prologue.mp4
 assets/sprites/raw_jpg/
+wrangler.jsonc
+.assetsignore
+_headers
+.wrangler/

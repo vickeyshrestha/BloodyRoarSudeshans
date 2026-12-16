@@ -1,0 +1,10 @@
+// Cloudflare (static-assets Worker): serves the web build straight from the repo root.
+// What stays out of the upload is listed in .assetsignore (same cuts as .vercelignore).
+{
+  "name": "sudeshans-roar",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": ".",
+    "not_found_handling": "404-page"
+  }
+}

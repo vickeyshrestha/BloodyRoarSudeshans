@@ -1,0 +1,20 @@
+# Not part of the web build (Cloudflare upload)
+.git
+.github
+.vercel
+.gitignore
+.vercelignore
+.assetsignore
+vercel.json
+wrangler.jsonc
+node_modules
+desktop
+tools
+scripts
+# Full-quality originals that only the native downloads use: the web build loads lighter copies
+assets/npc3d/aria_hd.glb
+assets/npc3d/aria_md.glb
+assets/sudeshan_roar_prologue.mp4
+assets/sprites/raw_jpg
+.DS_Store
+Thumbs.db
