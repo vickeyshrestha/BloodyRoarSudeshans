@@ -387,6 +387,7 @@ const FIGHTERS = [
     beastExtra: ['_strike1', '_strike2', '_special'],
     beastScale: 1.14,
     beastName: 'Hippopotamus',
+    guardWalk: { human: true, beast: true },   // walk keeps the guard up: only the legs stride
     desc: 'Hockey enforcer whose Hippo form crushes foes with a ground-shaking body slam.',
     stats: { speed: 6, power: 9, range: 7, health: 118, jumpForce: -13.2, scale: 1.0 },
     palette: {
@@ -1327,6 +1328,38 @@ function drawFighterBody(ctx, f, globalTime) {
   drawVectorFighter(ctx, f, globalTime);
 }
 
+// Guard walk support: where a standing sprite's legs part. Scans the alpha from the feet up for the
+// gap between the two legs: cx = the column between them (the split line), hip = a little above the
+// row where the gap closes (the crotch). Cached per image; null if the legs never part.
+const LEG_SPLIT = new WeakMap();
+function legSplit(img) {
+  if (LEG_SPLIT.has(img)) return LEG_SPLIT.get(img);
+  let res = null;
+  try {
+    const iw = img.naturalWidth, ih = img.naturalHeight;
+    const c = document.createElement('canvas'); c.width = iw; c.height = ih;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0);
+    const a = x.getImageData(0, 0, iw, ih).data;
+    const gapAt = (y) => {   // widest transparent run with body on both sides, in the middle 70%
+      let best = null, run = -1, seen = false;
+      for (let i = 0; i < iw; i++) {
+        const on = a[(y * iw + i) * 4 + 3] > 100;
+        if (on) { if (run >= 0 && seen && (!best || i - run > best[1] - best[0])) best = [run, i]; run = -1; seen = true; }
+        else if (run < 0) run = i;
+      }
+      return best && best[1] - best[0] > iw * 0.03 && (best[0] + best[1]) / 2 > iw * 0.15 && (best[0] + best[1]) / 2 < iw * 0.85 ? best : null;
+    };
+    const g0 = gapAt(Math.round(ih * 0.9));
+    if (g0) {
+      let y = Math.round(ih * 0.9), g = g0;
+      while (y > ih * 0.35) { const n = gapAt(y - 2); if (!n) break; g = n; y -= 2; }
+      res = { cx: Math.round((g[0] + g[1]) / 2), hip: Math.max(0, Math.round(y - ih * 0.06)) };
+    }
+  } catch (e) { res = null; }
+  LEG_SPLIT.set(img, res);
+  return res;
+}
+
 function drawSpriteFighter(
   ctx,
   f,
@@ -1601,7 +1634,25 @@ function drawSpriteFighter(
 
   // Draw base sprite anchored at bottom-center (prefer pre-decoded ImageBitmap for zero-hitch blits)
   const drawableImg = SPRITE_BITMAPS.get(img) || img;
-  if (fx && fx.tail) {
+  const lg = fx && fx.legs ? legSplit(img) : null;
+  if (lg) {
+    // Guard walk: the body above the hips is drawn as is; below, the front and back legs are drawn
+    // in thin rows that scissor apart / together with the stride (offset grows from the hip to the
+    // foot), the leg swinging forward lifting a little
+    const iw = img.naturalWidth, ih = img.naturalHeight, k = drawW / iw, kh = drawH / ih;
+    const s = Math.sin(fx.legs.ph), c = Math.cos(fx.legs.ph), A = iw * 0.085 * fx.legs.amp, Lf = ih * 0.03 * fx.legs.amp;
+    const y0 = lg.hip, cx = lg.cx;
+    ctx.drawImage(drawableImg, 0, 0, iw, y0, -drawW / 2, -drawH, drawW, y0 * kh);
+    const rows = 6;
+    for (let y = y0; y < ih; y += rows) {
+      const h = Math.min(rows, ih - y), t = (y + h / 2 - y0) / (ih - y0), tt = t * t * (3 - 2 * t);
+      const fdx = s * A * tt, bdx = -s * A * tt;
+      const fdy = -Math.max(0, c) * Lf * tt, bdy = -Math.max(0, -c) * Lf * tt;
+      const yy = -drawH + y * kh;
+      ctx.drawImage(drawableImg, 0, y, cx, h, -drawW / 2 + bdx * k, yy + bdy * kh, cx * k + 0.5, h * kh + 0.6);
+      ctx.drawImage(drawableImg, cx, y, iw - cx, h, -drawW / 2 + (cx + fdx) * k, yy + fdy * kh, (iw - cx) * k + 0.5, h * kh + 0.6);
+    }
+  } else if (fx && fx.tail) {
     // Tail ripple: the rear ~22% of the image (where only the tail reaches) is drawn as thin
     // columns, each lifted by a travelling sine wave that grows toward the tip
     const iw = img.naturalWidth, ih = img.naturalHeight;
@@ -1687,6 +1738,7 @@ function drawSheetFighter(ctx, f, globalTime) {
   let drill = false;       // spinning drill-energy at the talons
   let wingRate = 1;        // Bee wing-buzz speed
   let beeHover = 0;        // Bee hover height (drawn only)
+  let legs = null;         // guard walk: idle pose held, only the legs stride ({ ph, amp })
   const coat = f.data.sheetCoat === true ? 1 : Number(f.data.sheetCoat) || 0;   // sway strength
 
   // landing squash (render-side: notices the air -> ground edge)
@@ -1749,9 +1801,15 @@ function drawSheetFighter(ctx, f, globalTime) {
       }
       const wf = f.walkFrame || 0;
       const step = Math.floor(wf / 9) % 2 === 1;
-      img = step ? (pose(back ? '_walk_back' : '_walk') || idle) : idle;
       const speedK = Math.min(1, Math.abs(f.vx) / 3 + (f.sidewalking ? 0.6 : 0));
       const ph = (wf * Math.PI) / 9;               // one bob per step, synced to the stride
+      const gw = f.data.guardWalk && f.data.guardWalk[beast ? 'beast' : 'human'];
+      if (gw) {
+        // guard walk: the idle guard pose throughout (no arms-down walk pose flipping in and out,
+        // which read as bicep curls); only the legs stride, drawn by drawSpriteFighter
+        img = idle;
+        legs = { ph: back ? -ph : ph, amp: speedK };
+      } else img = step ? (pose(back ? '_walk_back' : '_walk') || idle) : idle;
       offsetY = -Math.abs(Math.sin(ph)) * 4 * speedK;
       rot = ((back ? -3.5 : 4) + Math.sin(ph) * 1.2) * deg * speedK;   // lean into the direction of travel
       // coat tails swing with the stride and trail the direction of travel (~±4 deg of shear)
@@ -2497,6 +2555,7 @@ function drawSheetFighter(ctx, f, globalTime) {
   // Every pose shares the sheet's pixel scale: size relative to the idle pose
   const rel = (img.naturalHeight || 1) / (idle.naturalHeight || 1);
   const fxOpts = { offsetX, offsetY, rot, sx, sy, skewX, alpha, tint, tintAlpha, pivotY };
+  if (legs && f.state === 'walk') fxOpts.legs = legs;
   if (beast && f.data.drillTalon) fxOpts.wings = { rate: wingRate, drill };
   if (beeHover) { fxOpts.hover = beeHover; fxOpts.beeAir = { v: (f.__beeV || 0) * f.facing, dx: f.__beeV || 0, seed: f.animOffset || 0 }; }
   if (wind) fxOpts.wind = wind;
