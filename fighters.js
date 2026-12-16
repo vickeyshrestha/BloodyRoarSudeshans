@@ -415,7 +415,7 @@ const FIGHTERS = [
   {
     id: 'sarin',
     name: 'Sarin Rajkarnikar',
-    guardWalk: { human: true },   // walk keeps the guard up: only the legs stride
+    guardWalk: { human: true, beast: true },   // walk keeps the guard up: only the legs stride
     beastName: 'Gunslinger Rooster',
     // Human: photo-real 14-pose sheet + 8 Whirlwind Rush poses. Human chain (confirmed contact,
     // standing / jump strikes; crouching strikes never count): ANY 3rd strike, punch or kick, fires

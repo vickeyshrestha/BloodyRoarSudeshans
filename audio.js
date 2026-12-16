@@ -4,6 +4,8 @@
 const SoundFX = (() => {
   let ctx = null;
   let muted = false;
+  const rainAmb = { on: false, src: null, g: null };   // rain storm hiss (setRainAmbience)
+  const RAIN_VOL = 0.22, THUNDER_VOL = 1.1;
   // Music-only switch (Options > MUSIC): silences the BGM while every other sound keeps playing
   let musicOff = false;
   try { musicOff = localStorage.getItem('br_music_off') === '1'; } catch {}
@@ -520,8 +522,79 @@ const SoundFX = (() => {
       stageKey = id || null;
       if (inBattle && stageKey) setMusic(stageKey);
     },
-    // Rain no longer layers its own music over the stage tracks
-    setRainAmbience() {},
+    // Rain storm ambience (no music): a steady hiss of rain while a rainy fight is on, faded in / out.
+    // Called every frame with whether it should be on; cheap when nothing changes.
+    setRainAmbience(on) {
+      on = !!on && !muted;
+      if (on === rainAmb.on) return;
+      rainAmb.on = on;
+      const c = ensureContext();
+      if (!c) return;
+      const now = c.currentTime;
+      if (on && !rainAmb.src) {
+        // 4 s of noise, looped: pink-ish (filtered) so it reads as rain on the ground, not radio static
+        const len = c.sampleRate * 4, buf = c.createBuffer(2, len, c.sampleRate);
+        for (let ch = 0; ch < 2; ch++) {
+          const d = buf.getChannelData(ch); let b0 = 0, b1 = 0, b2 = 0;
+          for (let i = 0; i < len; i++) {
+            const w = Math.random() * 2 - 1;
+            b0 = 0.99765 * b0 + w * 0.099; b1 = 0.963 * b1 + w * 0.2965; b2 = 0.57 * b2 + w * 1.0527;
+            d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.16 * (Math.random() < 0.0009 ? 2.2 : 1);   // + the odd heavy drop
+          }
+        }
+        const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
+        const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 420;
+        const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 7200;
+        const g = c.createGain(); g.gain.value = 0.0001;
+        src.connect(hp); hp.connect(lp); lp.connect(g); g.connect(c.destination);
+        src.start();
+        rainAmb.src = src; rainAmb.g = g;
+      }
+      if (!rainAmb.g) return;
+      rainAmb.g.gain.cancelScheduledValues(now);
+      rainAmb.g.gain.setValueAtTime(Math.max(0.0001, rainAmb.g.gain.value), now);
+      rainAmb.g.gain.exponentialRampToValueAtTime(on ? RAIN_VOL : 0.0001, now + (on ? 2.5 : 1.2));
+    },
+    // Thunder for a lightning strike: a sharp crack (when close) and a long rolling rumble, arriving a
+    // moment after the flash like real thunder (delay grows with distance; far strikes are softer and
+    // have no crack)
+    playThunder(vol = 1) {
+      if (muted) return;
+      const c = ensureContext();
+      if (!c) return;
+      const dist = Math.random();                                 // 0 = right overhead .. 1 = far off
+      const t0 = c.currentTime + 0.15 + dist * 1.6;
+      const dur = 3.2 + Math.random() * 2.2;
+      const amp = vol * THUNDER_VOL * (1 - dist * 0.45);
+      const len = Math.floor(c.sampleRate * dur), buf = c.createBuffer(2, len, c.sampleRate);
+      // brown noise rumble with a few rolling swells
+      const rolls = Array.from({ length: 3 + Math.floor(Math.random() * 3) }, () => [Math.random() * 0.8, 0.4 + Math.random() * 0.6]);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = buf.getChannelData(ch); let last = 0;
+        for (let i = 0; i < len; i++) {
+          const t = i / len;
+          last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02;
+          let env = Math.exp(-t * 2.2) * 0.55;
+          for (const [at, k] of rolls) env += k * Math.exp(-Math.pow((t - at) / 0.07, 2)) * (1 - t * 0.6);
+          d[i] = last * 9 * env * (ch ? 0.92 + 0.08 * Math.sin(t * 9) : 1);
+        }
+      }
+      const src = c.createBufferSource(); src.buffer = buf;
+      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 260 - dist * 110; lp.Q.value = 0.7;
+      const g = c.createGain(); g.gain.value = amp;
+      src.connect(lp); lp.connect(g); g.connect(c.destination);
+      src.start(t0);
+      if (dist < 0.55) {
+        // the crack: a short bright tearing burst right at the start
+        const cl = Math.floor(c.sampleRate * 0.45), cb = c.createBuffer(1, cl, c.sampleRate), cd = cb.getChannelData(0);
+        for (let i = 0; i < cl; i++) { const t = i / cl; cd[i] = (Math.random() * 2 - 1) * Math.exp(-t * 7) * (Math.random() < 0.3 ? 1 : 0.4); }
+        const cs = c.createBufferSource(); cs.buffer = cb;
+        const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1400; bp.Q.value = 0.5;
+        const cg = c.createGain(); cg.gain.value = amp * 0.75 * (1 - dist);
+        cs.connect(bp); bp.connect(cg); cg.connect(c.destination);
+        cs.start(t0);
+      }
+    },
     resumeCurrentBGM() {
       unlockPool();
       if (muted || musicOff) return;

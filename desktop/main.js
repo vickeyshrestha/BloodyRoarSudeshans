@@ -117,6 +117,7 @@ async function createWindow() {
     title: 'Bloody Roar: Sudeshans',
     icon: path.join(__dirname, 'build', 'icon.png'),
     autoHideMenuBar: true,
+    fullscreen: true,          // starts full screen (F11 / Alt+Enter or the in-game button toggle a window)
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

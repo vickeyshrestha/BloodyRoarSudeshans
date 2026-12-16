@@ -82,7 +82,7 @@ const NPC = {
   // rigged kunoichi (own walk / run; Bento idles retargeted): prowls behind the Kyoto fence
   kunoichi: { file: IS_MOBILE ? 'kunoichi_md.glb' : 'kunoichi_hd.glb', fwd: 'z', size: 1.68, pbr: true, anim: 'km_idle_relaxed', idleAlt: 'km_sneak_inplace', moveAnim: 'walk', walkV: 1.4, runAnim: 'run', runV: 4.2 },
   // rigged stone golem (own walk / run; Bento idles retargeted): strides round behind the Swan Lake fence
-  golem: { file: IS_MOBILE ? 'golem_md.glb' : 'golem_hd.glb', fwd: 'z', size: 3.8, pbr: true, anim: 'km_warrior_idle_b_inplace', idleAlt: 'km_idle_relaxed', moveAnim: 'walk', walkV: 1.9, runAnim: 'run', runV: 5.2,
+  golem: { file: IS_MOBILE ? 'golem_md.glb' : 'golem_hd.glb', fwd: 'z', size: 4.94, pbr: true, planarShadow: true, anim: 'km_warrior_idle_b_inplace', idleAlt: 'km_idle_relaxed', moveAnim: 'walk', walkV: 2.47, runAnim: 'run', runV: 6.76,
     acts: ['km_victory', 'angry_01'] },
   // rigged cyberpunk bystander (own walk; Bento everyday idles retargeted): strolls about behind the fence
   // and stops to look around, fold his arms, stretch, scratch, laugh, wait
@@ -95,11 +95,11 @@ const NPC = {
   spaceMarine: { file: IS_MOBILE ? 'spacemarine_md.glb' : 'spacemarine_hd.glb', fwd: 'z', size: 1.85, pbr: true, anim: 'km_warrior_idle_b_inplace', idleAlt: 'km_idle_relaxed', moveAnim: 'walk', walkV: 1.4, runAnim: 'run', runV: 4.4,
     acts: ['km_salute_formal', 'look_around', 'km_rally_troops', 'fold_arms', 'warm_up', 'agree', 'km_victory'] },
   // rigged mummy (own walk / run; witch dark-magic clips retargeted): Bonegate Crypt, follows the view
-  mummy: { file: IS_MOBILE ? 'mummy_md.glb' : 'mummy_hd.glb', fwd: 'z', size: 1.85, pbr: true, anim: 'km_idle_breathe', idleAlt: 'km_idle_look_around', moveAnim: 'walk', walkV: 1.3, runAnim: 'run', runV: 4.2,
+  mummy: { file: IS_MOBILE ? 'mummy_md.glb' : 'mummy_hd.glb', fwd: 'z', size: 2.78, pbr: true, planarShadow: true, anim: 'km_idle_breathe', idleAlt: 'km_idle_look_around', moveAnim: 'walk', walkV: 1.95, runAnim: 'run', runV: 6.3,
     acts: ['km_raise_dead', 'km_soul_pull', 'km_drain_life', 'km_curse_point', 'km_dark_ritual', 'km_cast_overhead_storm', 'km_hex_dance'] },
   // rigged vampire (own walk / run; sneak + witch dark-magic clips retargeted): Aldermoor Hollow, inside the
   // fence behind the fight, hunched and reaching toward the nearest fighter as if about to bite
-  vampire: { file: IS_MOBILE ? 'vampire_md.glb' : 'vampire_hd.glb', fwd: 'z', size: 3.24, pbr: true, anim: 'km_sneak_inplace', idleAlt: 'km_idle_look_around', moveAnim: 'walk', walkV: 2.3, runAnim: 'run', runV: 7.3,
+  vampire: { file: IS_MOBILE ? 'vampire_md.glb' : 'vampire_hd.glb', fwd: 'z', size: 3.24, pbr: true, planarShadow: true, anim: 'km_sneak_inplace', idleAlt: 'km_idle_look_around', moveAnim: 'walk', walkV: 2.3, runAnim: 'run', runV: 7.3,
     acts: ['km_drain_life', 'km_soul_pull', 'km_curse_point', 'km_cackle', 'km_taunt', 'km_drain_life', 'km_soul_pull'] },
   // rigged witch tourist (own walk / run; cheer + held selfie / photo poses retargeted) with a phone in her
   // right hand: Pacific Reef, follows the view behind the fence, snaps selfies and flash photos of the fight
@@ -207,8 +207,9 @@ const STAGES = [
       // both stalk the crypt floor on procedurally swinging legs, stopping now and then to look round
       { type: 'ghoul', mode: 'roam', x: [-8, -1.5], z: [-18, -15], speed: 1.0, turn: 0.6, pause: [1.5, 4], look: 0.5 },
       { type: 'plagueDoctor', mode: 'roam', x: [2, 8], z: [-18, -15], speed: 0.8, turn: 0.5, pause: [2, 5], look: 0.4 },
-      // mummy behind the fence: shambles / runs round to the middle of the view, then curses the fight
-      { type: 'mummy', mode: 'roam', x: [-2, 2], z: [-16, -15], speed: 1.3, turn: 1.4, pause: [5, 9], look: 0.15, faceArena: true, keepAway: 2.5, followView: { r: [15, 16], off: 0, spread: 0.12, rejoin: 1.0, runFar: 3.0 } }
+      // mummy inside the fence (~12 m behind the fight, 1.5x size): shambles / runs round to the middle
+      // of the view, then curses the fight
+      { type: 'mummy', mode: 'roam', x: [-2, 2], z: [-12, -11.5], speed: 1.95, turn: 1.4, pause: [5, 9], look: 0.15, faceArena: true, keepAway: 3.2, followView: { r: [11.4, 12.2], off: 0, spread: 0.12, rejoin: 1.0, runFar: 3.0, tight: true } }
     ],
     crowd: false,
     weather: ['sunny'], accent: '#7dffb6'
@@ -225,7 +226,7 @@ const STAGES = [
     props: [],
     npcs: [
       // stone golem behind the spectators: walks / runs round to stay in the middle of the view
-      { type: 'golem', mode: 'roam', x: [-2, 2], z: [-19.5, -18.5], speed: 1.9, burst: 1.6, turn: 1.2, pause: [5, 10], look: 0.15, faceArena: true, followView: { r: [18.5, 19.5], off: 0, spread: 0.14, rejoin: 1.0, runFar: 2.5 } }
+      { type: 'golem', mode: 'roam', x: [-2, 2], z: [-19.5, -18.5], speed: 2.47, burst: 1.6, turn: 1.2, pause: [5, 10], look: 0.15, faceArena: true, followView: { r: [18.5, 19.5], off: 0, spread: 0.14, rejoin: 1.0, runFar: 2.5 } }
     ],
     weather: ['sunny', 'sunny', 'rain'], accent: '#ffcf8a'
   },

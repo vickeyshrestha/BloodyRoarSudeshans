@@ -2550,6 +2550,10 @@
   function attachStage3DListeners() {
     if (!window.Stage3D || attachStage3DListeners.done) return;
     attachStage3DListeners.done = true;
+    // a lightning strike in a rainy stage: thunder follows the flash (only while a fight is on screen)
+    window.Stage3D.on('lightning', () => {
+      if (['VS', 'ROUND_INTRO', 'FIGHT', 'ROUND_END', 'POST_MATCH_BANNER'].includes(gameMode) && SoundFX.playThunder) SoundFX.playThunder();
+    });
     window.Stage3D.on('progress', ({ idx, value }) => {
       if (gameMode === 'STAGE_SELECT' && idx === stageSelectIdx && stageProgressFill) {
         stageProgressFill.style.width = `${Math.max(4, Math.round(value * 100))}%`;
