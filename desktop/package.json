@@ -40,7 +40,10 @@
           "style.css",
           "lib/**/*",
           "assets/**/*",
-          "!assets/sprites/raw_jpg/**"
+          "!assets/sprites/raw_jpg/**",
+          "!assets/sprites/packs/**",
+          "!assets/npc3d/aria_web.glb",
+          "!assets/*_web.mp4"
         ]
       }
     ],

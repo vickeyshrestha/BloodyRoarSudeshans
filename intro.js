@@ -10,6 +10,12 @@
   const prologueVideo = document.getElementById('intro-prologue-video');
   const btnSkipPrologue = document.getElementById('btn-skip-prologue');
   const soundHint = document.getElementById('prologue-sound-hint');
+  // the launch video: full quality from disk in the native apps; on the web a lighter encode of the
+  // same cut (same 720p, about half the size). Set here rather than in the HTML so the web never
+  // fetches the big file; it starts buffering during the presents card, just before it plays.
+  if (prologueVideo && !prologueVideo.getAttribute('src')) {
+    prologueVideo.src = window.BR_NATIVE ? 'assets/sudeshan_roar_prologue.mp4?v=3' : 'assets/sudeshan_roar_prologue_web.mp4?v=1';
+  }
   const title = root.querySelector('.roar-screen');
   const btn = document.getElementById('btn-press-start');
   let phase = 'presents';

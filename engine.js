@@ -37,22 +37,22 @@
   let nextStageIdx = null; // set by Stage Select / rematch to force the next match's arena
   const NPC_SPECTATOR_IMAGES = [1, 2, 3, 4, 5].map((n) => {
     const img = new Image();
-    img.src = `assets/sprites/npc_${n}.webp`;
+    SpritePacks.setSrc(img, `npc_${n}.webp`, `assets/sprites/npc_${n}.webp`);
     return img;
   });
   const NPC_HOODIE_FRAMES = [1, 2, 3].map((n) => {
     const img = new Image();
-    img.src = `assets/sprites/npc_hoodie_${n}.webp`;
+    SpritePacks.setSrc(img, `npc_hoodie_${n}.webp`, `assets/sprites/npc_hoodie_${n}.webp`);
     return img;
   });
   const NPC_WORKER_IMAGES = [1, 2, 3, 4].map((n) => {
     const img = new Image();
-    img.src = `assets/sprites/npc_worker_${n}.webp`;
+    SpritePacks.setSrc(img, `npc_worker_${n}.webp`, `assets/sprites/npc_worker_${n}.webp`);
     return img;
   });
   const NPC_DANCER_IMAGES = [1, 2, 3, 4].map((n) => {
     const img = new Image();
-    img.src = `assets/sprites/npc_dancer_${n}.webp`;
+    SpritePacks.setSrc(img, `npc_dancer_${n}.webp`, `assets/sprites/npc_dancer_${n}.webp`);
     return img;
   });
   const STAGE_PROP_DEFS = [
@@ -62,7 +62,7 @@
     { src: 'assets/sprites/prop_cargo.webp', targetH: 132 }
   ].map((def) => {
     const img = new Image();
-    img.src = def.src;
+    SpritePacks.setSrc(img, def.src.slice(def.src.lastIndexOf('/') + 1), def.src);
     return { img, targetH: def.targetH };
   });
   let bgProps = [];

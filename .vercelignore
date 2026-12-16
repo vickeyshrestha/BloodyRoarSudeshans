@@ -1,3 +1,9 @@
 desktop/
 .github/
 tools/
+# Full-quality originals that only the native downloads (desktop / packaged mobile) use: the web build
+# loads lighter copies (aria_web.glb, sudeshan_roar_prologue_web.mp4), so these never go to Vercel
+assets/npc3d/aria_hd.glb
+assets/npc3d/aria_md.glb
+assets/sudeshan_roar_prologue.mp4
+assets/sprites/raw_jpg/

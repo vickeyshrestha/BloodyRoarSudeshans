@@ -482,6 +482,51 @@ function getFighterById(id) {
   return FIGHTERS.find((f) => f.id === id) || FIGHTERS[0];
 }
 
+// Web build: sprites come from bundles (assets/sprites/packs, made by scripts/pack_sprites.mjs) - the
+// very same image bytes as the single files, ~20 requests instead of ~680, cached until a bundle
+// changes. The idle-pose bundle (core) loads first, the rest after it. Native apps (BR_NATIVE) and any
+// sprite missing from the bundles fall back to the single file.
+const SpritePacks = (() => {
+  const native = !!window.BR_NATIVE;
+  const DIR = 'assets/sprites/packs/';
+  const index = native ? Promise.resolve(null)
+    : fetch(DIR + 'index.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const packs = {};
+  function pack(ix, name) {
+    if (!packs[name]) {
+      const before = name === 'core' || !ix.packs.core ? Promise.resolve() : pack(ix, 'core').catch(() => {});
+      packs[name] = before
+        .then(() => fetch(`${DIR}${name}.bin?h=${ix.packs[name].h}`))
+        .then((r) => { if (!r.ok) throw new Error('pack ' + name); return r.arrayBuffer(); })
+        .then((buf) => {
+          // one blob URL per sprite, then the bundle buffer itself is let go
+          const urls = {};
+          for (const f in ix.keys) {
+            const k = ix.keys[f];
+            if (k[0] === name) urls[f] = URL.createObjectURL(new Blob([new Uint8Array(buf, k[1], k[2])], { type: 'image/webp' }));
+          }
+          return urls;
+        });
+    }
+    return packs[name];
+  }
+  // URL for a sprite file ('vickey_human.webp'): a blob URL from its bundle, else `fallback`
+  function url(file, fallback) {
+    if (native) return Promise.resolve(fallback);
+    return index.then((ix) => {
+      const k = ix && ix.keys[file];
+      if (!k || !ix.packs[k[0]]) return fallback;
+      return pack(ix, k[0]).then((urls) => urls[file] || fallback, () => fallback);
+    });
+  }
+  function setSrc(img, file, fallback) {
+    if (native) { img.src = fallback; return; }
+    url(file, fallback).then((u) => { img.src = u; });
+  }
+  return { url, setSrc, native };
+})();
+window.SpritePacks = SpritePacks;
+
 // Preload multi-action PNG sprites from assets/sprites/
 // Actions: '' (idle), '_punch', '_kick' for both 'human' and 'beast' forms
 const SPRITE_CACHE = {};
@@ -539,7 +584,7 @@ function preloadAllSprites() {
     img.onerror = () => {
       entry.error = true;
     };
-    img.src = `assets/sprites/${key}.webp?v=${SPRITE_VERSION}`;
+    SpritePacks.setSrc(img, `${key}.webp`, `assets/sprites/${key}.webp?v=${SPRITE_VERSION}`);
     SPRITE_CACHE[key] = entry;
   };
 

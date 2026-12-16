@@ -57,7 +57,8 @@ const NPC = {
   // rigged + clips (converted from FBX): roams with Idle / Sniff / Walk / Run blended by its speed
   // Aria (rigged character, Bento clips retargeted onto her own skeleton): a fan behind the fence who
   // runs round to stay in the middle of the view and cheers, jumps, claps and shouts for the fight
-  aria: { file: IS_MOBILE ? 'aria_md.glb' : 'aria_hd.glb', fwd: 'z', size: 1.66, pbr: true, anim: 'km_idle_combat_bounce', moveAnim: 'run', walkV: 3.4, actsLoop: true, fan: true,
+  // web build: aria_web (1K / 512 maps, same mesh + rig: 5 MB instead of 19); native apps keep hd / md
+  aria: { file: !window.BR_NATIVE ? 'aria_web.glb' : IS_MOBILE ? 'aria_md.glb' : 'aria_hd.glb', fwd: 'z', size: 1.66, pbr: true, anim: 'km_idle_combat_bounce', moveAnim: 'run', walkV: 3.4, actsLoop: true, fan: true,
     acts: ['km_cheer', 'km_jump_in_place', 'km_fist_pump', 'km_clap', 'shout', 'km_battle_cry', 'jump', 'km_taunt', 'km_victory', 'victory_celebration', 'km_point_forward', 'km_wave_hello', 'dance_05', 'cheer'] },
   // rigged armoured knight with sword clips (root motion stripped: the game walks him)
   knight: { file: IS_MOBILE ? 'knight_md.glb' : 'knight_hd.glb', fwd: 'z', size: 3.41, pbr: true, anim: 'idle_sword', idleAlt: 'km_warrior_idle_b_sword', moveAnim: 'km_walk_forward_sword', walkV: 2.5, acts: ['km_attack_slash_sword', 'km_parry_riposte_sword', 'victory_celebration_sword'] },
@@ -3309,7 +3310,10 @@ const SPR = new URL('./assets/sprites/', import.meta.url).href;
 const sprTex = new Map();
 function spriteTex(file) {
   if (!sprTex.has(file)) {
-    const t = new THREE.TextureLoader().load(SPR + file);
+    // web: the sprite's bytes come out of its bundle (window.SpritePacks); native: the single file
+    const t = new THREE.Texture();
+    const SP = window.SpritePacks;
+    (SP ? SP.url(file, SPR + file) : Promise.resolve(SPR + file)).then((u) => new THREE.ImageLoader().load(u, (im) => { t.image = im; t.needsUpdate = true; }));
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 4;
     t.userData.shared = true;

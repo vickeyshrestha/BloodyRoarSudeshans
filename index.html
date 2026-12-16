@@ -6,6 +6,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>Bloody Roar: Sudeshans</title>
+  <script>
+    // Native downloads (desktop app, a packaged mobile app) read every asset from disk in full quality;
+    // the web build (Vercel) loads lighter copies and bundled sprites to save bandwidth / requests.
+    window.BR_NATIVE = !!((window.DesktopBridge && window.DesktopBridge.isDesktop) || /Electron/i.test(navigator.userAgent) ||
+      (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()));
+  </script>
   <link rel="stylesheet" href="style.css?v=20261223c" />
 </head>
 <body>
@@ -16,7 +22,8 @@
       <div class="presents-sub">PRESENTS</div>
     </div>
     <div class="prologue-video-screen hidden">
-      <video id="intro-prologue-video" class="intro-prologue-video" src="assets/sudeshan_roar_prologue.mp4?v=3" playsinline webkit-playsinline preload="auto"></video>
+      <!-- src set by intro.js: the full-quality file in the native apps, a lighter encode on the web -->
+      <video id="intro-prologue-video" class="intro-prologue-video" playsinline webkit-playsinline preload="auto"></video>
       <div id="prologue-sound-hint" class="prologue-sound-hint hidden" aria-live="polite"></div>
       <button id="btn-skip-prologue" class="skip-prologue-btn" type="button">SKIP &raquo;</button>
     </div>
@@ -420,7 +427,7 @@
         <div class="story-vignette"></div>
         <div class="story-card story-split">
           <div class="story-video-pane">
-            <video id="prologue-video" class="prologue-video" src="assets/Prologue.mp4" loop playsinline muted></video>
+            <video id="prologue-video" class="prologue-video" src="assets/Prologue.mp4" loop playsinline muted preload="none"></video>
           </div>
           <div class="story-text-pane">
             <div class="arcade-kicker story-kicker">PROLOGUE &bull; CLASS OF 2004 (2060 BS)</div>
@@ -548,7 +555,7 @@
 
       <!-- Player Victory Trophy Cutscene + Funny Credits Overlay -->
       <div id="credits-cutscene" class="credits-overlay hidden">
-        <video id="credits-ending-video" class="credits-ending-video" src="assets/Ending.mp4" loop playsinline></video>
+        <video id="credits-ending-video" class="credits-ending-video" src="assets/Ending.mp4" loop playsinline preload="none"></video>
         <div class="credits-panel">
           <div class="credits-header">
             <span class="arcade-kicker">CHAMPION CROWNED!</span>
@@ -611,13 +618,13 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="audio.js?v=20261223a"></script>
   <script src="online.js?v=20261220d"></script>
-  <script src="fighters.js?v=20261222f"></script>
+  <script src="fighters.js?v=20261224a"></script>
   <script src="weather.js?v=20261209"></script>
-  <script src="intro.js?v=20261218a"></script>
+  <script src="intro.js?v=20261224a"></script>
   <script src="ai.js?v=20261223a"></script>
   <script src="gamepad.js?v=20261221a"></script>
-  <script src="engine.js?v=20261223e"></script>
+  <script src="engine.js?v=20261224a"></script>
   <script type="importmap">{ "imports": { "three": "./lib/three/three.module.min.js" } }</script>
-  <script type="module" src="stage3d.js?v=20261223f"></script>
+  <script type="module" src="stage3d.js?v=20261224a"></script>
 </body>
 </html>
