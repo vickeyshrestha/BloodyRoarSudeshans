@@ -1,16 +1,8 @@
-// Cloudflare (static-assets Worker): serves the web build straight from the repo root.
-// What stays out of the upload is listed in .assetsignore (same cuts as .vercelignore).
-// The Worker script only runs for videos (byte-range support for iOS); every other file is
-// served as a plain static asset (free, unlimited requests).
+// The game is hosted on Cloudflare Pages (https://sudeshans-roar.pages.dev):
+// deploy it with `node cloudflare/deploy-pages.mjs`.
+// This config is only the old workers.dev address, which redirects there (`npx wrangler deploy`).
 {
   "name": "sudeshans-roar",
   "compatibility_date": "2026-12-01",
-  "main": "cloudflare/worker.js",
-  "build": { "command": "node cloudflare/sizes.mjs" },
-  "assets": {
-    "directory": ".",
-    "binding": "ASSETS",
-    "not_found_handling": "404-page",
-    "run_worker_first": ["/*.mp4"]
-  }
+  "main": "cloudflare/redirect.js"
 }

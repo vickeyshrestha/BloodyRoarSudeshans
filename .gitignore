@@ -8,4 +8,4 @@ desktop/node_modules/
 desktop/dist/
 tools/firebake/tex/
 .wrangler/
-cloudflare/sizes.json
+.cfpages/

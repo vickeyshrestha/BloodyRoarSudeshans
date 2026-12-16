@@ -12,3 +12,4 @@ wrangler.jsonc
 _headers
 .wrangler/
 cloudflare/
+.cfpages/

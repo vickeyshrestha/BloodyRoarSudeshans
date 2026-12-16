@@ -1,7 +1,7 @@
 // Cloudflare static assets ignore Range requests (always a 200 with the whole file), and iOS Safari
 // will not play a video without 206 partial responses. This Worker runs only for *.mp4 (see
 // run_worker_first in wrangler.jsonc): it fetches the asset and streams back just the asked-for bytes.
-import SIZES from './sizes.json';
+import SIZES from './sizes.json';   // replaced with the real video sizes by deploy-pages.mjs
 
 export default {
   async fetch(req, env) {
