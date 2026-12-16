@@ -5713,15 +5713,21 @@
   let lastHudTimer = -1;
   let lastHudScore = -1;
   let lastHudRound = -1;
+  const lastHudNames = { p1: null, p2: null };
   const lastFighterHud = { p1: {}, p2: {} };
 
   function updateHUD() {
     if (!p1 || !p2) return;
 
-    if (lastHudRound !== roundNumber) {
-      lastHudRound = roundNumber;
+    // names follow the fighters themselves: a new match starts at round 1 again, so a round-only
+    // check kept the previous match's names (e.g. Krishna's HUD reading NIRBHAYA RISAL)
+    if (lastHudNames.p1 !== p1.data.name || lastHudNames.p2 !== p2.data.name) {
+      lastHudNames.p1 = p1.data.name; lastHudNames.p2 = p2.data.name;
       document.getElementById('p1-name').textContent = p1.data.name.toUpperCase();
       document.getElementById('p2-name').textContent = p2.data.name.toUpperCase();
+    }
+    if (lastHudRound !== roundNumber) {
+      lastHudRound = roundNumber;
       document.getElementById('round-label').textContent = `ROUND ${roundNumber}`;
 
       const stageBadge = document.getElementById('stage-badge');
