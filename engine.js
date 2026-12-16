@@ -294,8 +294,11 @@
   const optGore = document.getElementById('opt-gore');
   const optVibe = document.getElementById('opt-vibe');
   const optHdr = document.getElementById('opt-hdr');
-  // HDR is offered in the native builds only (desktop exe/dmg, mobile app): the web keeps the standard look
-  if (window.BR_NATIVE) document.querySelectorAll('.native-only').forEach((el) => el.classList.remove('hidden'));
+  // HDR is offered in the native builds (desktop exe/dmg, mobile app) and in desktop browsers; phone
+  // browsers often run without the bloom pass it builds on, so they keep the standard look
+  const HDR_OK = !!window.BR_NATIVE || !((navigator.maxTouchPoints > 0 && /Android|iPhone|iPad|iPod|Mobile|Silk/i.test(navigator.userAgent)) ||
+    window.matchMedia('(hover: none) and (pointer: coarse)').matches);
+  if (HDR_OK) document.querySelectorAll('.native-only').forEach((el) => el.classList.remove('hidden'));
   const btnOptSfx = document.getElementById('btn-opt-sfx');
   const btnOptMusic = document.getElementById('btn-opt-music');
   const btnOptFullscreen = document.getElementById('btn-opt-fullscreen');
@@ -639,7 +642,7 @@
     matchTime: (optsCurrent && Number(savedOpts.matchTime)) || 99,
     bloodGore: savedOpts.bloodGore !== undefined ? !!savedOpts.bloodGore : true,
     vibration: savedOpts.vibration !== undefined ? !!savedOpts.vibration : true,
-    hdr: !!window.BR_NATIVE && savedOpts.hdr === true
+    hdr: HDR_OK && savedOpts.hdr === true
   };
 
   // Input Tracking (Strict Mapping)
@@ -1938,7 +1941,7 @@
     if (optTime) gameOptions.matchTime = Number(optTime.value) || 99;
     if (optGore) gameOptions.bloodGore = optGore.value === 'on';
     if (optVibe) gameOptions.vibration = optVibe.value === 'on';
-    if (optHdr && window.BR_NATIVE) gameOptions.hdr = optHdr.value === 'on';
+    if (optHdr && HDR_OK) gameOptions.hdr = optHdr.value === 'on';
     if (window.Stage3D && window.Stage3D.setHDR) window.Stage3D.setHDR(gameOptions.hdr);
     localStorage.setItem('br_options', JSON.stringify(gameOptions));
     if (optionsReturnToPause) {
