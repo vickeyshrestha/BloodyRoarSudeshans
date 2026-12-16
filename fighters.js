@@ -144,6 +144,9 @@ const FIGHTERS = [
     humanExtra: ['_tatsu1', '_tatsu2', '_tatsu3', '_tatsu4', '_shoryu1', '_shoryu2', '_shoryu3', '_shoryu4'],
     // human walk: 14-frame guard-up stride cycle (_walk01.._walk14), dist = world px per full cycle
     walkCycle: { frames: 14, dist: 120 },
+    // Black Panther guard walk: 7 frames (_walk01.._walk07, beast form) = two steps; steps = how far the
+    // planted foot moves from each frame to the next (sets each frame's hold), dist = world px per cycle
+    beastWalkCycle: { frames: 7, dist: 260, steps: [86, 50, 85, 34, 86, 47, 94] },
     // Black Panther: 14-pose sheet + 8 special poses. Beast branching chain: 3rd input a PUNCH ->
     // Tornado Claw (spinning rising multi-slash launcher), a KICK -> Soaring Kick (diagonal
     // straight-legged flying kick)
@@ -530,7 +533,7 @@ window.SpritePacks = SpritePacks;
 // Actions: '' (idle), '_punch', '_kick' for both 'human' and 'beast' forms
 const SPRITE_CACHE = {};
 const SPRITE_BITMAPS = new WeakMap();
-const SPRITE_VERSION = '29';
+const SPRITE_VERSION = '30';
 
 // Pre-decoded ImageBitmaps are kept only for the two fighters in the current match plus shared
 // (non-fighter) sprites. Decoding all ~440 sprites up front pins ~285 MB of pixels, which gets the
@@ -1728,8 +1731,18 @@ function drawSheetFighter(ctx, f, globalTime) {
         f.__wX = f.x;
         const travel = f.sidewalking && dx < 0.5 ? dt * 300 : Math.min(dx, 40);
         f.__wPh = ((f.__wPh || 0) + travel / wc.dist) % 1;
-        let k = Math.floor(f.__wPh * wc.frames) % wc.frames;
-        if (back) k = wc.frames - 1 - k;
+        let k;
+        if (wc.steps) {
+          // uneven frames: each frame holds for its share of the stride (how far the planted foot
+          // moves to the next pose), so a big leg swing isn't rushed and a landing isn't dragged out
+          if (!wc.__marks) { const tot = wc.steps.reduce((s, v) => s + v, 0); let c = 0; wc.__marks = wc.steps.map((v) => (c += v) / tot); }
+          const p = back ? 1 - f.__wPh : f.__wPh;
+          k = wc.__marks.findIndex((m) => p < m);
+          if (k < 0) k = wc.frames - 1;
+        } else {
+          k = Math.floor(f.__wPh * wc.frames) % wc.frames;
+          if (back) k = wc.frames - 1 - k;
+        }
         img = pose('_walk' + String(k + 1).padStart(2, '0')) || pose(back ? '_walk_back' : '_walk') || idle;
         f.__cycleWalk = true;   // the filmed tail already sways: no procedural tail ripple
         break;
