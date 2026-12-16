@@ -41,7 +41,6 @@ const NPC = {
   shadowDragon: { file: 'chovar_ko_putali.glb', fwd: 'z', size: 11, flap: 1.15 },
   violetDragon: { file: 'stage2_2_mid.glb', fwd: 'z', size: 12, flap: 0.9 },
   antlerBeast: { file: 'stage2_2_boss.glb', fwd: '-x', size: 3.6, gait: { legs: 4, hip: 0.45, amp: 0.35, freq: 4.5 } },
-  velociraptor: { file: 'velociraptor.glb', fwd: 'z', size: 4.4, autoRig: true },
   raptor: { file: 'stage2_2_raptor.glb', fwd: 'z', size: 3.4, gait: { legs: 2, hip: 0.5, amp: 0.55, freq: 7.5 } },
   trike: { file: 'stage2_2_trike.glb', fwd: 'z', size: 8, gait: { legs: 4, hip: 0.42, amp: 0.32, freq: 3.2 } },
   stego: { file: 'stage2_2_stego.glb', fwd: 'z', size: 9, gait: { legs: 4, hip: 0.4, amp: 0.3, freq: 2.8 } },
@@ -115,6 +114,15 @@ const NPC = {
   // fight, follows the view round; at stops it idles, lies down (and gets up: the clip played backwards)
   // or roars, and it always roars at the match-ending K.O. (bear: its own clip handling, updateBear)
   bear: { file: IS_MOBILE ? 'bear_md.glb' : 'bear_hd.glb', fwd: 'z', size: 2.4, pbr: true, anim: 'idle', moveAnim: 'walk', walkV: 1.4, runAnim: 'run', runV: 5.4, bear: true },
+  // Raptor Ridge playmates (mode 'play'): they chase each other round the valley floor beyond the fence.
+  // Rigged velociraptor (own idle / move / sprint / roar / bite / taunt clips; ships untextured, so its
+  // skin is painted in the shader: dinoSkin) and a rigged carnotaurus (own idle / walk / roar; it runs
+  // on the walk clip sped up). walkV / runV: ground speed the clips are authored for (no foot slide);
+  // playV: top speed in the chase (the clip is sped up to match)
+  raptorRig: { file: 'raptor_rig.glb', fwd: 'z', size: 5, pbr: true, skin: 'raptor', anim: 'Idle', idleAlt: 'Idle_2', moveAnim: 'Move', walkV: 3.75, runAnim: 'Sprint', runV: 5.3, playV: 9.5,
+    acts: ['Roar', 'Taunt', 'Bite', 'Idle_2', 'Bite2', 'Roar'] },
+  carno: { file: IS_MOBILE ? 'carno_md.glb' : 'carno_hd.glb', fwd: 'z', size: 8.5, pbr: true, anim: 'idle', moveAnim: 'walk', walkV: 5.9, runAnim: 'walk', runV: 5.9, playV: 9,
+    acts: ['Road', 'idle', 'Road'], roarClip: 'Road' },
   dog: { file: 'german_shepherd.glb', fwd: 'z', size: 1.15, anim: 'Idle', idleAlt: 'Sniff', moveAnim: 'Walk', walkV: 1.3, runAnim: 'Run', runV: 4.6 }
 };
 
@@ -276,16 +284,17 @@ const STAGES = [
     id: 'raptor', fence: 'trench_wood', name: 'RAPTOR RIDGE', tag: 'Lost Valley • Prehistoric Pass',
     sky: ['#4c87c4', '#e9f0d8', '#7d8f6a'], fog: ['#d9e3c8', 70, 480],
     hemi: ['#fffbe8', '#4d5a33', 1.1], sun: ['#fff0c8', 1.7, [0.4, 0.7, 0.2]], sunDisc: true,
-    floor: { glb: 'floor_trail.glb', span: 110, ground: '#5b5a3c' }, edge: 'rocks',
+    // CC0 rocky-trail PBR set (Poly Haven), tiled without visible repeats (the old trail scan was full of cracks)
+    floor: { tex: 'floor_trail', tile: [3.6, 3.6], size: [110, 110], ground: '#5b5a3c' }, edge: 'rocks',
     pano: { file: 'lost_valley', rot: 0.22, shift: -0.21, zoom: 4.9, sunU: 0.58 }, 
     props: [],
     npcs: [
       // The T-rex roams the valley in front of the camera: when the arena turns it walks round (on an
       // arc outside the arena) to stay in view, slightly right of centre
       { type: 'trexScan', mode: 'roam', x: [-4, 28], z: [-42, -36], speed: 3.2, turn: 0.4, pause: [2.5, 6], look: 0.25, roar: true, roarAtPlayers: true, followView: { r: [36, 44], off: -0.3, spread: 0.22 } },
-      // two velociraptors fighting it out on the left of the valley floor
-      { type: 'velociraptor', mode: 'duel', duel: 'r1', side: 0, x: [-9, -1], z: [-31, -27] },
-      { type: 'velociraptor', mode: 'duel', duel: 'r1', side: 1, x: [-9, -1], z: [-31, -27] },
+      // a raptor and a carnotaurus playing tag on the valley floor beyond the fence, always in view
+      { type: 'raptorRig', mode: 'play', play: 'p1', pos: [-5, -22] },
+      { type: 'carno', mode: 'play', play: 'p1', pos: [6, -25] },
       // grizzly inside the fence, ~9-10 m behind the fight line (never reaches the fighters), kept in view
       { type: 'bear', mode: 'roam', x: [-2, 2], z: [-10.5, -9.5], speed: 1.4, burst: 1.3, turn: 1.6, pause: [6, 11], look: 0.15, faceArena: true, keepAway: 2, followView: { r: [9, 10.8], off: 0.08, spread: 0.2, rejoin: 1.0, runFar: 3.2 } }
     ],
@@ -2405,8 +2414,8 @@ async function getTemplate(type) {
       // Animals / creatures: diffuse only (no specular sheen); machines keep their shine
       // (high-detail scans keep full PBR: normal + roughness maps carry the skin detail)
       prepareModel(gl.scene, def.pbr ? { cast: true } : { phong: true, matte: !NPC_SHINY.has(type), cast: !NPC_NO_SHADOW.has(type) });
+      if (def.skin) dinoSkin(gl.scene);
       if (def.autoRig === 'rex') { try { autoRigRex(gl.scene); } catch (e) { console.warn('[Stage3D] rex rig failed', e); } }
-      else if (def.autoRig) autoRigRaptor(gl.scene);
       if (def.bright) {
         gl.scene.traverse((o) => {
           if (!o.isMesh) return;
@@ -2428,6 +2437,59 @@ async function getTemplate(type) {
     }));
   }
   return npcTemplates.get(type);
+}
+
+// Untextured rigged raptor: paint its skin in the shader from the bind-pose position (so the pattern
+// rides with the skinned mesh). Long bbox axis = nose-to-tail, middle = up: pale sandy belly, olive
+// flanks, a dark brown back with irregular cross bands and fine mottling.
+function dinoSkin(root) {
+  root.traverse((o) => {
+    if (!o.isMesh || !o.geometry.attributes.position) return;
+    const g = o.geometry;
+    if (!g.boundingBox) g.computeBoundingBox();
+    const bb = g.boundingBox, sz = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3());
+    const ax = [['x', sz.x], ['y', sz.y], ['z', sz.z]].sort((a, b) => b[1] - a[1]);
+    const unit = (k) => new THREE.Vector3(k === 'x' ? 1 : 0, k === 'y' ? 1 : 0, k === 'z' ? 1 : 0);
+    const U = { uSkC: { value: c }, uSkL: { value: unit(ax[0][0]) }, uSkU: { value: unit(ax[1][0]) }, uSkH: { value: new THREE.Vector2(ax[0][1] / 2, ax[1][1] / 2) } };
+    [].concat(o.material).forEach((m) => {
+      if (!m || m.userData.skinned) return;
+      m.userData.skinned = true;
+      m.color.set('#ffffff');
+      if ('roughness' in m) m.roughness = 0.62;
+      m.onBeforeCompile = (sh) => {
+        Object.assign(sh.uniforms, U);
+        sh.vertexShader = 'varying vec3 vSkP; varying vec3 vSkN;\n' + sh.vertexShader
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSkP = position; vSkN = normal;');
+        sh.fragmentShader = `varying vec3 vSkP; varying vec3 vSkN;
+          uniform vec3 uSkC, uSkL, uSkU; uniform vec2 uSkH;
+          float skH(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+          float skN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(mix(skH(i), skH(i + vec3(1,0,0)), f.x), mix(skH(i + vec3(0,1,0)), skH(i + vec3(1,1,0)), f.x), f.y),
+                       mix(mix(skH(i + vec3(0,0,1)), skH(i + vec3(1,0,1)), f.x), mix(skH(i + vec3(0,1,1)), skH(i + vec3(1,1,1)), f.x), f.y), f.z); }
+          ` + sh.fragmentShader.replace('#include <map_fragment>', `
+          {
+            vec3 q = vSkP - uSkC;
+            float along = dot(q, uSkL) / uSkH.x;            // -1..1 nose..tail
+            float up = dot(q, uSkU) / uSkH.y;               // -1..1 feet..back
+            float nUp = dot(normalize(vSkN), uSkU);         // facing up (back) or down (belly)
+            vec3 wp = q / uSkH.x * 9.0;
+            float mot = skN(wp * 2.3) * 0.6 + skN(wp * 5.1) * 0.4;
+            float back = smoothstep(-0.05, 0.75, nUp + up * 0.25 + (mot - 0.5) * 0.45);
+            vec3 belly = vec3(0.80, 0.66, 0.44), flank = vec3(0.62, 0.32, 0.10), dorsal = vec3(0.22, 0.09, 0.04);
+            vec3 col = mix(belly, flank, smoothstep(-0.75, -0.2, nUp + (mot - 0.5) * 0.4));
+            col = mix(col, dorsal, back * 0.9);
+            // irregular dark cross bands over the back, flanks and tail
+            float band = sin(along * 30.0 + skN(wp * 1.1) * 5.5);
+            col = mix(col, vec3(0.08, 0.05, 0.03), smoothstep(0.3, 0.85, band) * smoothstep(-0.45, 0.2, nUp) * 0.85);
+            // fine scale mottling
+            col *= 0.72 + mot * 0.5;
+            diffuseColor.rgb *= col;
+          }`);
+      };
+      m.customProgramCacheKey = () => 'dinoSkin';
+      m.needsUpdate = true;
+    });
+  });
 }
 
 // The rooster + hen pack is ONE merged mesh: split it into connected islands, cluster the islands
@@ -2847,7 +2909,6 @@ async function spawnNPC(cfg, ctx) {
     holder.add(inst.glow);
   }
   if (def.proc) inst.rig = makeProcRig(model, def.proc);
-  if (def.autoRig === true) inst.rap = initRaptor(inst, model);
   inst.wheels = [];
   model.traverse((o) => { if (o.userData.wheel) inst.wheels.push({ o, axis: new THREE.Vector3(...o.userData.wheel.axis), r: o.userData.wheel.r * model.scale.x }); });
   if (def.roller) rigRoller(inst, model);
@@ -2864,6 +2925,9 @@ async function spawnNPC(cfg, ctx) {
     if (def.moveAnim) playAnim(inst, def.moveAnim);
   } else if (cfg.mode === 'roam') {
     holder.position.set(cfg.x[0] + Math.random() * (cfg.x[1] - cfg.x[0]), 0, cfg.z[0] + Math.random() * (cfg.z[1] - cfg.z[0]));
+    holder.rotation.y = Math.random() * Math.PI * 2;
+  } else if (cfg.mode === 'play') {
+    holder.position.set(cfg.pos[0], 0, cfg.pos[1]);
     holder.rotation.y = Math.random() * Math.PI * 2;
   } else if (cfg.mode === 'graze') {
     holder.position.set(cfg.pos[0], 0, cfg.pos[1]);
@@ -2890,93 +2954,6 @@ async function spawnNPC(cfg, ctx) {
   ctx.npcs.push(inst);
   return inst;
 }
-// ---- Velociraptor duel -------------------------------------------------------------------------
-// The raptor model ships unrigged: at load it gets a procedural skeleton (joints placed on its
-// anatomy, in the body mesh's own space, units = cm) and distance-based skin weights. Two of them
-// then fight: circling and hissing, feints, bites, sickle-claw kicks and a leaping grapple, with
-// planted feet (IK legs), head tracking, a counter-balancing tail and grabbing arms.
-const RAPTOR_JOINTS = (() => {
-  const j = [
-    ['pelvis', null, [0, 66, -52]], ['spine1', 'pelvis', [0, 80, -25]], ['chest', 'spine1', [0, 92, 0]],
-    ['neck1', 'chest', [0, 104, 12]], ['neck2', 'neck1', [0, 116, 17]], ['head', 'neck2', [0, 128, 26]], ['headEnd', 'head', [0, 128, 78]],
-    ['tail1', 'pelvis', [0, 76, -88]], ['tail2', 'tail1', [0, 80, -122]], ['tail3', 'tail2', [0, 82, -160]],
-    ['tail4', 'tail3', [0, 81, -198]], ['tail5', 'tail4', [0, 72, -232]], ['tailEnd', 'tail5', [0, 64, -256]]
-  ];
-  for (const [S, s] of [['L', 1], ['R', -1]]) {
-    j.push(['thigh' + S, 'pelvis', [15 * s, 62, -55]], ['shin' + S, 'thigh' + S, [18 * s, 32, -36]], ['foot' + S, 'shin' + S, [18 * s, 0, -58]],
-      ['toe' + S, 'foot' + S, [20 * s, -18, -30]], ['toeEnd' + S, 'toe' + S, [21 * s, -24, -10]],
-      ['arm' + S, 'chest', [14 * s, 88, 3]], ['elbow' + S, 'arm' + S, [30 * s, 52, 0]], ['hand' + S, 'elbow' + S, [35 * s, 22, 14]], ['handEnd' + S, 'hand' + S, [35 * s, 3, 6]]);
-  }
-  return j;
-})();
-// weighted segment of each deforming joint: from the joint to this child
-const RAPTOR_SEG = { pelvis: 'spine1', spine1: 'chest', chest: 'neck1', neck1: 'neck2', neck2: 'head', head: 'headEnd',
-  tail1: 'tail2', tail2: 'tail3', tail3: 'tail4', tail4: 'tail5', tail5: 'tailEnd' };
-for (const S of ['L', 'R']) Object.assign(RAPTOR_SEG, { ['thigh' + S]: 'shin' + S, ['shin' + S]: 'foot' + S, ['foot' + S]: 'toe' + S, ['toe' + S]: 'toeEnd' + S,
-  ['arm' + S]: 'elbow' + S, ['elbow' + S]: 'hand' + S, ['hand' + S]: 'handEnd' + S });
-
-function autoRigRaptor(root) {
-  root.updateMatrixWorld(true);
-  let body = null;
-  root.traverse((o) => { if (o.isMesh && /body/i.test(o.name)) body = o; });
-  if (!body) return;
-  const abs = {}, bones = {}, list = [];
-  for (const [name, parent, p] of RAPTOR_JOINTS) {
-    const b = new THREE.Bone();
-    b.name = 'rap_' + name;
-    abs[name] = new THREE.Vector3(...p);
-    if (parent) { b.position.copy(abs[name]).sub(abs[parent]); bones[parent].add(b); } else b.position.copy(abs[name]);
-    bones[name] = b;
-    list.push(b);
-  }
-  // body mesh sits at identity under its parent node: the bones live in the same space
-  body.parent.add(bones.pelvis);
-  root.updateMatrixWorld(true);
-  const skeleton = new THREE.Skeleton(list);
-  const idx = Object.fromEntries(list.map((b, i) => [b.name.slice(4), i]));
-  const segs = Object.keys(RAPTOR_SEG).map((n) => ({ n, i: idx[n], a: abs[n], b: abs[RAPTOR_SEG[n]],
-    side: /L$/.test(n) ? 1 : /R$/.test(n) ? -1 : 0, leg: /^(thigh|shin|foot|toe)/.test(n), arm: /^(arm|elbow|hand)/.test(n) }));
-  const ab = new THREE.Vector3(), ap = new THREE.Vector3(), q = new THREE.Vector3();
-  const distSeg = (p, s) => {
-    ab.subVectors(s.b, s.a); ap.subVectors(p, s.a);
-    const t = Math.max(0, Math.min(1, ap.dot(ab) / ab.lengthSq()));
-    return q.copy(s.a).addScaledVector(ab, t).distanceTo(p);
-  };
-  const meshes = [];
-  root.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) meshes.push(o); });
-  const v = new THREE.Vector3();
-  for (const m of meshes) {
-    const g = m.geometry, pos = g.attributes.position, n = pos.count;
-    const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
-    const isBody = m === body;
-    for (let k = 0; k < n; k++) {
-      if (!isBody) { si[k * 4] = idx.head; sw[k * 4] = 1; continue; }   // eyes, teeth, gums, tongue ride the head
-      v.fromBufferAttribute(pos, k);
-      const cand = [];
-      for (const s of segs) {
-        if (s.leg && !(v.x * s.side > 2 && v.z < -5 && v.y < 70)) continue;
-        if (s.arm && !(v.x * s.side > 11 && v.z > -20 && v.y < 100)) continue;
-        const d = distSeg(v, s);
-        cand.push([s.i, 1 / Math.pow(d * d + 9, 2)]);
-      }
-      cand.sort((a, b) => b[1] - a[1]);
-      let tot = 0;
-      for (let c = 0; c < 4 && c < cand.length; c++) tot += cand[c][1];
-      for (let c = 0; c < 4 && c < cand.length; c++) { si[k * 4 + c] = cand[c][0]; sw[k * 4 + c] = cand[c][1] / tot; }
-    }
-    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
-    g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
-    const sm = new THREE.SkinnedMesh(g, m.material);
-    sm.name = m.name; sm.position.copy(m.position); sm.quaternion.copy(m.quaternion); sm.scale.copy(m.scale);
-    sm.castShadow = m.castShadow; sm.receiveShadow = m.receiveShadow; sm.frustumCulled = false;
-    sm.userData = { ...m.userData };
-    m.parent.add(sm); m.parent.remove(m);
-    sm.updateMatrixWorld(true);
-    sm.bind(skeleton, sm.matrixWorld);
-  }
-}
-
-
 // ---- High-detail T-rex scan (static mesh): skinned at load ------------------------------------
 // Joints in the scan's own units (head +z, tail -z, y up, ~12 long). Names follow makeProcRig:
 // spine001.. (body / neck), face (head), spine.004 = lower jaw, tail001.., thigh/shin/foot L|R.
@@ -3167,236 +3144,7 @@ function buildRexMouth(bones) {
   row(bones.spine004, true);
 }
 
-const _rv = new THREE.Vector3(), _rv2 = new THREE.Vector3(), _re = new THREE.Euler();
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const approach = (cur, tgt, k, dt) => cur + (tgt - cur) * Math.min(1, dt * k);
-function initRaptor(inst, model) {
-  const B = {};
-  model.traverse((o) => { if (o.isBone && o.name.startsWith('rap_')) B[o.name.slice(4)] = o; });
-  if (!B.pelvis) return null;
-  inst.obj.updateMatrixWorld(true);
-  const toHolder = (b) => inst.obj.worldToLocal(b.getWorldPosition(new THREE.Vector3()));
-  const r = { B, rest: {}, feet: [], t: Math.random() * 10,
-    p: { crouch: 0.5, pitch: 0, roll: 0, twist: 0, snap: 0, reach: 0, lash: 0, rear: 0, hiss: 0, kick: [0, 0], tuck: 0 },
-    aim: new THREE.Vector3(), vel: new THREE.Vector3(), prev: null, air: 0 };
-  for (const k in B) r.rest[k] = B[k].position.clone();
-  const sag = (a, b) => { const d = B[b].position; return { len: Math.hypot(d.y, d.z), ang: Math.atan2(d.z, d.y) }; };
-  r.L1 = sag('thighL', 'shinL'); r.L2 = sag('shinL', 'footL');
-  r.headRest = toHolder(B.head);
-  r.unit = 1 / model.scale.x;                       // local cm per world unit (bones live under the scaled model)
-  ['L', 'R'].forEach((S, i) => {
-    const toe = toHolder(B['toe' + S]), ankle = toHolder(B['foot' + S]);
-    r.feet.push({ S, side: i ? -1 : 1, restToe: toe, ankleFromToe: ankle.clone().sub(toe), plant: null, step: null });
-  });
-  r.groundY = r.feet[0].restToe.y;
-  return r;
-}
-
-// Raptor body pose + feet for one frame. ctl: { pos, yaw, y (air), look: Vector3 world target }
-function poseRaptor(n, dt) {
-  const r = n.rap, B = r.B, P = r.p, o = n.obj;
-  r.t += dt;
-  const fwd = _rv.set(Math.sin(o.rotation.y), 0, Math.cos(o.rotation.y));
-  if (r.prev) r.vel.subVectors(o.position, r.prev).divideScalar(Math.max(dt, 1e-3)); else r.prev = new THREE.Vector3();
-  r.prev.copy(o.position);
-  const speed = Math.hypot(r.vel.x, r.vel.z);
-  const breath = Math.sin(r.t * 2.3) * 0.5 + 0.5;
-  // pelvis: crouch, rear up, lean into motion, bob with the steps
-  const bob = r.feet.some((f) => f.step) ? Math.sin(r.t * 18) * 0.8 : 0;
-  const crouch = P.crouch * (1 - P.rear);
-  B.pelvis.position.copy(r.rest.pelvis).add(_rv2.set(0, -crouch * 9 - P.tuck * 4 + bob, 0));
-  const fwdSpeed = r.vel.dot(fwd);
-  const pitch = P.pitch - P.rear * 0.32 + crouch * 0.12 + Math.max(-0.12, Math.min(0.15, fwdSpeed * 0.04));
-  B.pelvis.rotation.set(pitch, P.twist * 0.5, P.roll);
-  B.spine1.rotation.set(-P.rear * 0.15 + breath * 0.02, P.twist * 0.3, 0);
-  B.chest.rotation.set(-P.rear * 0.2 + P.snap * 0.15, P.twist * 0.3, 0);
-  // neck + head track the look target, snap forward on bites, rattle when hissing
-  o.updateMatrixWorld(true);
-  const d = o.worldToLocal(_rv2.copy(r.aim)).sub(r.headRest);
-  const yaw = Math.max(-0.9, Math.min(0.9, Math.atan2(d.x, d.z) - P.twist));
-  const pit = Math.max(-0.5, Math.min(0.6, Math.atan2(-d.y, Math.hypot(d.x, d.z)))) - pitch;
-  const hiss = P.hiss * Math.sin(r.t * 38) * 0.03;
-  B.neck1.rotation.set(0.35 + pit * 0.3 + P.snap * 0.55 - P.rear * 0.1 + crouch * 0.15, yaw * 0.3, 0);
-  B.neck2.rotation.set(pit * 0.3 - P.snap * 0.25, yaw * 0.35, hiss);
-  B.head.rotation.set(-0.3 + pit * 0.4 - P.snap * 0.35 - P.hiss * 0.12 + hiss, yaw * 0.35, 0);
-  // tail: counter-balance the body pitch, sway with the gait, lash when riled
-  for (let i = 1; i <= 5; i++) {
-    const b = B['tail' + i];
-    const sway = Math.sin(r.t * (2 + speed * 1.5) - i * 0.6) * (0.05 + speed * 0.03) + Math.sin(r.t * 9 - i * 0.9) * P.lash * 0.12;
-    b.rotation.set(-pitch * 0.25 + (i > 3 ? 0.04 : -0.02) + P.rear * 0.08, sway - P.twist * 0.15, 0);
-  }
-  // arms: tucked claws, reaching forward to grab
-  for (const S of ['L', 'R']) {
-    const s = S === 'L' ? 1 : -1;
-    B['arm' + S].rotation.set(-0.35 - P.reach * 0.9 + breath * 0.03, 0, s * (0.1 + P.reach * 0.15));
-    B['elbow' + S].rotation.set(-0.5 + P.reach * 0.35, 0, 0);
-    B['hand' + S].rotation.set(0.3 - P.reach * 0.5, 0, 0);
-  }
-  o.updateMatrixWorld(true);
-  // feet: planted on the ground, stepping when the body walks away from them (or tucked / kicking)
-  const air = o.position.y > 0.02;
-  r.feet.forEach((f, i) => {
-    const other = r.feet[1 - i];
-    const home = new THREE.Vector3(f.restToe.x, 0, f.restToe.z).applyAxisAngle(THREE.Object3D.DEFAULT_UP, o.rotation.y).add(o.position);
-    home.y = r.groundY;
-    home.addScaledVector(r.vel, 0.12).setY(r.groundY);
-    let toe;
-    const kick = P.kick[i];
-    if (air || kick > 0.01) {
-      // tucked in flight / sickle claw thrust forward
-      const lift = air ? 0.55 * P.tuck + 0.15 : 0;
-      const loc = f.restToe.clone().add(_rv2.set(0, lift + kick * 0.75, (air ? 0.25 * P.tuck : 0) + kick * 0.7));
-      toe = o.localToWorld(loc);
-      f.plant = null; f.step = null;
-    } else {
-      if (!f.plant) f.plant = home.clone().setY(r.groundY);
-      if (f.step) {
-        f.step.t += dt / f.step.dur;
-        const k = Math.min(1, f.step.t), e = k * k * (3 - 2 * k);
-        f.plant.lerpVectors(f.step.from, f.step.to, e);
-        f.plant.y = r.groundY + Math.sin(Math.PI * k) * f.step.lift;
-        if (k >= 1) { f.step = null; f.plant.y = r.groundY; }
-      } else if (!other.step) {
-        const far = Math.hypot(f.plant.x - home.x, f.plant.z - home.z);
-        if (far > 0.32 || (far > 0.06 && speed < 0.05 && (f.idleT = (f.idleT || 0) + dt) > 0.4)) {
-          f.idleT = 0;
-          f.step = { from: f.plant.clone(), to: home.clone().addScaledVector(r.vel, 0.1).setY(r.groundY), t: 0,
-            dur: Math.max(0.11, 0.24 - speed * 0.04), lift: 0.12 + Math.min(0.12, speed * 0.03) };
-        }
-      }
-      toe = f.plant.clone();
-    }
-    // ankle target from the toe (metatarsus kept at its rest angle), into pelvis space, then 2-bone IK
-    const ankleW = o.localToWorld(o.worldToLocal(toe.clone()).add(f.ankleFromToe));
-    const A = B.pelvis.worldToLocal(ankleW);
-    const H = B['thigh' + f.S].position;
-    const dy = A.y - H.y, dz = A.z - H.z, dx = A.x - H.x;
-    const L1 = r.L1.len, L2 = r.L2.len;
-    const D = Math.max(Math.abs(L1 - L2) + 1, Math.min(L1 + L2 - 0.5, Math.hypot(dy, dz)));
-    const phiD = Math.atan2(dz, dy);
-    const alpha = Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + D * D - L2 * L2) / (2 * L1 * D))));
-    const phiT = phiD - alpha;
-    const ky = L1 * Math.cos(phiT), kz = L1 * Math.sin(phiT);
-    const phiS = Math.atan2(dz - kz, dy - ky);
-    const th1 = wrapA(phiT - r.L1.ang);
-    const th2 = wrapA(phiS - r.L2.ang - th1);
-    const roll = Math.max(-0.4, Math.min(0.4, Math.atan2(dx - 3 * f.side, -dy)));
-    B['thigh' + f.S].rotation.set(th1, 0, roll);
-    B['shin' + f.S].rotation.set(th2, 0, -roll * 0.5);
-    B['foot' + f.S].rotation.set(-(th1 + th2) - pitch + kick * 0.6 - (air ? P.tuck * 0.5 : 0), 0, 0);
-    B['toe' + f.S].rotation.set(f.step ? -0.3 * Math.sin(Math.PI * Math.min(1, f.step.t)) : 0, 0, 0);
-  });
-}
-
-// Duel choreography for a pair (cfg.duel shared, cfg.side 0/1); runs once per frame from side 0
-function updateRaptorDuel(a, b, dt) {
-  const c = a.cfg;
-  const D = a.duelState || (a.duelState = {
-    C: new THREE.Vector3((c.x[0] + c.x[1]) / 2, 0, (c.z[0] + c.z[1]) / 2), Ct: null,
-    ang: Math.random() * 6.28, spin: 0.5, sep: 3.7, act: 'circle', t: 0, dur: 2.5, atk: 0, u: [0, 0], y: [0, 0], vy: [0, 0], hitT: -1
-  });
-  D.t += dt;
-  const R = [a, b];
-  const atk = R[D.atk], def = R[1 - D.atk];
-  const pA = atk.rap.p, pD = def.rap.p;
-  const k = D.t / D.dur;
-  const ease = (x) => x * x * (3 - 2 * x);
-  // reset the per-frame pose targets toward a wary crouch
-  for (const n of R) {
-    const p = n.rap.p;
-    p.crouch = approach(p.crouch, 0.65, 4, dt); p.rear = approach(p.rear, 0, 5, dt); p.snap = approach(p.snap, 0, 9, dt);
-    p.reach = approach(p.reach, 0.15, 5, dt); p.pitch = approach(p.pitch, 0, 5, dt); p.roll = approach(p.roll, 0, 5, dt);
-    p.twist = approach(p.twist, 0, 4, dt); p.lash = approach(p.lash, 0.3, 2, dt); p.hiss = approach(p.hiss, 0, 3, dt);
-    p.tuck = approach(p.tuck, 0, 6, dt); p.kick[0] = approach(p.kick[0], 0, 10, dt); p.kick[1] = approach(p.kick[1], 0, 10, dt);
-  }
-  const ui = D.atk, vi = 1 - D.atk;
-  const next = () => {
-    D.t = 0;
-    if (D.act !== 'circle') { D.act = 'circle'; D.dur = 1.8 + Math.random() * 2.2; D.spin = (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.35);
-      D.Ct = new THREE.Vector3(c.x[0] + Math.random() * (c.x[1] - c.x[0]), 0, c.z[0] + Math.random() * (c.z[1] - c.z[0])); return; }
-    D.atk = Math.random() < 0.5 ? 0 : 1;
-    const roll = Math.random();
-    D.act = roll < 0.2 ? 'feint' : roll < 0.45 ? 'bite' : roll < 0.68 ? 'kick' : 'leap';
-    D.dur = { feint: 0.9, bite: 1.1, kick: 1.3, leap: 3.4 }[D.act];
-    D.hitT = -1;
-  };
-  switch (D.act) {
-    case 'circle': {
-      D.ang += D.spin * dt;
-      if (D.Ct) D.C.lerp(D.Ct, Math.min(1, dt * 0.35));
-      D.sep = approach(D.sep, 3.7, 2, dt);
-      D.u[0] = approach(D.u[0], 0, 3, dt); D.u[1] = approach(D.u[1], 0, 3, dt);
-      for (const n of R) { n.rap.p.hiss = 0.5 + 0.5 * Math.sin(n.rap.t * 1.3); n.rap.p.lash = 0.6; n.rap.p.snap = Math.max(n.rap.p.snap, Math.max(0, Math.sin(n.rap.t * 2.1) - 0.85) * 2); }
-      break;
-    }
-    case 'feint': {   // quick dart in and out; the other rears back, snapping
-      const s = Math.sin(Math.PI * Math.min(1, k * 1.3));
-      D.u[ui] = s * 0.7; pA.snap = s; pA.crouch = 0.8;
-      pD.rear = s * 0.7; pD.hiss = 1; pD.snap = s * 0.5; D.u[vi] = approach(D.u[vi], -0.25 * s, 8, dt);
-      break;
-    }
-    case 'bite': {    // dash, head thrust at the neck; defender flinches, twisting away
-      const dash = k < 0.35 ? ease(k / 0.35) : 1 - ease(Math.min(1, (k - 0.55) / 0.45)) * 0.9;
-      D.u[ui] = dash * 1.15; pA.snap = k > 0.2 && k < 0.6 ? 1 : 0; pA.crouch = 0.85; pA.reach = 0.8;
-      if (k > 0.32 && D.hitT < 0) D.hitT = D.t;
-      if (D.hitT >= 0) { const h = Math.exp(-(D.t - D.hitT) * 5); pD.twist = 0.5 * h; pD.roll = 0.15 * h; pD.rear = 0.4 * h; D.u[vi] = approach(D.u[vi], -0.4, 6, dt); pD.hiss = 1; }
-      break;
-    }
-    case 'kick': {    // rear back on one leg, sickle claw thrust; defender knocked back
-      const kk = k < 0.3 ? 0 : k < 0.5 ? ease((k - 0.3) / 0.2) : 1 - ease(Math.min(1, (k - 0.5) / 0.35));
-      pA.rear = 0.6 * (k < 0.75 ? 1 : 1 - (k - 0.75) / 0.25); pA.kick[0] = kk; pA.reach = 0.6; pA.lash = 1;
-      D.u[ui] = approach(D.u[ui], 0.55, 4, dt);
-      if (k > 0.45 && D.hitT < 0) D.hitT = D.t;
-      if (D.hitT >= 0) { const h = Math.exp(-(D.t - D.hitT) * 4); pD.pitch = -0.35 * h; pD.rear = 0.5 * h; D.u[vi] = approach(D.u[vi], -0.9, 5, dt); pD.hiss = 1; }
-      if (k > 0.85) D.u[ui] = approach(D.u[ui], 0, 3, dt);
-      break;
-    }
-    case 'leap': {    // crouch, spring through the air feet first, crash into a rearing grapple, break off
-      const t = D.t;
-      if (t < 0.35) { pA.crouch = 1; pA.tuck = 0.3; pA.lash = 1; pA.hiss = 1; }
-      else if (t < 0.9) {
-        const f = (t - 0.35) / 0.55;
-        D.u[ui] = ease(f) * (D.sep - 2.5);
-        D.y[ui] = Math.sin(Math.PI * f) * 0.85;
-        pA.tuck = 1; pA.reach = 1; pA.snap = f > 0.6 ? 1 : 0;
-        pD.rear = approach(pD.rear, 0.5, 6, dt); pD.hiss = 1; pD.reach = 0.7;
-      } else if (t < 2.6) {
-        if (D.hitT < 0) { D.hitT = t; D.y[ui] = 0; }
-        const g = t - 0.9;
-        D.y[ui] = 0;
-        // locked together: both reared, shoving to and fro, heads snapping in turn
-        const shove = Math.sin(g * 3.2) * 0.18;
-        D.u[ui] = approach(D.u[ui], D.sep - 2.5 + shove - 0.2 * Math.min(1, g * 2), 6, dt);
-        D.u[vi] = approach(D.u[vi], -0.2 * Math.min(1, g * 2) - shove * 0.6, 6, dt);
-        for (const [n, ph] of [[atk, 0], [def, Math.PI]]) {
-          const p = n.rap.p;
-          p.rear = 0.6; p.reach = 1; p.lash = 1; p.crouch = 0.35;
-          p.snap = Math.max(0, Math.sin(g * 6.5 + ph)) ; p.twist = Math.sin(g * 2.6 + ph) * 0.35; p.roll = Math.sin(g * 3.2 + ph) * 0.1;
-        }
-      } else {          // both hop back apart
-        const f = Math.min(1, (t - 2.6) / 0.6);
-        D.u[ui] = approach(D.u[ui], 0, 5, dt); D.u[vi] = approach(D.u[vi], 0, 5, dt);
-        for (const p of [pA, pD]) { p.hiss = 1; p.crouch = 0.8; }
-        D.y[0] = D.y[1] = Math.sin(Math.PI * f) * 0.12 * (f < 1 ? 1 : 0);
-      }
-      break;
-    }
-  }
-  if (D.t >= D.dur) { D.y[0] = D.y[1] = 0; next(); }
-  // place the pair: face each other across the centre, u = advance toward the rival
-  const dir = _rv.set(Math.cos(D.ang), 0, Math.sin(D.ang));
-  R.forEach((n, i) => {
-    const s = i ? -1 : 1;
-    const o = n.obj;
-    o.position.set(D.C.x + dir.x * s * (D.sep / 2 - D.u[i]), D.y[i], D.C.z + dir.z * s * (D.sep / 2 - D.u[i]));
-    o.rotation.y = Math.atan2(-dir.x * s, -dir.z * s);
-  });
-  R.forEach((n, i) => {
-    const rival = R[1 - i];
-    rival.rap.B.neck2.getWorldPosition(n.rap.aim);
-    poseRaptor(n, dt);
-  });
-}
 
 // Procedural skeletal animation for rigs shipped without clips (T-rex): walk cycle, tail sway,
 // breathing and periodic roars, layered on the rest pose.
@@ -3788,6 +3536,175 @@ function updateGraze(n, dt) {
   }
 }
 
+// ---- Playmates (Raptor Ridge) --------------------------------------------------------------------
+// Two dinosaurs (same cfg.play) playing tag on the valley floor beyond the fence. One runs, the other
+// chases; a catch swaps the roles. Every so often they break off, pull up well apart, face the fight
+// and roar / taunt / snap, then start again. They keep to a band beyond the fence that is always in
+// view (it turns with the sidesteps and widens with the screen), run round the outside of the fence
+// to get back into it, never overlap and never stand nose to nose.
+const PLAY_NEAR = 18.5, PLAY_FAR = 31;     // band depth behind the fight line (fight frame, m)
+const PLAY_RING = FENCE_R + 3.2;           // never closer to the arena centre than this
+function playCam() { return grazeLocal(camera.position.x, camera.position.z); }
+function playHalfW(cam, lz) {               // usable half width of the view at depth lz
+  const hf = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect);
+  return Math.max(3, Math.min(22, Math.tan(hf) * (cam.z - lz) * 0.8 - 2.2));
+}
+function playIn(L, cam, m = 0) {
+  return L.z <= -PLAY_NEAR + m && L.z >= -PLAY_FAR - m && Math.abs(L.x - cam.x) <= playHalfW(cam, L.z) + m;
+}
+function playDist(a, b) { return Math.hypot(a.obj.position.x - b.obj.position.x, a.obj.position.z - b.obj.position.z); }
+function playGap(a, b) { return (a.def.size + b.def.size) * 0.34; }   // bodies never closer than this
+// a spot in the band, a run away from p (and away from `from`, the chaser, when given)
+function playPick(n, cam, from, minRun = 6) {
+  const p = n.obj.position, c = Math.cos(arenaYawShown), s = Math.sin(arenaYawShown);
+  let best = null, bestS = -1e9;
+  for (let i = 0; i < 30; i++) {
+    const lz = -PLAY_NEAR - 0.5 - Math.random() * (PLAY_FAR - PLAY_NEAR - 1);
+    const hw = playHalfW(cam, lz);
+    const lx = cam.x + (Math.random() * 2 - 1) * hw;
+    const x = lx * c + lz * s, z = -lx * s + lz * c;
+    const run = Math.hypot(x - p.x, z - p.z);
+    let sc = -Math.abs(run - (minRun + 5)) * 0.3 + Math.random() * 1.5;
+    if (run < minRun) sc -= 20;
+    if (from) {
+      const fx = from.obj.position.x, fz = from.obj.position.z;
+      sc += Math.min(14, Math.hypot(x - fx, z - fz)) * 0.8;
+      // don't run back past the chaser
+      const ax = x - p.x, az = z - p.z, bx = fx - p.x, bz = fz - p.z;
+      const t = Math.max(0, Math.min(1, (bx * ax + bz * az) / Math.max(1e-3, ax * ax + az * az)));
+      if (Math.hypot(p.x + ax * t - fx, p.z + az * t - fz) < playGap(n, from) + 2) sc -= 12;
+    }
+    if (sc > bestS) { bestS = sc; best = { x, z }; }
+  }
+  n.play.tx = best.x; n.play.tz = best.z;
+}
+function playLoop(n, name) {
+  const a = n.actions[name];
+  if (!a) return;
+  a.setLoop(THREE.LoopRepeat, Infinity); a.clampWhenFinished = false;
+  playAnim(n, name);
+}
+function playAct(n, name) {
+  const a = n.actions[name];
+  if (!a) return 0;
+  if (name === n.def.anim || name === n.def.idleAlt) { playLoop(n, name); return name === n.def.anim ? 2.5 + Math.random() * 2 : a.getClip().duration; }
+  a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; a.timeScale = 1;
+  if (n.current === a) { a.reset(); a.play(); } else playAnim(n, name);
+  if (name === n.def.roarClip && typeof SoundFX !== 'undefined' && SoundFX.playDinoRoar) SoundFX.playDinoRoar(0.28);
+  return a.getClip().duration;
+}
+function updatePlayPair(P, dt) {
+  const cam = playCam();
+  P.t -= dt; P.tagCd -= dt;
+  const out = P.m.some((n) => !playIn(grazeLocal(n.obj.position.x, n.obj.position.z), cam, 3));
+  if (P.phase !== 'chase' && out) { P.phase = 'chase'; P.t = 6 + Math.random() * 4; P.m.forEach((n) => { n.play.act = 0; }); }
+  if (P.phase === 'chase') {
+    const run = P.runner, ch = P.chaser, Rr = run.play, Rc = ch.play;
+    const d = playDist(run, ch);
+    const tl = grazeLocal(Rr.tx, Rr.tz);
+    // the runner keeps going: a fresh spot when it gets there, when the view moved on, or when the
+    // chaser is on its heels and the spot is the wrong way
+    if (Rr.reached || !playIn(tl, cam) || (d < playGap(run, ch) + 3 && Math.hypot(Rr.tx - ch.obj.position.x, Rr.tz - ch.obj.position.z) < d)) { playPick(run, cam, ch); Rr.reached = false; }
+    Rr.speed = run.def.playV; Rr.stop = false;
+    // the chaser aims a little ahead of the runner; it never pushes into it
+    const rv = run.play.v * 0.6;
+    Rc.tx = run.obj.position.x + Math.sin(run.obj.rotation.y) * rv; Rc.tz = run.obj.position.z + Math.cos(run.obj.rotation.y) * rv;
+    Rc.speed = d < playGap(run, ch) + 1.5 ? Math.min(ch.def.playV, Rr.v) : ch.def.playV; Rc.stop = false;
+    // tag: caught -> roles swap, the new runner breaks away
+    if (d < playGap(run, ch) + 1.2 && P.tagCd <= 0) { P.runner = ch; P.chaser = run; P.tagCd = 3; playPick(ch, cam, run, 7); }
+    if (P.t <= 0) {
+      // pull up apart: the runner stops at its spot, the chaser well short of it
+      P.phase = 'settle'; P.t = 6;
+      Rr.stop = true; Rc.stop = true; Rr.reached = false; Rc.reached = false;
+      if (Math.hypot(Rr.tx - ch.obj.position.x, Rr.tz - ch.obj.position.z) > playGap(run, ch) + 5) { Rc.tx = ch.obj.position.x + Math.sin(ch.obj.rotation.y) * 2; Rc.tz = ch.obj.position.z + Math.cos(ch.obj.rotation.y) * 2; }
+      else playPick(ch, cam, run, 4);
+      Rr.speed = Math.min(5, run.def.walkV * 1.2); Rc.speed = Math.min(5, ch.def.walkV * 1.2);
+    }
+  } else if (P.phase === 'settle') {
+    if (P.m.every((n) => n.play.reached) || P.t <= 0) {
+      P.phase = 'act'; P.t = 0;
+      for (const n of P.m) {
+        // face the fight (each a little off to its own side), then play
+        n.play.face = Math.atan2(-n.obj.position.x, -n.obj.position.z) + (Math.random() * 2 - 1) * 0.5;
+        n.play.act = 0.7 + Math.random() * 0.8;   // turn first
+        P.t = Math.max(P.t, n.play.act + 4);
+      }
+    }
+  } else if (P.phase === 'act') {
+    for (const n of P.m) {
+      const R = n.play;
+      if (R.act > 0) { R.act -= dt; if (R.act <= 0) { const acts = n.def.acts; const dur = playAct(n, acts[Math.floor(Math.random() * acts.length)]); R.actEnd = dur; P.t = Math.max(P.t, dur + 0.6); } }
+      else if (R.actEnd !== undefined) { R.actEnd -= dt; if (R.actEnd <= 0) { R.actEnd = undefined; playLoop(n, n.def.anim); } }
+    }
+    if (P.t <= 0) {
+      P.phase = 'chase'; P.t = 7 + Math.random() * 6; P.tagCd = 2;
+      if (Math.random() < 0.55) { const r = P.runner; P.runner = P.chaser; P.chaser = r; }
+      P.m.forEach((n) => { n.play.face = undefined; n.play.actEnd = undefined; n.play.reached = false; });
+      playPick(P.runner, cam, P.chaser, 7);
+    }
+  }
+}
+function updatePlay(n, dt) {
+  const o = n.obj, d = n.def, p = o.position;
+  const R = n.play || (n.play = { tx: p.x, tz: p.z, v: 0, speed: 0, stop: false, reached: false });
+  if (!n.pair) {
+    const m = npcs.filter((q) => q.cfg.mode === 'play' && q.cfg.play === n.cfg.play && q.obj);
+    if (m.length < 2) return;
+    const P = { m: m.slice(0, 2), phase: 'chase', t: 8 + Math.random() * 4, tagCd: 2 };
+    P.runner = P.m[0]; P.chaser = P.m[1];
+    P.m.forEach((q) => { q.pair = P; q.play = q.play || { tx: q.obj.position.x, tz: q.obj.position.z, v: 0, speed: 0, stop: false, reached: true }; });
+  }
+  const P = n.pair;
+  if (P.m[0] === n) updatePlayPair(P, dt);
+  if (!P.m.includes(n)) return;
+  const mate = P.m[0] === n ? P.m[1] : P.m[0];
+  const acting = P.phase === 'act';
+  let vGoal = 0;
+  const turn = d.size > 5 ? 2.2 : 4.2;
+  if (acting) {
+    if (R.face !== undefined) {
+      let dr = R.face - o.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr));
+      o.rotation.y += Math.max(-turn * 0.6 * dt, Math.min(turn * 0.6 * dt, dr));
+    }
+  } else {
+    let dx = R.tx - p.x, dz = R.tz - p.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < (R.stop ? 0.8 : 2.5)) R.reached = true;
+    // round the outside of the fence: never cut across the arena
+    const rr = Math.hypot(p.x, p.z);
+    if (rr < PLAY_RING + 5) {
+      const ux = p.x / rr, uz = p.z / rr;
+      const t = Math.max(0, Math.min(1, -(p.x * dx + p.z * dz) / Math.max(1e-3, dist * dist)));
+      if (Math.hypot(p.x + dx * t, p.z + dz * t) < PLAY_RING) {
+        const side = Math.sign(ux * dz - uz * dx) || 1;        // tangent toward the target's side
+        dx = -uz * side * 10 + ux * 2; dz = ux * side * 10 + uz * 2;
+      }
+    }
+    if (!(R.reached && R.stop)) {
+      let dr = Math.atan2(dx, dz) - o.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr));
+      o.rotation.y += Math.max(-turn * dt, Math.min(turn * dt, dr));
+      vGoal = R.speed * Math.max(0.2, Math.cos(dr)) * (R.stop ? Math.min(1, dist / 3) : 1);
+    }
+  }
+  const acc = d.size > 5 ? 4.5 : 9;
+  R.v += Math.max(-acc * 1.4 * dt, Math.min(acc * dt, vGoal - R.v));
+  if (R.v < 0) R.v = 0;
+  p.x += Math.sin(o.rotation.y) * R.v * dt;
+  p.z += Math.cos(o.rotation.y) * R.v * dt;
+  // hard bodies, and outside the fence
+  const ex = p.x - mate.obj.position.x, ez = p.z - mate.obj.position.z, de = Math.hypot(ex, ez), gap = playGap(n, mate);
+  if (de > 1e-3 && de < gap) { const k = (gap - de) / de * 0.5; p.x += ex * k; p.z += ez * k; }
+  const r2 = Math.hypot(p.x, p.z);
+  if (r2 < PLAY_RING) { p.x *= PLAY_RING / r2; p.z *= PLAY_RING / r2; }
+  if (n.mixer && !(acting && (R.act <= 0 || R.actEnd !== undefined))) {
+    const moving = R.v > 0.25;
+    const run = moving && R.v > (d.walkV + d.runV) * 0.5;
+    const want = moving ? (run ? d.runAnim : d.moveAnim) : d.anim;
+    playLoop(n, want);
+    if (n.current) n.current.timeScale = moving ? Math.max(0.55, Math.min(2.3, R.v / (run && d.runAnim !== d.moveAnim ? d.runV : d.walkV))) : 1;
+  }
+}
+
 // ---- Grizzly (Raptor Ridge) ----------------------------------------------------------------------
 // The roam walker moves it; this picks its clips. Stopped a while, it may lie down (clip once, held
 // on its last frame) and later get up (the same clip backwards), or roar. While lying / rising /
@@ -4057,11 +3974,11 @@ function updateNPCs(dt) {
     n.t += dt;
     n._dt = dt;
     if (n.rig) updateProcRig(n, dt, c.mode === 'roam' ? (n.moveK || 0) : c.mode === 'patrol' && !n.roaring);
-    if (c.mode === 'duel') {
-      if (c.side === 0 && n.rap) { const mate = npcs.find((m) => m !== n && m.cfg.duel === c.duel); if (mate && mate.rap) updateRaptorDuel(n, mate, dt); }
-    } else if (c.mode === 'roam') {
+    if (c.mode === 'roam') {
       if (n.def.bear) bearHold(n, dt);
       updateRoam(n, dt);
+    } else if (c.mode === 'play') {
+      updatePlay(n, dt);
     } else if (c.mode === 'graze') {
       updateGraze(n, dt);
     } else if (c.mode === 'patrol') {
@@ -4900,6 +4817,28 @@ window.Stage3D = {
       rows.push(z + ': ' + row.join(' '));
     }
     return rows;
+  },
+  // play-mode dinos: position (world + fight frame), speed, clip, pair phase and role, on-screen ndc
+  playmates() { return npcs.filter((n) => n.cfg.mode === 'play').map((n) => { const v = n.obj.position.clone(); v.y += n.def.size * 0.25; v.project(camera); const L = grazeLocal(n.obj.position.x, n.obj.position.z); return { t: n.cfg.type, x: +n.obj.position.x.toFixed(1), z: +n.obj.position.z.toFixed(1), lx: +L.x.toFixed(1), lz: +L.z.toFixed(1), v: n.play ? +n.play.v.toFixed(2) : 0, a: n.current ? n.current.getClip().name : '', ts: n.current ? +n.current.timeScale.toFixed(2) : 0, ph: n.pair ? n.pair.phase : '', role: n.pair ? (n.pair.runner === n ? 'run' : 'chase') : '', ndc: [+v.x.toFixed(2), +v.y.toFixed(2)], gap: n.pair ? +playDist(n.pair.m[0], n.pair.m[1]).toFixed(1) : 0 }; }); },
+  // ground speed a clip is authored for: the planted (lowest) foot's backward speed, median over the cycle
+  clipSpeed(type, clip) {
+    const n = npcs.find((q) => q.cfg.type === type); if (!n) return null;
+    const act = n.actions[clip]; if (!act) return null;
+    const feet = []; n.obj.traverse((o) => { if (o.isBone && /foot|toe|ankle|paw/i.test(o.name)) feet.push(o); });
+    const mx = new THREE.AnimationMixer(n.obj.children[0].children[0]); const a2 = mx.clipAction(act.getClip()); a2.play();
+    const saved = n.mixer; n.mixer.stopAllAction();
+    const T = act.getClip().duration, N = 60, vs = [], v = new THREE.Vector3(), inv = new THREE.Matrix4();
+    let prev = null;
+    for (let i = 0; i <= N; i++) {
+      mx.setTime(T * i / N); n.obj.updateMatrixWorld(true); inv.copy(n.obj.matrixWorld).invert();
+      const pts = feet.map((f) => f.getWorldPosition(v.clone()).applyMatrix4(inv));
+      let lo = 0; pts.forEach((q, k) => { if (q.y < pts[lo].y) lo = k; });
+      if (prev) vs.push(-(pts[lo].z - prev[lo].z) / (T / N));
+      prev = pts;
+    }
+    vs.sort((x, y) => x - y);
+    saved.stopAllAction(); playAnim(n, n.def.anim); n.current = null; playAnim(n, n.def.anim);
+    return { feet: feet.map((f) => f.name), median: +vs[Math.floor(vs.length / 2)].toFixed(2), q75: +vs[Math.floor(vs.length * 0.75)].toFixed(2), T };
   },
   herd(i, x, z) { if (i !== undefined) { const a = npcs.filter((n) => n.cfg.mode === 'graze')[i]; if (a) { a.obj.position.x = x; a.obj.position.z = z; } } return npcs.filter((n) => n.cfg.mode === 'graze' || n.cfg.type === 'knight' || n.cfg.type === 'labrador' || n.cfg.type === 'bear').map((n) => ({ ndc: (() => { const v = n.obj.position.clone(); v.y += 1; v.project(camera); return [+v.x.toFixed(2), +v.y.toFixed(2)]; })(), b: n.bear ? n.bear.mode : '', f: n.roam ? !!n.roam.follow : null, rt: n.roam ? +n.roam.t.toFixed(1) : null, rs: n.roam ? n.roam.state : '', t: n.cfg.type, x: +n.obj.position.x.toFixed(2), z: +n.obj.position.z.toFixed(2), st: n.graze ? n.graze.state + (n.graze.run ? '/run' : '') : '', a: n.current ? n.current.getClip().name : '' })); },
   debugFollow(type) { debugFollow = type || null; const n = npcs.find((q) => q.cfg.type === type); return n ? { dir: n.dir, x: +n.obj.position.x.toFixed(1) } : null; }
