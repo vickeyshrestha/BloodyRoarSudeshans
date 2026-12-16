@@ -292,7 +292,12 @@
         // Vickey: always the full 3-hit branching chain - the 3rd press picks the finisher
         // (human: kick = Hurricane Kick, punch = Rising Dragon; panther: punch = Tornado Claw, kick = Soaring Kick)
         const opener = () => (Math.random() < 0.5 ? 'punch' : 'kick');
-        m.string = [opener(), opener(), Math.random() < 0.5 ? 'punch' : 'kick'];
+        // signature finishers the CPU leans on (the 3rd press is a punch 9 times in 10):
+        // Beemal's human Blaze, Suwas's beast Screw, Sarin's beast Volley
+        const id = cpu.data.id;
+        const fav = (!cpu.isBeast && id === 'beemal') || (cpu.isBeast && (id === 'suwas' || id === 'sarin'));
+        const third = fav ? (Math.random() < 0.9 ? 'punch' : 'kick') : (Math.random() < 0.5 ? 'punch' : 'kick');
+        m.string = [opener(), opener(), third];
         m.stringHits = 0; m.nextT = 0;
         go(beast ? S.BEAST : S.PRESSURE, 160);
         return;

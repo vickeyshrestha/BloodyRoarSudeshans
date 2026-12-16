@@ -2596,11 +2596,11 @@
   }
 
   function buildArcadeLadder(playerFighter) {
-    // 10-stage ladder. Stage 1: Sunmaya or Suwas at random (never the player's own fighter).
+    // 10-stage ladder. Stage 1: Sunmaya, Suwas, Munna, Sarin or Beemal at random (never the player's own fighter).
     // Stages 2-9: shuffled roster without Vickey, no mirror matches and no repeats. Stage 10: Vickey,
     // the Final Boss - he appears nowhere else in the ladder (a mirror only when the player is Vickey).
     const boss = getFighterById('vickey');
-    const openers = ['sunmaya', 'suwas'].filter((id) => id !== playerFighter.id).map(getFighterById).filter(Boolean);
+    const openers = ['sunmaya', 'suwas', 'munna', 'sarin', 'beemal'].filter((id) => id !== playerFighter.id).map(getFighterById).filter(Boolean);
     const first = openers[Math.floor(Math.random() * openers.length)];
     const pool = shuffleArray(FIGHTERS.filter((f) => f.id !== playerFighter.id && f.id !== 'vickey' && f !== first));
     const middle = [];
