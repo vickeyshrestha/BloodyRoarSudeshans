@@ -3,8 +3,94 @@
 // run_worker_first in wrangler.jsonc): it fetches the asset and streams back just the asked-for bytes.
 import SIZES from './sizes.json';   // replaced with the real video sizes by deploy-pages.mjs
 
+// ---------------------------------------------------------------------------------------------------
+// Invite-only browser version: the front page ('/', '/index.html' - see _routes.json) is served only to
+// browsers holding an invite cookie. An invite link (/?invite=CODE) sets it for a year. Codes live in the
+// Pages secret INVITE_CODES (comma-separated; change them to revoke). Setting BROWSER_PAUSED=1 shows
+// everyone a "temporarily at capacity" page instead. Every other file stays a plain (free) static asset.
+// ---------------------------------------------------------------------------------------------------
+const COOKIE = 'sr_invite';
+const SITE = 'https://sudeshans-roar-official.pages.dev';
+
+async function tokenFor(code) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('sudeshans-roar:' + code.trim().toLowerCase()));
+  return [...new Uint8Array(d)].slice(0, 16).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+async function validTokens(env) {
+  const codes = String(env.INVITE_CODES || '').split(',').map((c) => c.trim()).filter(Boolean);
+  return Promise.all(codes.map(tokenFor));
+}
+function cookieOf(req, name) {
+  const m = (req.headers.get('Cookie') || '').match(new RegExp('(?:^|;\\s*)' + name + '=([^;]+)'));
+  return m ? m[1] : '';
+}
+function page(kind, status) {
+  const busy = kind === 'busy';
+  const bad = kind === 'bad';
+  const title = busy ? 'Temporarily at capacity' : 'Private beta: invite only';
+  const body = busy
+    ? `<p>The browser version of Sudeshans Roar is busy right now, so we've paused new sessions for a little while to keep the game smooth for everyone already playing.</p>
+       <p>Please try again a bit later. In the meantime, the full game is free to download for Windows and macOS.</p>`
+    : `<p>The browser version of Sudeshans Roar is in private beta and open by invitation only.</p>
+       <p>If you received an invite link, open it directly, or enter your invite code below. Everyone can download the full game for Windows and macOS.</p>
+       <form method="get" action="/" autocomplete="off">
+         <input name="invite" placeholder="Invite code" aria-label="Invite code" required maxlength="64" />
+         <button type="submit">Enter</button>
+       </form>
+       ${bad ? '<p class="err">That invite code isn’t valid. Please check it and try again.</p>' : ''}`;
+  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Sudeshans Roar — ${title}</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:#0b0a0d;color:#efe6d2;font:17px/1.6 system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif}
+body{min-height:100vh;display:grid;place-items:center;padding:24px;box-sizing:border-box;
+background:linear-gradient(180deg,rgba(11,10,13,.7),rgba(11,10,13,.94)),url('/assets/title_art.webp') center/cover no-repeat fixed}
+.card{max-width:560px;width:100%;padding:clamp(24px,5vw,34px) clamp(18px,5vw,30px);border-radius:18px;background:rgba(14,12,17,.86);border:1px solid rgba(242,179,61,.25);box-shadow:0 30px 80px rgba(0,0,0,.6);text-align:center}
+.k{margin:0 0 8px;color:#f2b33d;font-size:12px;letter-spacing:5px;text-transform:uppercase;font-weight:700}
+h1{margin:0 0 16px;font:clamp(30px,6vw,44px)/1.05 Impact,'Arial Black',sans-serif;letter-spacing:2px;text-transform:uppercase}
+p{margin:0 0 14px;color:#d8cfbd}
+form{display:flex;gap:10px;margin:20px 0 6px}
+input{flex:1;min-width:0;padding:13px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:#141218;color:#fff;font:inherit}
+button,.btn{padding:13px 20px;border:0;border-radius:10px;cursor:pointer;color:#fff;font:16px/1 Impact,'Arial Black',sans-serif;letter-spacing:2px;text-transform:uppercase;text-decoration:none;
+background:linear-gradient(135deg,#e8432f,#d4301f 45%,#7a0f12);box-shadow:0 8px 24px rgba(212,48,31,.4)}
+.btn{display:inline-block;margin-top:10px;background:linear-gradient(135deg,#ffd27a,#f2b33d 45%,#b8892e);color:#1a1006}
+.err{color:#ff8a73}
+</style></head><body><main class="card">
+<p class="k">Sudeshans Roar · Browser edition</p><h1>${title}</h1>${body}
+<a class="btn" href="${SITE}/#download">Download the game</a>
+</main></body></html>`;
+  const h = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' };
+  if (busy) h['Retry-After'] = '1800';
+  return new Response(html, { status, headers: h });
+}
+
+async function gate(req, env) {
+  const url = new URL(req.url);
+  if (String(env.BROWSER_PAUSED || '') === '1') return page('busy', 503);
+  const tokens = await validTokens(env);
+  const code = url.searchParams.get('invite');
+  if (code !== null) {
+    const t = await tokenFor(code);
+    if (!tokens.includes(t)) return page('bad', 403);
+    url.searchParams.delete('invite');
+    return new Response(null, { status: 302, headers: {
+      Location: url.pathname === '/index.html' ? '/' + url.search : url.pathname + url.search,
+      'Set-Cookie': `${COOKIE}=${t}; Max-Age=31536000; Path=/; Secure; HttpOnly; SameSite=Lax`,
+      'Cache-Control': 'no-store'
+    } });
+  }
+  if (!tokens.includes(cookieOf(req, COOKIE))) return page('invite', 403);
+  const res = await env.ASSETS.fetch(req);
+  const out = new Response(res.body, res);
+  out.headers.set('Cache-Control', 'private, no-cache');
+  out.headers.set('Vary', 'Cookie');
+  return out;
+}
+
 export default {
   async fetch(req, env) {
+    const path = new URL(req.url).pathname;
+    if (path === '/' || path === '/index.html') return gate(req, env);
     const range = req.headers.get('Range');
     const fwd = new Headers(req.headers);
     if (range) { fwd.delete('Range'); fwd.delete('If-None-Match'); fwd.delete('If-Modified-Since'); fwd.delete('If-Range'); }

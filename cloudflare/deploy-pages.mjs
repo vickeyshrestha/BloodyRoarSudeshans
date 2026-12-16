@@ -37,7 +37,8 @@ const worker = readFileSync(join(root, 'cloudflare/worker.js'), 'utf8')
 writeFileSync(join(out, '_worker.js'), worker);
 // without a 404.html Pages answers every missing path with index.html (200): the game expects real 404s
 writeFileSync(join(out, '404.html'), '<!DOCTYPE html><title>Not found</title><p>Not found. <a href="/">Play Sudeshans Roar</a></p>');
-writeFileSync(join(out, '_routes.json'), JSON.stringify({ version: 1, include: ['/*.mp4'], exclude: [] }));
+writeFileSync(join(out, '_routes.json'), JSON.stringify({ version: 1, include: ['/*.mp4', '/', '/index.html'], exclude: [] }));
 console.log(`.cfpages: ${n} files, ${Object.keys(sizes).length} videos`);
 
-execSync('npx wrangler pages deploy . --project-name sudeshans-roar --branch main --commit-dirty=true', { cwd: out, stdio: 'inherit' });
+// --build-only: just build .cfpages/ (e.g. to test with `wrangler pages dev .cfpages`)
+if (!process.argv.includes('--build-only')) execSync('npx wrangler pages deploy . --project-name sudeshans-roar --branch main --commit-dirty=true', { cwd: out, stdio: 'inherit' });
