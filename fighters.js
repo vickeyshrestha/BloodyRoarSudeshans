@@ -247,6 +247,7 @@ const FIGHTERS = [
   {
     id: 'sunil',
     name: 'Sunil Thapa',
+    guardWalk: { human: true, beast: true },   // walk keeps the guard up: only the legs stride
     beastName: 'Billaa - The Weird Cat',
     // Billaa beast: 14-pose photoreal shadow-cat sheet + 8 rising-kick poses. Beast chain (confirmed
     // contact): any 3rd strike, punch or kick, fires the Skyclaw Ascent - a crouch, then 5 rising high
@@ -280,6 +281,7 @@ const FIGHTERS = [
   {
     id: 'beemal',
     name: 'Beemal K.C.',
+    guardWalk: { human: true },   // walk keeps the guard up: only the legs stride
     beastName: 'Saadhu The Monk',
     // Saffron monk beast: 14-pose beast sheet + 8 Kung Fu combo poses. Beast chain (confirmed contact):
     // any 3rd strike, punch or kick, fires the 5-hit Kung Fu Combo - palm thrust, spinning backfist,
@@ -413,6 +415,7 @@ const FIGHTERS = [
   {
     id: 'sarin',
     name: 'Sarin Rajkarnikar',
+    guardWalk: { human: true },   // walk keeps the guard up: only the legs stride
     beastName: 'Gunslinger Rooster',
     // Human: photo-real 14-pose sheet + 8 Whirlwind Rush poses. Human chain (confirmed contact,
     // standing / jump strikes; crouching strikes never count): ANY 3rd strike, punch or kick, fires
@@ -448,6 +451,7 @@ const FIGHTERS = [
   {
     id: 'anita',
     name: 'Anita Galami',
+    guardWalk: { human: true },   // walk keeps the guard up: only the legs stride
     beastName: 'Kangaroo',
     // Human: photo-real 14-pose sheet (military tactical kit) + 8 Boot Snare poses. Human chain
     // (confirmed contact; crouching strikes never count): a 3rd strike that is a KICK fires the Boot
