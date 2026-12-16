@@ -1,0 +1,40 @@
+name: Stable download names
+
+# After each desktop release, attach copies of the installers without the version in their names, so a
+# fixed link always serves the newest one (used by the official website's download buttons):
+#   https://github.com/<repo>/releases/latest/download/BloodyRoarSudeshans-Windows-Setup.exe
+#   https://github.com/<repo>/releases/latest/download/BloodyRoarSudeshans-Windows-Portable.exe
+#   https://github.com/<repo>/releases/latest/download/BloodyRoarSudeshans-macOS.dmg
+# The versioned files stay as they are: the in-game auto updater asks for those.
+on:
+  workflow_run:
+    workflows: ['Desktop builds']
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to add the copies to (e.g. v1.0.11)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  copy:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'v'))
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
+    steps:
+      - name: Copy the installers under version-free names
+        run: |
+          set -e
+          mkdir work && cd work
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" \
+            -p 'BloodyRoarSudeshans-*.*.*-Windows-Setup.exe' \
+            -p 'BloodyRoarSudeshans-*.*.*-Windows-Portable.exe' \
+            -p 'BloodyRoarSudeshans-*.*.*-macOS.dmg'
+          for f in *; do mv "$f" "$(echo "$f" | sed -E 's/-[0-9]+(\.[0-9]+)+-/-/')"; done
+          ls -la
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber *
