@@ -91,8 +91,9 @@ const NPC = {
   // rigged old fisherman (same everyday idles): ambles about behind the fence
   fisherman: { file: IS_MOBILE ? 'fisherman_md.glb' : 'fisherman_hd.glb', fwd: 'z', size: 1.76, pbr: true, anim: 'km_idle_relaxed', idleAlt: 'standing_relax', moveAnim: 'walk', walkV: 1.3,
     acts: ['look_around', 'fold_arms', 'scratch', 'warm_up', 'laugh_01', 'wait', 'agree', 'idle_contrapposto'] },
-  // rigged space marine (own walk / run; Bento soldier idles retargeted): Las Vegas, behind the fence
-  spaceMarine: { file: IS_MOBILE ? 'spacemarine_md.glb' : 'spacemarine_hd.glb', fwd: 'z', size: 1.85, pbr: true, anim: 'km_warrior_idle_b_inplace', idleAlt: 'km_idle_relaxed', moveAnim: 'walk', walkV: 1.4, runAnim: 'run', runV: 4.4,
+  // rigged space marine (own walk / run; Bento soldier idles retargeted): Las Vegas, inside the fence. 45%
+  // larger than life-size (1.85 -> 2.68 m; walk / run speeds scaled with the stride so the feet don't slide)
+  spaceMarine: { file: IS_MOBILE ? 'spacemarine_md.glb' : 'spacemarine_hd.glb', fwd: 'z', size: 2.68, pbr: true, planarShadow: true, anim: 'km_warrior_idle_b_inplace', idleAlt: 'km_idle_relaxed', moveAnim: 'walk', walkV: 2.03, runAnim: 'run', runV: 6.38,
     acts: ['km_salute_formal', 'look_around', 'km_rally_troops', 'fold_arms', 'warm_up', 'agree', 'km_victory'] },
   // rigged mummy (own walk / run; witch dark-magic clips retargeted): Bonegate Crypt, follows the view
   mummy: { file: IS_MOBILE ? 'mummy_md.glb' : 'mummy_hd.glb', fwd: 'z', size: 2.78, pbr: true, planarShadow: true, anim: 'km_idle_breathe', idleAlt: 'km_idle_look_around', moveAnim: 'walk', walkV: 1.95, runAnim: 'run', runV: 6.3,
@@ -144,11 +145,14 @@ const STAGES = [
     floor: { proc: 'concrete', ground: '#3a3a3e', size: [42, 50] }, edge: 'neon',   // deep enough to reach under the Welcome sign
     pano: { file: 'las_vegas', rot: 0.15, shift: -0.04, zoom: 1.25, sunU: 0.72, ground: false }, 
     props: [
-      { file: 'vegas.glb', fit: ['y', 13], pos: [12.5, 0, -26], rotY: -Math.PI / 2 - 0.5, ground: 0.0 }
+      { file: 'vegas.glb', fit: ['y', 13], pos: [12.5, 0, -26], rotY: -Math.PI / 2 - 0.5, ground: 0.0,
+        marquee: { mat: 'Board Material', axes: ['y', 'z'], bands: 22, speed: 1.4, period: 9, glow: 1.5 } }   // chasing bulbs
     ],
     lights: [['#ff2fd2', 3.2, [-6, 3.5, -4], 26], ['#20e3ff', 3.0, [6, 3.5, -5], 26], ['#ffd9a0', 2.6, [0, 6, 3], 30]],
     npcs: [
-      { type: 'spaceMarine', mode: 'roam', x: [-9, 9], z: [-16.8, -15.2], speed: 1.4, burst: 2.0, turn: 1.8, pause: [5, 11], look: 0.2, faceArena: true },   // walks, jogs, salutes
+      // inside the fence, behind the fight: keeps to the middle of the view (jogs back when it moves away),
+      // stopping to run through his clips; in front of the truck's lane (z -11)
+      { type: 'spaceMarine', mode: 'roam', x: [-2, 2], z: [-8.8, -8], speed: 2.0, turn: 1.4, pause: [5, 9], look: 0.15, faceArena: true, keepAway: 3.2, followView: { r: [7.8, 8.8], off: 0, spread: 0.16, rejoin: 1.0, runFar: 3.0 } },
       { type: 'aria', mode: 'roam', x: [-2, 2], z: [-15, -14.5], speed: 3.2, turn: 3.2, pause: [7, 13], look: 0.1, faceArena: true, followView: { r: [14.0, 14.5], off: 0, spread: 0.12, rejoin: 1.0, tight: true } },   // fan behind the fence, kept centred
       { type: 'armoredTruck', mode: 'patrol', z: -11, x: [-13, 13], speed: 3.5 }
     ],
@@ -1223,6 +1227,43 @@ function thinInstances(root, cap) {
     o.castShadow = false;
   });
 }
+// Marquee bulbs (the Welcome sign): the bright yellow bulbs painted into the board's texture light up
+// in a chase running round the sign, and every few seconds the whole border flashes - all in the
+// material's own shader (no extra lights, meshes or passes: one shared time uniform)
+const MARQUEE_T = { value: 0 };
+function marqueeMaterial(obj, cfg) {
+  obj.traverse((o) => {
+    if (!o.isMesh) return;
+    [].concat(o.material).forEach((m) => {
+      if (!m || (cfg.mat && m.name !== cfg.mat)) return;
+      const prev = m.onBeforeCompile;
+      m.onBeforeCompile = function (sh, r) {
+        if (prev) prev.call(this, sh, r);
+        sh.uniforms.mqT = MARQUEE_T;
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vMqPos;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMqPos = position;');
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vMqPos;\nuniform float mqT;')
+          .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          {
+            vec3 bc = diffuseColor.rgb;
+            // bulbs: bright warm yellow texels (not the orange / red / white panels)
+            float bulb = smoothstep(0.62, 0.8, bc.r) * smoothstep(0.5, 0.68, bc.g) * (1.0 - smoothstep(0.38, 0.55, bc.b));
+            float ang = atan(vMqPos.${cfg.axes[0]}, vMqPos.${cfg.axes[1]}) / 6.2831853;
+            float chase = step(0.42, fract(ang * ${cfg.bands.toFixed(1)} - mqT * ${cfg.speed.toFixed(2)}));
+            float cyc = mod(mqT, ${cfg.period.toFixed(1)});
+            float flash = step(${(cfg.period - 1.6).toFixed(1)}, cyc) * step(0.5, fract(mqT * 3.0));
+            float on = cyc > ${(cfg.period - 1.6).toFixed(1)} ? flash : chase;
+            totalEmissiveRadiance += vec3(1.0, 0.82, 0.45) * bulb * (0.25 + on * ${cfg.glow.toFixed(2)});
+          }`);
+      };
+      m.customProgramCacheKey = () => 'marquee';
+      m.needsUpdate = true;
+    });
+  });
+}
+
 function fitObject(obj, p) {
   if (p.level) levelObject(obj);
   obj.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), p.rotY || 0);
@@ -2310,6 +2351,7 @@ async function buildStage(idx, token) {
     if (used.has(p.file)) obj = obj.clone(true);
     used.add(p.file);
     fitObject(obj, p);
+    if (p.marquee) marqueeMaterial(obj, p.marquee);
     obj.userData.cat = 'prop:' + p.file; group.add(obj);
   }
   if (st.sprites2d) group.add(buildSprites2D(ctx));
@@ -4643,6 +4685,7 @@ function tick(now) {
   if (document.hidden) return;
   if (renderer) { renderer.info.autoReset = false; renderer.info.reset(); }
   elapsed += dt;
+  MARQUEE_T.value = elapsed;
   if (rectDirty || !rect) measure();
   if (!rect || rect.w < 2) return;
   for (const m of mixers) m.update(dt);
