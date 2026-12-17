@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Sudeshans Roar</string>
+    <string name="title_activity_main">Sudeshans Roar</string>
+    <string name="package_name">com.sudeshans.roar</string>
+    <string name="custom_url_scheme">com.sudeshans.roar</string>
+</resources>

@@ -1,0 +1,69 @@
+name: Android build
+
+# Builds the signed Android APK for each release (same v* tags as the desktop builds; desktop.yml is not
+# touched) and attaches it to the GitHub release under two names:
+#   BloodyRoarSudeshans-<version>-Android.apk   (the in-app update check looks for "-Android.apk")
+#   BloodyRoarSudeshans-Android.apk             (fixed link for the website download button)
+# The app version comes from desktop/package.json. Signing key: secrets ANDROID_KEYSTORE_BASE64,
+# ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install
+        working-directory: mobile
+        run: npm ci --no-audit --no-fund
+      - name: Copy the game into the app
+        working-directory: mobile
+        run: node sync-www.mjs && npx cap sync android
+      - name: Signing key
+        working-directory: mobile/android
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          echo "$KS_B64" | base64 -d > release.jks
+          printf 'storeFile=release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$KS_PW" "$KS_ALIAS" "$KS_PW" > keystore.properties
+      - name: Build
+        working-directory: mobile/android
+        run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+      - name: Name the APK
+        run: |
+          V=$(node -p "require('./desktop/package.json').version")
+          mkdir -p out
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk "out/BloodyRoarSudeshans-$V-Android.apk"
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk out/BloodyRoarSudeshans-Android.apk
+          ls -la out
+      - name: Keep as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: out/*.apk
+          if-no-files-found: error
+      - name: Upload to release
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          # the desktop workflow creates the release; wait for it (up to 40 min), else create it here
+          for i in $(seq 1 80); do gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && break; sleep 30; done
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "$TAG" --notes ""
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber out/*.apk

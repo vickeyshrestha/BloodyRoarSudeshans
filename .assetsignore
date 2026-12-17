@@ -9,6 +9,7 @@ vercel.json
 wrangler.jsonc
 node_modules
 desktop
+mobile
 tools
 scripts
 # Full-quality originals that only the native downloads use: the web build loads lighter copies

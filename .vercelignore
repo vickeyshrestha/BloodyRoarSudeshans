@@ -1,4 +1,5 @@
 desktop/
+mobile/
 .github/
 tools/
 # Full-quality originals that only the native downloads (desktop / packaged mobile) use: the web build
