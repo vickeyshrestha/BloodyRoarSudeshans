@@ -5084,8 +5084,10 @@
     if (spec.freeze && attacker.hasHitThisAttack) {
       // Cinematic multi-strike finishers (Hurricane Kick 0.3 s, Tiger Kick 0.2 s): each connecting
       // strike, finisher included, holds both fighters; the timer, effects and stage keep moving
+      // (a finisher config's `finalHold` adds extra frames on the last, launching strike only)
+      const fc = spec.finisher && spec.kind && BEAST_FINISHERS[spec.kind];
       hitstopFrames = 0;
-      fighterFreeze = spec.freeze;
+      fighterFreeze = spec.freeze + ((fc && fc.finalHold) || 0);
     }
     if (defender.health <= 0) {
       const isMidMultiFinisher = (spec.multi || spec.drill) && !spec.finisher &&
