@@ -2035,8 +2035,7 @@ function drawSheetFighter(ctx, f, globalTime) {
           img = sp(1 + Math.min(3, Math.floor(k * 4)));
           rot = (Math.sin(k * Math.PI * 2) * 5 - 2) * deg;
           sx = 1 - Math.abs(Math.sin(k * Math.PI * 2)) * 0.06;
-          ghosts = true;
-          whirl = { ph: k, a: 1, y: 0.5 };
+          ghosts = true;   // (the whirl ring belongs to the spinning finisher only)
           wind = { y0: 0.3, y1: 0.75, back: 0.18, k: 0.7, soft: true };
         } else if (rel < kickAt) {
           const k = (rel - spinEnd) / (kickAt - spinEnd);          // 0..1 over the slow turn
