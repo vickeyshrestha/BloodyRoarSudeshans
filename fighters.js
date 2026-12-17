@@ -514,7 +514,8 @@ const FIGHTERS = [
     humanExtra: ['_kick2', '_fall', '_win',
                  '_mf1', '_mf2', '_mf3', '_mf4', '_mf5', '_mf6', '_mf7', '_mf8',
                  '_fd_leap', '_fd_dive', '_fd_s2', '_fd_s3', '_fd_s4', '_fd_s5', '_fd_low', '_fd_guard',
-                 '_fd_c1', '_fd_c2', '_fd_c3', '_fd_c4', '_fd_c5'],
+                 '_fd_c1', '_fd_c2', '_fd_c3', '_fd_c4', '_fd_c5',
+                 '_fdb1', '_fdb2', '_fdb3', '_fdb4', '_fdb5', '_fdb6', '_fdb7', '_fdb8'],
     beastSheet: true,
     hoverBeast: true,              // flies upright like the Bee (still body, wing layers beating: wingRig); falls
                                    // through _kof1-3, hits the floor (_koi), bounces (_kob), settles (_kos), dead (_kod1/2)
@@ -1015,6 +1016,7 @@ const BEAST_FINISHERS = {
   fdive: { su: 8, leap: -14.5, leapVx: 2.6, dive: 12, hits: 9, split: true, tick: 6, hold: 118, chest: 135,
            act: 999, rec: 16, landT: 16, range: 160, height: 270, top: 240,
            freeze: 8, holdStun: 30, tickKb: 0.4, dmgFinal: [33, 1.0], launchVx: 13, launchVy: -6, launch: 40,
+           flipVy: -10, flipVx: 3.6,   // after all 9: backflip off them, ~0.6 s in the air, lands ~170 px back
            name: 'FALCON DIVE!', color: '#cfe8ff' },
   twister: { su: 9, act: 27, rec: 16, hits: 3, split: true, tick: 8, rise: -13, drive: 1.8,
              range: 120, height: 290, top: 330, reachDash: 0, freeze: 16, holdStun: 36, tickKb: 0.8,
@@ -2679,6 +2681,27 @@ function drawSheetFighter(ctx, f, globalTime) {
           img = rechamber ? fd('c1') : fd(IMPACT[Math.min(IMPACT.length - 1, n - 1)]);
           offsetX = rechamber ? -8 * ((k - 0.55) / 0.45) : 6 * (1 - Math.min(1, k * 3));
           wind = { y0: 0.25, y1: 0.75, back: 0.2, k: 0.55 };
+        } else if (f.finAir && pose('_fdb8')) {
+          // backflip off them: push-off -> lean back -> tuck -> inverted (turned on past it) -> righted ->
+          // feet first -> touchdown crouch -> guard. Airborne frames are centre-of-mass anchored, so they
+          // turn about that point (~280 px up the frame)
+          const fb = (n) => pose('_fdb' + n) || idle;
+          if (airborne) {
+            const p = Math.max(0, Math.min(1, ((f.vy || 0) - cfg.flipVy) / (-2 * cfg.flipVy)));
+            if (p < 0.1) img = fb(1);
+            else if (p < 0.26) img = fb(2);
+            else if (p < 0.42) img = fb(3);
+            else if (p < 0.6) { img = fb(4); rot = -((p - 0.42) / 0.18) * 75 * deg; }
+            else if (p < 0.8) { img = fb(5); rot = (1 - (p - 0.6) / 0.2) * 35 * deg; }
+            else img = fb(6);
+            pivotY = 280 / (img.naturalHeight || 480);
+            ghosts = p > 0.15 && p < 0.42;
+            if (p < 0.75) wind = { y0: 0.15, y1: 0.85, back: 0.14, k: 0.7 };
+          } else {
+            const l = f.finLand || 0;
+            img = l < 12 ? fb(7) : fb(8);
+            if (l < 12) sy = 1 - 0.03 * (1 - l / 12);
+          }
         } else if (airborne) {
           img = fd('c1');
         } else {

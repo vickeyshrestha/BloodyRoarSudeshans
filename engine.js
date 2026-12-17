@@ -3329,12 +3329,17 @@
         const down = Math.min(1, (f.finHits - 1) / (cfg.hits - 1));
         const tx = opponent.x - f.facing * cfg.hold * sA;
         const ty = Math.min(STAGE.groundY, opponent.y - cfg.chest * sD * (1 - down));
-        f.x += (tx - f.x) * 0.45; f.y += (ty - f.y) * 0.45;
+        if (f.finHits < cfg.hits) { f.x += (tx - f.x) * 0.45; f.y += (ty - f.y) * 0.45; }   // the 9th launches them: stay put
         f.vx = 0; f.vy = 0;
         const since = fr - f.finTick;
         if (since >= cfg.tick) {
           if (f.finHits >= cfg.hits || opponent.state === 'ko' || since > cfg.tick + 10) {
             f.finSeg = 3; f.noGravity = false; f.vx = -f.facing * 1.2; f.vy = 1;
+            if (f.finHits >= cfg.hits && cfg.flipVy) {
+              // all nine landed: kick off them into a backflip, touching down a few steps back
+              f.finAir = true; f.vy = cfg.flipVy; f.vx = -f.facing * cfg.flipVx; f.y = Math.min(f.y, STAGE.groundY - 1);
+              SoundFX.playFinisher('spin');
+            }
           } else {
             if (since === cfg.tick) { f.hasHitThisAttack = false; SoundFX.playFinisher('whiff'); }
             if (!f.hasHitThisAttack) {
@@ -3350,9 +3355,9 @@
         }
         return;
       }
-      // finSeg 3: drop to the floor, impact, crouch, guard
+      // finSeg 3: drop (or backflip, finAir) to the floor, impact, crouch, guard
       if (f.y >= STAGE.groundY) {
-        f.vx *= 0.5;
+        f.vx *= f.finAir && !f.finLand ? 0.25 : 0.5;
         f.finLand = (f.finLand || 0) + 1;
         if (f.finLand === 1) { spawnDust(f.x, STAGE.groundY); spawnDust(f.x + f.facing * 30, STAGE.groundY); }
         if (f.finLand >= cfg.landT + cfg.rec) endFinisher(f);
