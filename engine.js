@@ -6060,7 +6060,10 @@
 
     if (f.isBeast && f.state !== 'transform' && gameMode === 'FIGHT') {
       f.beastGauge = Math.max(0, f.beastGauge - (f.beastDrainRate || 0.05));
-      if (f.beastGauge <= 0) {
+      // an empty bar never cuts a beast special short (Maximum Falcon, Drill Talon...): the revert waits
+      // until the move has ended and control is back
+      const inSpecial = f.state === 'finisher' || /^drill_/.test(f.state);
+      if (f.beastGauge <= 0 && !inSpecial) {
         f.isBeast = false;
         spawnFloatingText(f.x, f.y - 160, 'REVERT', '#8a92a6');
       }
