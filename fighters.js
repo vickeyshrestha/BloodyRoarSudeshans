@@ -511,7 +511,7 @@ const FIGHTERS = [
     humanSheet: true,
     guardWalk: { human: true },   // walk keeps the guard up: only the legs stride
     humanChain: { window: 60, punch: 'moonflip', kick: 'fdive' },
-    humanExtra: ['_kick2', '_fall',
+    humanExtra: ['_kick2', '_fall', '_win',
                  '_mf1', '_mf2', '_mf3', '_mf4', '_mf5', '_mf6', '_mf7', '_mf8',
                  '_fd_leap', '_fd_dive', '_fd_s2', '_fd_s3', '_fd_s4', '_fd_s5', '_fd_low', '_fd_guard',
                  '_fd_c1', '_fd_c2', '_fd_c3', '_fd_c4', '_fd_c5'],
