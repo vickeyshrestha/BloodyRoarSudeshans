@@ -727,9 +727,11 @@
       if (optionsReturnToPause && !optionsScreen.classList.contains('hidden')) {
         if (code === 'Escape') saveAndCloseOptions();
         else padNavigateDom(code, optionsScreen);
+      } else if (movesOpen()) {
+        movesKey(code);
       } else {
         if (code === 'Escape') togglePause();
-        else padNavigateDom(code, pauseScreen);
+        else padNavigateDom(code, pauseList);
       }
       return;
     }
@@ -805,7 +807,13 @@
         (code === 'Escape' || code === 'KeyP') &&
         (gameMode === 'FIGHT' || gameMode === 'ROUND_INTRO' || gameMode === 'ROUND_END')
       ) {
-        togglePause();
+        if (movesOpen()) movesKey('Escape');
+        else togglePause();
+      } else if (isPaused && !(optionsReturnToPause && !optionsScreen.classList.contains('hidden'))) {
+        // the pause menu, like the main menu: arrows move the highlighted plate, Enter picks it
+        const k = code === 'Space' || code === 'NumpadEnter' ? 'Enter' : code;
+        if (movesOpen()) movesKey(k);
+        else if (['Enter', 'ArrowUp', 'ArrowDown'].includes(k)) { e.preventDefault(); padNavigateDom(k, pauseList); }
       }
     }
     // main menu: the arrows / Enter drive the highlighted plate (not the browser's own button focus,
@@ -1023,6 +1031,141 @@
   });
   btnPauseMenu.addEventListener('click', goToMenu);
   if (btnPauseExit) btnPauseExit.addEventListener('click', exitDesktopApp);
+
+  // ---- Pause: FIGHTER MOVES & COMBOS ----
+  // The list is built from the fighter's own data (humanChain / beastChain / beastFinisher /
+  // drillTalon + BEAST_FINISHERS), so it always matches what the chain engine (beginAttack) fires.
+  const MOVE_INFO = {
+    kick: 'Three spinning crescent kicks; the last one launches.',
+    slam: 'Hop and crash down belly-first, bouncing for 3 hits; the last sends them skidding.',
+    rise: 'Spiralling leap with a rising claw flurry that launches.',
+    trunk: 'Heavy wind-up, three trunk lashes; the third hurls them across the stage.',
+    saxe: 'Hop back, forward somersault, then a landing axe kick.',
+    fist: 'Hop back, the fist ignites, then a 4-hit flaming lunge punch.',
+    twister: 'Flip upside down and spin skyward: 3 hits, a strong anti-air.',
+    tatsu: 'Three rising spin kicks, then a slow spinning finisher kick.',
+    tiger: 'Run-up into three hopping flying knees.',
+    btiger: 'Run-up into three hopping flying knees with beast power.',
+    screw: 'Coiled wind-up into a spinning corkscrew uppercut.',
+    blaze: 'The fist ignites, then a 5-hit spiralling flame uppercut.',
+    whirl: 'Short crouch, then 6 spinning rush kicks that carry them along.',
+    volley: 'Hops back drawing both pistols: a 7-shot volley and one heavy shot.',
+    zane: 'Rockets forward into 5 rapid mandible strikes.',
+    mdrill: 'Rockets forward spinning like a drill: 5 claw strikes.',
+    slap: 'Leans in for 8 open-palm slaps; the last is a double-palm thrust.',
+    gsurge: 'Steps back and sends a shockwave along the ground.',
+    sblaze: 'Plants, gathers a fire orb and hurls it.',
+    snare: 'Four chained kicks ending in a flying kick.',
+    bloom: 'Rising knee, backflip kick, then an overhead kick flurry: 5 hits in the air.',
+    cyclone: 'Two spinning kicks and a straight flying kick: 3 hits.',
+    ascent: 'Crouch, then 5 rising high claws.',
+    kungfu: 'Palm thrust, backfist, low sweep, rising palm and a power strike.',
+    beak: 'Flies back and up, then dives in for 5 pecking strikes.',
+    shoryu: 'Invincible rising uppercut; beats jump-ins.',
+    tornado: 'Coiled wind-up into a spinning claw tornado.',
+    hishou: 'A soaring flying kick that plants on the chest for 4 kicks.',
+    drill: 'Rockets up, hangs, then a spinning diagonal Drill Talon dive.'
+  };
+  const pauseList = document.getElementById('pause-list');
+  const pauseMoves = document.getElementById('pause-moves');
+  const pmTabs = document.getElementById('pm-tabs');
+  const pmBody = document.getElementById('pm-body');
+  let movesSide = 1;
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const K = (k) => `<kbd>${k}</kbd>`;
+  const THEN = '<span class="pm-then">&rsaquo;</span>';
+  const OR = '<span class="pm-or">/</span>';
+  function moveName(kind) {
+    if (kind === 'drill') return 'DRILL TALON!';
+    const c = BEAST_FINISHERS[kind];
+    return c ? c.name : kind;
+  }
+  function moveRow(name, keys, desc, basic) {
+    return `<div class="pm-row${basic ? ' basic' : ''}"><div class="pm-name">${esc(name)}</div>` +
+      `<div class="pm-keys">${keys}</div>${desc ? `<div class="pm-desc">${esc(desc)}</div>` : ''}</div>`;
+  }
+  // one form's chain finishers as rows: [third input, finisher kind] pairs
+  function chainRows(br, any) {
+    const opener = `${K('A')}${OR}${K('S')}`;
+    const seq = (third) => `${opener}${THEN}${opener}${THEN}${third}`;
+    if (any) return moveRow(moveName(any), seq(`${K('A')}${OR}${K('S')}`), MOVE_INFO[any]);
+    if (!br) return '';
+    const fk = BEAST_FINISHERS[br.punch];
+    if (br.punch && br.punch === br.kick) return moveRow(moveName(br.punch), seq(`${K('A')}${OR}${K('S')}`), MOVE_INFO[br.punch]);
+    let out = '';
+    if (br.punch) {
+      out += fk && fk.projectile
+        ? moveRow(moveName(br.punch), `${K('A')}${THEN}${K('A')}${THEN}${K('A')} <span class="pm-chip">NO CONTACT NEEDED</span>`, MOVE_INFO[br.punch] + ' Three punches thrown, from any range.')
+        : moveRow(moveName(br.punch), seq(K('A')), MOVE_INFO[br.punch]);
+    }
+    if (br.kick) out += moveRow(moveName(br.kick), seq(K('S')), MOVE_INFO[br.kick]);
+    return out;
+  }
+  function renderMovesList(fighter) {
+    const d = fighter.data;
+    const basics = [
+      moveRow('Punch', K('A'), 'Quick strike. Tap again to chain.', true),
+      moveRow('Kick', K('S'), 'Heavy strike with knockback.', true),
+      moveRow('Punch into Kick', `${K('A')}${THEN}${K('S')}`, 'Cancel a punch straight into a kick.', true),
+      moveRow('Jump / Crouch', `${K('↑')}${OR}${K('↓')}`, 'Jump attacks: in the air press A or S. Low attacks: hold ↓ + A or S.', true),
+      moveRow('Move / Block', `${K('←')}${OR}${K('→')}`, 'Hold away from the opponent to block; add ↓ to block low.', true),
+      moveRow('3D Sidestep', K('D'), 'Step into or out of the screen; hold to circle around.', true),
+      moveRow('Beast Transform', K('X'), 'Transform once the beast gauge is at least half full.', true)
+    ];
+    const humanRows = chainRows(d.humanChain, null) ||
+      '<div class="pm-desc">No special chain in human form. Transform with X to unleash the beast finishers.</div>';
+    const beastRows = d.drillTalon ? chainRows(null, 'drill') : chainRows(d.beastChain, d.beastChain ? null : d.beastFinisher);
+    pmBody.innerHTML =
+      `<section class="pm-sec"><h3>HUMAN &mdash; ${esc(d.name.toUpperCase())}</h3>${humanRows}</section>` +
+      `<section class="pm-sec"><h3>BEAST &mdash; ${esc((d.beastName || 'BEAST').toUpperCase())}</h3>${beastRows || '<div class="pm-desc">No beast finisher.</div>'}</section>` +
+      `<div class="pm-note">COMBO RULES: the first two strikes must connect (hit or blocked) while standing &mdash; crouching strikes and whiffs do not count. Press the third within 2 seconds. ${K('A')} = punch, ${K('S')} = kick.</div>` +
+      `<section class="pm-sec wide"><h3 class="steel">CONTROLS</h3></section>` +
+      `<section class="pm-sec">${basics.slice(0, 4).join('')}</section>` +
+      `<section class="pm-sec">${basics.slice(4).join('')}</section>`;
+    pmBody.scrollTop = 0;
+    if (GP && GP.refreshPrompts) GP.refreshPrompts(pmBody);
+  }
+  // the fighters the players control: P1 (P2 too in local versus; the guest's own fighter online)
+  function movesFighters() {
+    if (onlineRole) return [onlineRole === 'host' ? p1 : p2];
+    return versusMode ? [p1, p2] : [p1];
+  }
+  function showMovesFor(side) {
+    const list = movesFighters();
+    movesSide = Math.max(1, Math.min(list.length, side));
+    pmTabs.innerHTML = list.length > 1
+      ? list.map((f, i) => `<button class="pm-tab${i + 1 === movesSide ? ' on' : ''}" data-side="${i + 1}">P${i + 1} &bull; ${esc(f.data.name.toUpperCase())}</button>`).join('')
+      : '';
+    renderMovesList(list[movesSide - 1]);
+  }
+  function openMovesView() {
+    SoundFX.playMenuConfirm();
+    pauseList.classList.add('hidden');
+    pauseMoves.classList.remove('hidden');
+    pauseScreen.classList.add('pm-show-moves');
+    showMovesFor(1);
+    padFocus(document.getElementById('btn-moves-back'));
+  }
+  function closeMovesView(silent) {
+    if (!silent) SoundFX.playMenuSelect();
+    pauseMoves.classList.add('hidden');
+    pauseList.classList.remove('hidden');
+    pauseScreen.classList.remove('pm-show-moves');
+    padFocus(document.getElementById('btn-pause-moves'));
+  }
+  const movesOpen = () => isPaused && !pauseMoves.classList.contains('hidden');
+  // keys / pad inside the moves view: up/down scroll, left/right switch player tab, Enter/Esc back
+  function movesKey(code) {
+    if (code === 'ArrowUp' || code === 'ArrowDown') pmBody.scrollBy({ top: code === 'ArrowUp' ? -90 : 90, behavior: 'smooth' });
+    else if (code === 'ArrowLeft' || code === 'ArrowRight') { if (movesFighters().length > 1) { SoundFX.playMenuSelect(); showMovesFor(movesSide === 1 ? 2 : 1); } }
+    else if (code === 'Enter' || code === 'Escape') closeMovesView();
+  }
+  document.getElementById('btn-pause-moves').addEventListener('click', openMovesView);
+  document.getElementById('btn-moves-back').addEventListener('click', () => closeMovesView());
+  pmTabs.addEventListener('click', (e) => {
+    const t = e.target.closest('.pm-tab');
+    if (t) { SoundFX.playMenuSelect(); showMovesFor(+t.dataset.side); }
+  });
   btnRematch.addEventListener('click', () => {
     SoundFX.playMenuConfirm();
     nextStageIdx = currentStageIdx;
@@ -1717,9 +1860,13 @@
       hudEl.classList.remove('hidden');
     }
     if (btnPauseRestart) btnPauseRestart.classList.toggle('hidden', !!onlineRole);
-    const pk = pauseScreen.querySelector('.arcade-kicker');
+    const pk = document.getElementById('pause-kicker');
     if (pk) pk.textContent = onlineRole ? 'ONLINE MATCH PAUSED' : practiceMode ? 'PRACTICE PAUSED' : versusMode ? 'VERSUS PAUSED' : 'ARCADE PAUSED';
+    const ps = document.getElementById('pause-sub');
+    if (ps && p1 && p2) ps.textContent = `${p1.data.name.toUpperCase()}  VS  ${p2.data.name.toUpperCase()}`;
+    if (isPaused) closeMovesView(true);
     pauseScreen.classList.toggle('hidden', !isPaused);
+    if (isPaused) padFocus(btnPauseResume);
     SoundFX.playMenuSelect();
     if (!fromRemote && onlineRole && typeof OnlineManager !== 'undefined') {
       OnlineManager.sendBroadcast('pause_toggle', { paused: isPaused, by: onlineRole });
@@ -1771,8 +1918,7 @@
     menuLastPress = now;
   }, true);
   (function spawnMenuEmbers() {
-    const box = menuScreen.querySelector('.mm-embers');
-    if (!box) return;
+    document.querySelectorAll('.mm-embers').forEach((box) => {
     const n = IS_MOBILE_DEVICE ? 14 : 24;
     for (let i = 0; i < n; i++) {
       const e = document.createElement('span');
@@ -1781,6 +1927,7 @@
       e.style.cssText = `--x:${(Math.random() * 100).toFixed(1)}%;--s:${sz.toFixed(1)}px;--d:${(6 + Math.random() * 8).toFixed(1)}s;--w:${(-Math.random() * 12).toFixed(1)}s;--dx:${((Math.random() - 0.3) * 120).toFixed(0)}px;--o:${(0.35 + Math.random() * 0.5).toFixed(2)}`;
       box.appendChild(e);
     }
+    });
   })();
 
   function continueFromStory() {

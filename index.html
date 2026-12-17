@@ -12,7 +12,7 @@
     window.BR_NATIVE = !!((window.DesktopBridge && window.DesktopBridge.isDesktop) || /Electron/i.test(navigator.userAgent) ||
       (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()));
   </script>
-  <link rel="stylesheet" href="style.css?v=20261223c" />
+  <link rel="stylesheet" href="style.css?v=20261216b" />
 </head>
 <body>
   <!-- Launch sequence (intro.js): presents card -> SUDESHANS ROAR title -> press start -> main menu -->
@@ -596,19 +596,41 @@
         </div>
       </div>
 
-      <!-- Pause Overlay (Offline / Arcade only) -->
-      <div id="pause-screen" class="screen-overlay hidden">
-        <div class="victory-card">
-          <div class="arcade-kicker">ARCADE PAUSED</div>
-          <h2 class="victory-title">PAUSED</h2>
-          <p class="victory-subtitle">Press <kbd>P</kbd><span class="kb-only"> or <kbd>Esc</kbd></span> to resume</p>
-          <div class="victory-actions" style="flex-wrap:wrap;">
-            <button id="btn-pause-resume" class="arcade-btn primary">RESUME</button>
-            <button id="btn-pause-options" class="arcade-btn secondary">OPTIONS</button>
-            <button id="btn-pause-restart" class="arcade-btn secondary">RESTART</button>
-            <button id="btn-pause-menu" class="arcade-btn secondary">MAIN MENU</button>
-            <button id="btn-pause-exit" class="arcade-btn secondary desktop-only">EXIT GAME</button>
-          </div>
+      <!-- Pause Overlay: the main menu's look (moving backdrop, slanted plates). Two views:
+           #pause-list (the menu) and #pause-moves (the paused fighter's controls + combo list,
+           filled by renderMovesList in engine.js). -->
+      <div id="pause-screen" class="screen-overlay hidden mm-screen pm-screen">
+        <div class="mm-bg" aria-hidden="true">
+          <div class="mm-bg-glow"></div>
+          <div class="mm-bg-grid"></div>
+          <div class="mm-bg-sweep"></div>
+          <div class="mm-embers"></div>
+          <div class="mm-bg-vignette"></div>
+        </div>
+        <div class="mm-wrap pm-wrap">
+          <header class="mm-head">
+            <div id="pause-kicker" class="mm-kicker">ARCADE PAUSED</div>
+            <h2 class="mm-title">
+              <span class="mm-title-main">PAUSED</span>
+              <span id="pause-sub" class="mm-title-sub">SUDESHANS ROAR</span>
+            </h2>
+          </header>
+          <nav id="pause-list" class="mm-list menu-buttons" aria-label="Pause menu">
+            <button id="btn-pause-resume" class="mm-btn mm-hot"><span class="mm-plate"></span><span class="mm-label">RESUME</span></button>
+            <button id="btn-pause-moves" class="mm-btn mm-hot"><span class="mm-plate"></span><span class="mm-label">FIGHTER MOVES &amp; COMBOS</span></button>
+            <button id="btn-pause-options" class="mm-btn mm-steel"><span class="mm-plate"></span><span class="mm-label">OPTIONS</span></button>
+            <button id="btn-pause-restart" class="mm-btn mm-steel"><span class="mm-plate"></span><span class="mm-label">RESTART</span></button>
+            <button id="btn-pause-menu" class="mm-btn mm-steel"><span class="mm-plate"></span><span class="mm-label">MAIN MENU</span></button>
+            <button id="btn-pause-exit" class="mm-btn mm-steel desktop-only"><span class="mm-plate"></span><span class="mm-label">EXIT GAME</span></button>
+          </nav>
+          <section id="pause-moves" class="pm-moves hidden" aria-label="Fighter moves and combos">
+            <div id="pm-tabs" class="pm-tabs"></div>
+            <div id="pm-body" class="pm-body"></div>
+            <button id="btn-moves-back" class="mm-btn mm-steel pm-back"><span class="mm-plate"></span><span class="mm-label">BACK</span></button>
+          </section>
+          <footer class="mm-foot">
+            <span class="mm-hint"><span class="kb-only">&uarr; &darr; SELECT &nbsp;&bull;&nbsp; ENTER CONFIRM &nbsp;&bull;&nbsp; <kbd>P</kbd> / <kbd>Esc</kbd> RESUME</span></span>
+          </footer>
         </div>
       </div>
 
@@ -629,7 +651,7 @@
   <script src="intro.js?v=20261224a"></script>
   <script src="ai.js?v=20261216i"></script>
   <script src="gamepad.js?v=20261221a"></script>
-  <script src="engine.js?v=20261216r"></script>
+  <script src="engine.js?v=20261216s"></script>
   <script type="importmap">{ "imports": { "three": "./lib/three/three.module.min.js" } }</script>
   <script type="module" src="stage3d.js?v=20261224c"></script>
 </body>
