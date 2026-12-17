@@ -1976,7 +1976,7 @@ function drawSheetFighter(ctx, f, globalTime) {
       const special = pose('_special') || pose('_kick') || idle;
       if (kindF === 'tatsu') {
         // Hurricane Kick: 3 fast airborne turns, each a 4-frame rotation (tatsu_s1 leg forward, _s2 leg
-        // swinging toward the camera, _s3 back turned, _s4 coming round), then a slow hovering turn
+        // swinging toward the camera, _s3 back turned leg trailing, _s4 back turned leg sweeping round to the front), then a slow hovering turn
         // (s2 -> s3 held -> s4) into the finisher kick on s1; lands in _f4 guard
         const rel = fr - cfg.su, spinEnd = 3 * cfg.tick, kickAt = cfg.kickAt;
         const sp = (i) => pose('_tatsu_s' + i) || pose('_kick') || idle;
