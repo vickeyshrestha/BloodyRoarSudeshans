@@ -3313,7 +3313,9 @@
         let ux = cx - ax, uy = cy - ay; const n = Math.hypot(ux, uy) || 1; ux /= n; uy /= n;
         f.facing = ux >= 0 ? 1 : -1;
         f.finLand = 1; f.hasHitThisAttack = false;
-        if (k === 7) setLeg(cx - f.facing * 112 * getFighterScale(f), cy, cfg.rush * 0.9);
+        // the 7th lands planted level with them: her talons on their ground line (the punch frame's
+        // body centre sits cfg.footY above its feet), not hanging at their chest height
+        if (k === 7) setLeg(cx - f.facing * 112 * getFighterScale(f), opponent.y - cfg.footY, cfg.rush * 0.9);
         else setLeg(cx + ux * cfg.over, cy + uy * cfg.over, cfg.rush);
         SoundFX.playFinisher('kickwhoosh');
       };

@@ -1102,9 +1102,9 @@ const BEAST_FINISHERS = {
   maxfalcon: { su: 0, act: 999, rec: 0, hits: 7, split: true, splitW: [1, 1, 1, 1, 1, 1, 4],
                rush: 32, bounce: 38, over: 400, range: 115, height: 250, top: 125, bodyY: 120,
                // (rush 1 starts from the top corner of the screen behind her: see the engine)
-               starts: [[-380, 0], [480, -250], [-480, -260], [480, -260], [-460, 110], [-460, -270], [500, -10]],
+               starts: [[-380, 0], [480, -250], [-480, -260], [480, -260], [-460, 110], [-460, -270], [500, -45]],
                freeze: 8, finalHold: 28, holdStun: 45, tickKb: 0.3, dmgFinal: [14, 1.1],
-               launchVx: 18, launchVy: -9, launch: 60, stop: 8, anchorDrop: 265, recT: 26,
+               launchVx: 18, launchVy: -9, launch: 60, stop: 8, anchorDrop: 265, recT: 26, footY: 163,
                name: 'MAXIMUM FALCON!', color: '#ffd76a' },
   //  twister: Sumit's Twister Rise (human chain, 3rd input a kick) - crouches `su` frames, then flips
   //           upside down and rockets up spinning (rise vy, slight forward drift): 3 hits on the way up,
