@@ -326,6 +326,7 @@
           <div class="admin-tabs">
             <button id="btn-admin-tab-scores" class="arcade-btn primary" style="padding:7px 16px; font-size:12px;">REMOVE HIGH SCORES</button>
             <button id="btn-admin-tab-traffic" class="arcade-btn secondary" style="padding:7px 16px; font-size:12px;">PLAYER TRAFFIC &amp; GEO</button>
+            <button id="btn-admin-tab-downloads" class="arcade-btn secondary" style="padding:7px 16px; font-size:12px;">DOWNLOADS &amp; UPDATES</button>
           </div>
           <div id="admin-scores-pane">
             <div id="admin-scores-list" class="leaderboard-list">
@@ -347,6 +348,16 @@
               <button id="btn-admin-del-traffic" class="arcade-btn secondary">DELETE SELECTED</button>
               <button id="btn-admin-clear-traffic" class="arcade-btn secondary">CLEAR ALL TRAFFIC</button>
               <button id="btn-admin-logout-2" class="arcade-btn primary">LOGOUT / MAIN MENU</button>
+            </div>
+          </div>
+          <div id="admin-downloads-pane" class="hidden">
+            <div id="admin-downloads-summary" class="online-status" style="margin-bottom:6px;"></div>
+            <div id="admin-downloads-list" class="leaderboard-list">
+              <div class="empty-msg">Loading downloads...</div>
+            </div>
+            <div class="online-footer">
+              <button id="btn-admin-refresh-downloads" class="arcade-btn secondary">REFRESH DOWNLOADS</button>
+              <button id="btn-admin-logout-3" class="arcade-btn primary">LOGOUT / MAIN MENU</button>
             </div>
           </div>
         </div>
@@ -652,7 +663,7 @@
   <script src="intro.js?v=20261224a"></script>
   <script src="ai.js?v=20261216i"></script>
   <script src="gamepad.js?v=20261221a"></script>
-  <script src="engine.js?v=20261217k"></script>
+  <script src="engine.js?v=20261217m"></script>
   <script type="importmap">{ "imports": { "three": "./lib/three/three.module.min.js" } }</script>
   <script type="module" src="stage3d.js?v=20261217t"></script>
 </body>

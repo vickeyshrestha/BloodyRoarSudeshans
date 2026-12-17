@@ -72,7 +72,7 @@
       const rel = await res.json();
       const latest = String(rel.tag_name || '').replace(/^v/i, '');
       if (!latest || !newer(latest, info.version)) return;
-      const apk = (rel.assets || []).find((a) => /-Android\.apk$/i.test(a.name));
+      const apk = (rel.assets || []).find((a) => /-\d+\.\d+\.\d+-Android\.apk$/i.test(a.name));   // the versioned file: counts as an update
       if (!apk) return;   // this release's APK is still building
       showUpdate(latest, apk.browser_download_url);
     } catch (e) { /* offline / rate limited: play on */ }

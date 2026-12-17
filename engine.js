@@ -319,6 +319,10 @@
   const adminTrafficSummary = document.getElementById('admin-traffic-summary');
   const adminTrafficList = document.getElementById('admin-traffic-list');
   const btnAdminRefreshTraffic = document.getElementById('btn-admin-refresh-traffic');
+  const btnAdminTabDownloads = document.getElementById('btn-admin-tab-downloads');
+  const adminDownloadsPane = document.getElementById('admin-downloads-pane');
+  const adminDownloadsSummary = document.getElementById('admin-downloads-summary');
+  const adminDownloadsList = document.getElementById('admin-downloads-list');
   const btnScoresRefresh = document.getElementById('btn-scores-refresh');
   const btnScoresBack = document.getElementById('btn-scores-back');
   const btnStoryContinue = document.getElementById('btn-story-continue');
@@ -992,6 +996,11 @@
   btnAdminTabScores.addEventListener('click', () => switchAdminTab('scores'));
   btnAdminTabTraffic.addEventListener('click', () => switchAdminTab('traffic'));
   btnAdminRefreshTraffic.addEventListener('click', loadAdminTraffic);
+  if (btnAdminTabDownloads) btnAdminTabDownloads.addEventListener('click', () => switchAdminTab('downloads'));
+  const btnAdminRefreshDownloads = document.getElementById('btn-admin-refresh-downloads');
+  if (btnAdminRefreshDownloads) btnAdminRefreshDownloads.addEventListener('click', loadAdminDownloads);
+  const btnAdminLogout3 = document.getElementById('btn-admin-logout-3');
+  if (btnAdminLogout3) btnAdminLogout3.addEventListener('click', () => { adminSession = null; goToMenu(); });
   // batch delete (ticked rows) and clear-all, both permanent
   const selectedIds = (list) => [...list.querySelectorAll('input.admin-sel:checked')].map((c) => (/^\d+$/.test(c.dataset.id) ? +c.dataset.id : c.dataset.id));
   const adminBatch = async (list, table, reload) => {
@@ -2013,13 +2022,90 @@
   }
 
   function switchAdminTab(tab) {
-    const isScores = tab === 'scores';
-    adminScoresPane.classList.toggle('hidden', !isScores);
-    adminTrafficPane.classList.toggle('hidden', isScores);
-    btnAdminTabScores.className = `arcade-btn ${isScores ? 'primary' : 'secondary'}`;
-    btnAdminTabTraffic.className = `arcade-btn ${!isScores ? 'primary' : 'secondary'}`;
-    if (isScores) loadAdminScores();
-    else loadAdminTraffic();
+    const tabs = [['scores', adminScoresPane, btnAdminTabScores], ['traffic', adminTrafficPane, btnAdminTabTraffic],
+      ['downloads', adminDownloadsPane, btnAdminTabDownloads]];
+    for (const [id, pane, btn] of tabs) {
+      if (pane) pane.classList.toggle('hidden', id !== tab);
+      if (btn) btn.className = `arcade-btn ${id === tab ? 'primary' : 'secondary'}`;
+    }
+    if (tab === 'scores') loadAdminScores();
+    else if (tab === 'traffic') loadAdminTraffic();
+    else loadAdminDownloads();
+  }
+
+  // Downloads & updates, per platform, from GitHub's own download counters on each release file:
+  //  - website buttons use the version-free copies (BloodyRoarSudeshans-Android.apk ...) = new downloads
+  //  - the in-game updaters fetch the versioned files (BloodyRoarSudeshans-1.0.18-Android.apk ...) = updates
+  // The "Stable download names" workflow downloads each versioned Windows / Mac file once to make the
+  // copies: that one robot download per file is taken off.
+  async function loadAdminDownloads() {
+    if (!adminSession || !adminDownloadsList) return;
+    adminDownloadsList.innerHTML = '<div class="empty-msg">Loading downloads from GitHub...</div>';
+    adminDownloadsSummary.textContent = '';
+    let releases = [];
+    try {
+      for (let page = 1; page <= 3; page++) {
+        const r = await fetch(`https://api.github.com/repos/vickeyshrestha/BloodyRoarSudeshans/releases?per_page=100&page=${page}`, { cache: 'no-store' });
+        if (!r.ok) throw new Error(r.status === 403 ? 'GitHub rate limit reached, try again in a few minutes' : 'GitHub error ' + r.status);
+        const batch = await r.json();
+        releases = releases.concat(batch);
+        if (batch.length < 100) break;
+      }
+    } catch (e) {
+      adminDownloadsList.innerHTML = `<div class="empty-msg">Could not load downloads: ${escapeHtml(e.message || String(e))}</div>`;
+      return;
+    }
+    const PLAT = [['win', 'WINDOWS'], ['mac', 'MACOS'], ['android', 'ANDROID']];
+    const platOf = (n) => /\.apk$/i.test(n) ? 'android' : /\.dmg$/i.test(n) ? 'mac' : /\.exe$/i.test(n) ? 'win' : null;
+    const zero = () => ({ win: { fresh: 0, upd: 0, setup: 0, portable: 0 }, mac: { fresh: 0, upd: 0 }, android: { fresh: 0, upd: 0 } });
+    const total = zero();
+    const rows = [];
+    for (const rel of releases) {
+      if (rel.draft) continue;
+      const t = zero();
+      const names = new Set((rel.assets || []).map((a) => a.name));
+      for (const a of rel.assets || []) {
+        const p = platOf(a.name);
+        if (!p) continue;
+        const versioned = /-\d+\.\d+\.\d+-/.test(a.name);
+        let n = a.download_count || 0;
+        if (versioned && p !== 'android' && names.has(a.name.replace(/-\d+\.\d+\.\d+-/, '-'))) n = Math.max(0, n - 1);
+        t[p][versioned ? 'upd' : 'fresh'] += n;
+        if (p === 'win') t.win[/portable/i.test(a.name) ? 'portable' : 'setup'] += n;
+      }
+      for (const [p] of PLAT) for (const k of Object.keys(t[p])) total[p][k] += t[p][k];
+      rows.push({ tag: rel.tag_name, date: rel.published_at || rel.created_at, t });
+    }
+    const sum = (o) => o.fresh + o.upd;
+    const grand = PLAT.reduce((s, [p]) => s + sum(total[p]), 0);
+    adminDownloadsSummary.innerHTML =
+      `All releases: <strong>${grand}</strong> downloads &bull; ` +
+      PLAT.map(([p, label]) => `${label} <strong>${sum(total[p])}</strong> (${total[p].fresh} new, ${total[p].upd} updates)`).join(' &bull; ');
+    adminDownloadsList.innerHTML = '<div class="empty-msg" style="text-align:left;">TOTALS BY PLATFORM</div>';
+    const addRow = (left, right) => {
+      const row = document.createElement('div');
+      row.className = 'score-row';
+      row.innerHTML = `<span>${left}</span><span class="score-loc">${right}</span>`;
+      adminDownloadsList.appendChild(row);
+    };
+    for (const [p, label] of PLAT) {
+      const o = total[p];
+      const extra = p === 'win' ? ` &bull; installer ${o.setup} &bull; portable ${o.portable}` : '';
+      addRow(`<span class="score-player-name">${label}</span> &bull; <strong>${sum(o)}</strong> total`,
+        `<strong>${o.fresh}</strong> new downloads (website) &bull; <strong>${o.upd}</strong> updates (in-game)${extra}`);
+    }
+    const hdr = document.createElement('div');
+    hdr.className = 'empty-msg'; hdr.style.textAlign = 'left'; hdr.textContent = 'BY RELEASE (NEW + UPDATES)';
+    adminDownloadsList.appendChild(hdr);
+    for (const r of rows) {
+      const cell = (p) => `${PLAT.find((x) => x[0] === p)[1]} <strong>${sum(r.t[p])}</strong> (${r.t[p].fresh}+${r.t[p].upd})`;
+      addRow(`<span class="score-player-name">${escapeHtml(r.tag)}</span> &bull; ${escapeHtml(r.date ? new Date(r.date).toLocaleDateString() : '')}`,
+        PLAT.map(([p]) => cell(p)).join(' &bull; '));
+    }
+    const note = document.createElement('div');
+    note.className = 'empty-msg'; note.style.textAlign = 'left'; note.style.fontSize = '11px';
+    note.textContent = 'Counted by GitHub for every file download. New = website download buttons; updates = the game updating itself (plus anyone downloading a versioned file from the GitHub releases page). Android in-game updates start from 1.0.18.';
+    adminDownloadsList.appendChild(note);
   }
 
   async function loadAdminTraffic() {
