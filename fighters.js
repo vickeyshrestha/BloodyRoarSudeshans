@@ -516,12 +516,12 @@ const FIGHTERS = [
                  '_fd_leap', '_fd_dive', '_fd_s2', '_fd_s3', '_fd_s4', '_fd_s5', '_fd_low', '_fd_guard',
                  '_fd_c1', '_fd_c2', '_fd_c3', '_fd_c4', '_fd_c5'],
     beastSheet: true,
-    hoverBeast: true,              // flies upright like the Bee, flap frames cycling (_fly1.._fly8); falls
+    hoverBeast: true,              // flies upright like the Bee (still body, wing layers beating: wingRig); falls
                                    // through _kof1-3, hits the floor (_koi), bounces (_kob), settles (_kos), dead (_kod1/2)
-    beastExtra: ['_hit', '_jump_punch', '_jump_kick', '_kick2', '_fall',
-                 '_fly1', '_fly2', '_fly3', '_fly4', '_fly5', '_fly6', '_fly7', '_fly8',
+    wingRig: { pL: [0.495, 0.145], pR: [0.695, 0.136] },   // wing-root pivots (fractions of the rig frame)
+    beastExtra: ['_hit', '_jump_punch', '_jump_kick', '_kick2', '_fall', '_rig_body', '_rig_wingL', '_rig_wingR',
                  '_kof1', '_kof2', '_kof3', '_koi', '_kob', '_kos', '_kod1', '_kod2'],
-    beastScale: 1.03,              // the wingspan never changes her body size...
+    beastScale: 1.10,              // body (head to talons, wings excluded) as tall as Vickey's beast; the wingspan never changes her size...
     fixedBox: true,                // ...or her collision box
     beastName: 'Taekwondo Falcon',
     portraitSrc: 'assets/Ayasha.jpg',
@@ -1798,6 +1798,17 @@ function drawSpriteFighter(
 
   // Draw base sprite anchored at bottom-center (prefer pre-decoded ImageBitmap for zero-hitch blits)
   const drawableImg = SPRITE_BITMAPS.get(img) || img;
+  if (fx && fx.wingRig && fx.wingRig.L && fx.wingRig.R) {
+    // Falcon wings, behind the body: each layer is the full frame, rotated about its shoulder root
+    const wr = fx.wingRig;
+    for (const [layer, p, sgn] of [[wr.L, wr.pL, 1], [wr.R, wr.pR, -1]]) {
+      const px = -drawW / 2 + p[0] * drawW, py = -drawH + p[1] * drawH;
+      ctx.save();
+      ctx.translate(px, py); ctx.rotate(sgn * wr.ang); ctx.translate(-px, -py);
+      ctx.drawImage(SPRITE_BITMAPS.get(layer) || layer, -drawW / 2, -drawH, drawW, drawH);
+      ctx.restore();
+    }
+  }
   const lg = fx && fx.legs ? legSplit(img) : null;
   if (lg) {
     // Guard walk: the body above the hips is drawn as is; below, the front and back legs are drawn
@@ -1909,11 +1920,15 @@ function drawSheetFighter(ctx, f, globalTime) {
   let beeHover = 0;        // Bee hover height (drawn only)
   let anchorDrop = 0;      // centre-of-mass anchored frames: drop them this many image px (see BEAST_FINISHERS.moonflip)
   const hoverForm = beast && (f.data.drillTalon || f.data.hoverBeast);   // flies off the floor (Bee, Falcon)
-  // hoverBeast: sprite wings beating constantly - the hover loop (_fly1.._fly4) at rest, the forward
-  // flight loop (_fly5.._fly8, quicker) when moving / airborne
+  // hoverBeast: like the Bee - one still body pose, the wings beating smoothly: the hover frame split into
+  // a body and two wing layers (_rig_body / _rig_wingL / _rig_wingR) that swing about their shoulder
+  // roots (data.wingRig pivots); a quicker beat when moving / airborne
+  let wingBeat = null;
   const flap = (fast) => {
-    const seq = fast ? [5, 6, 7, 8] : [1, 2, 3, 4];
-    return pose('_fly' + seq[Math.floor((globalTime + (f.animOffset || 0)) / (fast ? 6 : 9)) % seq.length]) || idle;
+    const body = f.data.wingRig && pose('_rig_body');
+    if (!body) return idle;
+    wingBeat = { rate: fast ? 1.35 : 1 };
+    return body;
   };
   let legs = null;         // guard walk: idle pose held, only the legs stride ({ ph, amp })
   const coat = f.data.sheetCoat === true ? 1 : Number(f.data.sheetCoat) || 0;   // sway strength
@@ -2877,6 +2892,14 @@ function drawSheetFighter(ctx, f, globalTime) {
   if (whirl) fxOpts.whirl = whirl;
   if (flipArc) fxOpts.flipArc = flipArc;
   if (anchorDrop) fxOpts.anchorDrop = anchorDrop;
+  if (wingBeat) {
+    // ~2.4 beats/s hovering (80 Hz clock), the downstroke a touch quicker than the upstroke
+    const ph = (globalTime + (f.animOffset || 0) * 7) * 0.19 * wingBeat.rate;
+    const s1 = Math.sin(ph);
+    fxOpts.wingRig = { L: pose('_rig_wingL'), R: pose('_rig_wingR'), pL: f.data.wingRig.pL, pR: f.data.wingRig.pR,
+      ang: 0.05 + s1 * 0.36 + Math.sin(ph * 2) * 0.05 };
+    if (fxOpts.hover) fxOpts.offsetY -= Math.cos(ph) * 3;   // each downstroke lifts her a little
+  }
   if (ghosts && f.__trail) {
     const fin = BEAST_FINISHERS[finKindOf(f)];
     fxOpts.trail = { pts: f.__trail, color: fin && !f.data.drillTalon ? fin.color : '#ffd23f' };
