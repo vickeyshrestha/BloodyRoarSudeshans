@@ -3039,57 +3039,30 @@
     const cfg = BEAST_FINISHERS[kind];
     f.stateFrame++;
     if (kind === 'tatsu') {
-      // Hurricane Kick: small hop, 3 spinning juggle kicks (one per `tick`), then the finisher kick
+      // Hurricane Kick: a hop, 3 fast airborne spins (one kick per `tick`), each springing Vickey up and
+      // forward with the opponent carried along in front of him (both rise on a diagonal), then a slow,
+      // hovering full turn (`kickAt` - 3 ticks long) ending in the finisher kick that launches them away
       const fr = f.stateFrame;
+      const rel = fr - cfg.su, spinEnd = 3 * cfg.tick;
+      const carry = () => {
+        // the juggled opponent rides the spin: held just in front of the kicking leg, rising with him
+        if (f.finHits > 0 && opponent.state !== 'ko' && /knockdown|hitstun/.test(opponent.state)) {
+          const tx = f.x + f.facing * 118, ty = Math.min(STAGE.groundY, f.y - 6);
+          opponent.x += (tx - opponent.x) * 0.35; opponent.y += (ty - opponent.y) * 0.35;
+          opponent.vx = f.vx; opponent.vy = f.vy;
+        }
+      };
       if (fr < cfg.su) {
         f.vx = f.finDash || 0;
-      } else if (fr < cfg.su + cfg.act) {
-        if (fr === cfg.su) {
-          f.vy = cfg.hop;
-          spawnDust(f.x, STAGE.groundY);
-        }
-        const rel = fr - cfg.su;
-        const spinEnd = 3 * cfg.tick;
-        if (rel >= spinEnd) {
-          // Finisher: drop out of the spin, plant, whip round into one big spinning kick at `kickAt`
-          if (rel === spinEnd) { f.vy = Math.max(f.vy, cfg.dropVy || 7); f.hasHitThisAttack = true; }
-          if (rel < cfg.kickAt) {
-            f.vx = f.facing * 1.2; f.finSeg = 2;
-            // a juggled opponent drops into the path of the coming kick (chest height, just in reach)
-            if (f.finHits > 0 && opponent.y < STAGE.groundY && opponent.state !== 'ko') {
-              const ty = STAGE.groundY - 110, tx = f.x + f.facing * 125;
-              opponent.y += (ty - opponent.y) * 0.3; opponent.x += (tx - opponent.x) * 0.25;
-              opponent.vy = 0; opponent.vx = 0;
-            }
-          }
-          else {
-            f.vx = f.facing * (rel === cfg.kickAt ? 3.4 : 1.4);
-            if (rel === cfg.kickAt) {
-              f.finSeg = 3;
-              SoundFX.playFinisher('spin');
-              if (f.data.id === 'vickey') SoundFX.playClip('vickey_tatsu_final', 1.1);
-              shockwaves.push({ x: f.x + f.facing * 70, y: f.y - 150, r: 18, maxR: 120, color: '#e8fbff', alpha: 0.8 });
-              f.hasHitThisAttack = false;
-            }
-            if (!f.hasHitThisAttack) {
-              checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
-              if (f.hasHitThisAttack) { f.finHits++; f.finTick = fr; }
-            }
-          }
-          if (fr >= cfg.su + cfg.act + cfg.rec && f.y >= STAGE.groundY) endFinisher(f);
-          else if (fr > 160) endFinisher(f);
-          return;
-        }
+      } else if (rel < spinEnd) {
+        if (rel === 0) spawnDust(f.x, STAGE.groundY);
         f.vx = f.facing * cfg.drive;
-        const seg = Math.min(2, Math.floor(rel / cfg.tick));
+        const seg = Math.floor(rel / cfg.tick);
         f.finSeg = seg;
         if (rel % cfg.tick === 0) {
-          // one rotation: whoosh + a ring of wind around the spinning leg; re-arm (one hit per rotation).
-          // Each rotation springs him a little higher (climbs ~18 / 24 / 30 / 36 px)
-          f.vy = (cfg.climbVy || [-4.1, -4.9, -5.6, -6.4])[seg];
+          // one rotation: a diagonal spring up-and-forward, whoosh, kiai, ring of wind; re-arm
+          f.vy = cfg.climbVy[seg];
           SoundFX.playFinisher('spin');
-          // Vickey's own kiai per kick: the last kick has its own shout, the one before it another,
-          // every earlier kick the short one
           if (f.data.id === 'vickey') SoundFX.playClip(seg === 2 ? 'vickey_tatsu_kick3' : 'vickey_tatsu_kick12', 1.1);
           shockwaves.push({ x: f.x + f.facing * 30, y: f.y - 120, r: 14, maxR: 92, color: '#e8fbff', alpha: 0.7 });
           f.hasHitThisAttack = false;
@@ -3098,11 +3071,33 @@
           checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
           if (f.hasHitThisAttack) { f.finHits++; f.finTick = fr; }
         }
+        carry();
+      } else if (rel < cfg.kickAt) {
+        // the finisher turn: hovering, gliding forward, one slow full rotation the eye can follow
+        if (rel === spinEnd) { f.hasHitThisAttack = true; SoundFX.playFinisher('spin'); }
+        f.finSeg = 2;
+        f.noGravity = true; f.vy = Math.min(0, f.vy * 0.5) - 0.6; f.vx = f.facing * 2.2;
+        carry();
+      } else if (rel < cfg.act) {
+        f.noGravity = rel - cfg.kickAt < 4;
+        if (rel - cfg.kickAt === 4) f.vy = 3;   // done: drop out of the hover
+        if (rel === cfg.kickAt) {
+          f.finSeg = 3; f.vy = 0; f.vx = f.facing * 3;
+          SoundFX.playFinisher('spin');
+          if (f.data.id === 'vickey') SoundFX.playClip('vickey_tatsu_final', 1.1);
+          shockwaves.push({ x: f.x + f.facing * 80, y: f.y - 130, r: 18, maxR: 130, color: '#e8fbff', alpha: 0.85 });
+          f.hasHitThisAttack = false;
+        }
+        if (!f.hasHitThisAttack) {
+          checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+          if (f.hasHitThisAttack) { f.finHits++; f.finTick = fr; }
+        }
       } else {
-        f.vx *= 0.7;
+        f.noGravity = false;
+        f.vx *= 0.8;
       }
       if (fr >= cfg.su + cfg.act + cfg.rec && f.y >= STAGE.groundY) endFinisher(f);
-      else if (fr > 140) endFinisher(f);
+      else if (fr > 170) endFinisher(f);
       return;
     }
     if (kind === 'tiger' || kind === 'btiger') {

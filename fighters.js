@@ -144,7 +144,7 @@ const FIGHTERS = [
     // a PUNCH fires the Rising Dragon uppercut (invincible startup, launches high).
     humanSheet: true,
     humanChain: { window: 60, kick: 'tatsu', punch: 'shoryu' },
-    humanExtra: ['_tatsu_s1', '_tatsu_s2', '_tatsu_s3', '_tatsu_s4', '_tatsu_f1', '_tatsu_f2', '_tatsu_f3', '_tatsu_f4', '_shoryu1', '_shoryu2', '_shoryu3', '_shoryu4'],
+    humanExtra: ['_tatsu_s1', '_tatsu_s2', '_tatsu_s3', '_tatsu_s4', '_tatsu_f4', '_shoryu1', '_shoryu2', '_shoryu3', '_shoryu4'],
     // human walk: 14-frame guard-up stride cycle (_walk01.._walk14), dist = world px per full cycle
     walkCycle: { frames: 14, dist: 120 },
     // Black Panther guard walk: 7 frames (_walk01.._walk07, beast form) = two steps; steps = how far the
@@ -806,6 +806,32 @@ function drawBeeWake(ctx, w, h, air, gt) {
   ctx.restore();
 }
 
+// Hurricane Kick whirlwind: a flat ring of wind around the hips traced by the spinning leg. The
+// half behind the body (upper half of the ellipse) is drawn before the sprite, the near half after it,
+// so the streak visibly wraps round him. whirl: { ph: leg angle in turns (0 = leg forward), a, y }
+function drawWhirl(ctx, w, h, whirl, front) {
+  const rx = h * 0.62, ry = rx * 0.2, cy = -h * (whirl.y || 0.5);
+  const th = whirl.ph * Math.PI * 2, len = Math.PI * 1.5, steps = 28;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+  for (let ring = 0; ring < 2; ring++) {
+    const sc = 1 - ring * 0.18;
+    for (let i = 0; i < steps; i++) {
+      const a0 = th - len * (1 - i / steps), a1 = th - len * (1 - (i + 1) / steps);
+      const am = (a0 + a1) / 2;
+      if ((Math.sin(am) >= 0) !== front) continue;
+      const t = (i + 1) / steps;
+      ctx.strokeStyle = `rgba(232, 251, 255, ${(whirl.a * t * t * (ring ? 0.45 : 0.8)).toFixed(3)})`;
+      ctx.lineWidth = (2 + t * 5) * sc;
+      ctx.beginPath();
+      ctx.ellipse(0, cy + ring * 10, rx * sc, ry * sc, 0, a0, a1 + 0.02);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 function drawWindTrail(ctx, w, h, wind, gt) {
   ctx.save();
   ctx.lineCap = 'round';
@@ -879,13 +905,14 @@ const BEAST_FINISHERS = {
            freeze: 16, holdStun: 30, tickKb: 2.4,
            dmgTick: [0, 0], dmgFinal: [12, 1.0], launchVx: 22, launchVy: -6, launch: 48, stop: 7,
            name: 'TRUNK THROW!', color: '#cfd6dc', voice: true },
-  //  tatsu: Vickey's Hurricane Kick (human chain, 3rd input a kick) - small hop, 3 airborne spinning
-  //         kicks (a 4-frame turn each) that lift the opponent higher (climbing juggle), then he drops,
-  //         plants and whips round into a grounded spinning kick at `kickAt` that sends them flying
-  //         across the stage; on a KO it smashes them through the barrier
-  tatsu: { su: 5, act: 42, kickAt: 34, dropVy: 7, rec: 14, hits: 4, tick: 8, hop: -5.6, drive: 4.6, range: 150, height: 230, top: 250, reachDash: 80,
+  //  tatsu: Vickey's Hurricane Kick (human chain, 3rd input a kick) - a hop, 3 fast airborne spins
+  //         (a 4-frame turn each), every kick springing him and the carried opponent up and forward on
+  //         a diagonal; then a slow hovering full turn into the finisher kick at `kickAt` (relative to
+  //         the end of startup) that sends them flying across the stage; on a KO it smashes them
+  //         through the barrier. `act` is also relative to startup's end.
+  tatsu: { su: 5, act: 50, kickAt: 42, hits: 4, tick: 9, rec: 16, hop: -5.6, drive: 4.8, range: 150, height: 230, top: 250, reachDash: 80,
            dmgTick: [3, 0.3], dmgFinal: [9, 0.8], launchVx: 18, launchVy: -10, launch: 60, stop: 8,
-           juggleVy: [-8, -6, -5], climbVy: [-4.1, -4.9, -5.6, -6.4], freeze: 24, name: 'HURRICANE KICK!', color: '#bfefff' },
+           juggleVy: [-8, -6, -5], climbVy: [-6.2, -6.6, -7], freeze: 24, name: 'HURRICANE KICK!', color: '#bfefff' },
   //  tiger: Suwas's Tiger Kick (human chain, any 3rd strike) - a run-up, then 3 hopping flying knees.
   //         Low chip damage per knee; each connecting / guarded knee freezes both fighters 0.2 s
   //         (freeze 16 sim frames) and knocks the opponent back ~70 px; the 3rd knee launches them
@@ -1599,6 +1626,7 @@ function drawSpriteFighter(
   if (skewX) ctx.transform(1, 0, skewX, 1, 0, 0);
 
   if (fx && fx.wind) drawWindTrail(ctx, drawW, drawH, fx.wind, globalTime);
+  if (fx && fx.whirl) drawWhirl(ctx, drawW, drawH, fx.whirl, false);
   if (fx && fx.beeAir) drawBeeWake(ctx, drawW, drawH, fx.beeAir, globalTime);
 
   // Bee wings: two pairs of clearly visible veined wings beating behind her back (~7 beats/s at rest,
@@ -1688,6 +1716,7 @@ function drawSpriteFighter(
   } else {
     ctx.drawImage(drawableImg, -drawW / 2, -drawH, drawW, drawH);
   }
+  if (fx && fx.whirl) drawWhirl(ctx, drawW, drawH, fx.whirl, true);
 
   // Drill Talon energy: rapidly spinning golden rings + sparks around the talons
   if (bee && bee.drill) {
@@ -1753,6 +1782,7 @@ function drawSheetFighter(ctx, f, globalTime) {
   let lowSprite = false;
   let pivotY = 0;          // rotate about a point this far up the body (0 = the feet)
   let ghosts = false;      // golden afterimages along the recent path
+  let whirl = null;        // Hurricane Kick hip whirlwind ring { ph, a, y }
   let wind = null;         // airstream streaks trailing behind the body: { y0, y1, back, k, spiral }
   let drill = false;       // spinning drill-energy at the talons
   let wingRate = 1;        // Bee wing-buzz speed
@@ -1945,12 +1975,11 @@ function drawSheetFighter(ctx, f, globalTime) {
       const fr = f.stateFrame || 0;
       const special = pose('_special') || pose('_kick') || idle;
       if (kindF === 'tatsu') {
-        // Hurricane Kick: 3 airborne turns, each a 4-frame rotation (tatsu_s1 front, _s2 leg swinging
-        // toward the camera, _s3 back turned, _s4 coming round), then the grounded finisher:
-        // _f1 lands back-turned with the knee chambered, _f2 whips round, _f3 the spinning kick, _f4 guard
-        const rel = fr - cfg.su, spinEnd = 3 * cfg.tick, kickAt = cfg.kickAt || spinEnd;
+        // Hurricane Kick: 3 fast airborne turns, each a 4-frame rotation (tatsu_s1 leg forward, _s2 leg
+        // swinging toward the camera, _s3 back turned, _s4 coming round), then a slow hovering turn
+        // (s2 -> s3 held -> s4) into the finisher kick on s1; lands in _f4 guard
+        const rel = fr - cfg.su, spinEnd = 3 * cfg.tick, kickAt = cfg.kickAt;
         const sp = (i) => pose('_tatsu_s' + i) || pose('_kick') || idle;
-        const fp = (i) => pose('_tatsu_f' + i) || pose('_kick') || idle;
         if (fr < cfg.su) {
           const p = fr / cfg.su;
           img = sp(1);
@@ -1958,26 +1987,27 @@ function drawSheetFighter(ctx, f, globalTime) {
         } else if (rel < spinEnd) {
           const k = (rel % cfg.tick) / cfg.tick;
           img = sp(1 + Math.min(3, Math.floor(k * 4)));
-          // the body leans with the turn; a slight squeeze as the side-on frames pass the camera
           rot = (Math.sin(k * Math.PI * 2) * 5 - 2) * deg;
           sx = 1 - Math.abs(Math.sin(k * Math.PI * 2)) * 0.06;
           ghosts = true;
-          wind = { y0: 0.35, y1: 0.85, back: 0.2, k: 1, spiral: true };
+          whirl = { ph: k, a: 1, y: 0.5 };
+          wind = { y0: 0.35, y1: 0.85, back: 0.2, k: 0.7, spiral: true };
         } else if (rel < kickAt) {
-          const p = (rel - spinEnd) / Math.max(1, kickAt - spinEnd);
-          img = p < 0.5 ? fp(1) : fp(2);
-          if (p >= 0.5) { rot = -3 * deg; wind = { y0: 0.3, y1: 0.8, back: 0.2, k: 0.8, spiral: true }; }
-          ghosts = p >= 0.5;
-        } else if (fr < cfg.su + cfg.act) {
-          img = fp(3);
-          const p = Math.min(1, (rel - kickAt) / 3);
-          sx = 1.04 - 0.04 * p;
+          const k = (rel - spinEnd) / (kickAt - spinEnd);          // 0..1 over the slow turn
+          img = sp(k < 0.27 ? 2 : k < 0.7 ? 3 : 4);
+          rot = (Math.sin(k * Math.PI * 2) * 4 - 2) * deg;
+          sx = 1 - Math.abs(Math.sin(k * Math.PI * 2)) * 0.08;
           ghosts = true;
-          wind = { y0: 0.25, y1: 0.6, back: 0.22, k: 1 - 0.5 * p };
+          whirl = { ph: 0.25 + k * 0.75, a: 1, y: 0.5 };
+        } else if (fr < cfg.su + cfg.act) {
+          img = sp(1);
+          const p = Math.min(1, (rel - kickAt) / 4);
+          sx = 1.1 - 0.06 * p; rot = -3 * deg;
+          ghosts = true;
+          whirl = { ph: 1, a: 1 - p, y: 0.5 };
+          wind = { y0: 0.3, y1: 0.65, back: 0.22, k: 1 - 0.5 * p };
         } else {
-          const p = Math.min(1, (fr - cfg.su - cfg.act) / cfg.rec);
-          img = p < 0.45 ? fp(3) : fp(4);
-          offsetX = 6 * (1 - p);
+          img = airborne ? pose('_jump') || sp(1) : pose('_tatsu_f4') || idle;
         }
       } else if (kindF === 'mdrill') {
         // Burrow Drill: prep -> spinning dash -> strikes 1-2 (spin) / 3-5 (rush) -> lunge -> brake/recover
@@ -2597,6 +2627,7 @@ function drawSheetFighter(ctx, f, globalTime) {
   if (beast && f.data.drillTalon) fxOpts.wings = { rate: wingRate, drill };
   if (beeHover) { fxOpts.hover = beeHover; fxOpts.beeAir = { v: (f.__beeV || 0) * f.facing, dx: f.__beeV || 0, seed: f.animOffset || 0 }; }
   if (wind) fxOpts.wind = wind;
+  if (whirl) fxOpts.whirl = whirl;
   if (ghosts && f.__trail) {
     const fin = BEAST_FINISHERS[finKindOf(f)];
     fxOpts.trail = { pts: f.__trail, color: fin && !f.data.drillTalon ? fin.color : '#ffd23f' };
