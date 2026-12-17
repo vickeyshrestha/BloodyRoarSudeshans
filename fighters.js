@@ -949,7 +949,7 @@ const BEAST_FINISHERS = {
   //        `tick`; each connecting or guarded hit holds both fighters 0.2 s (freeze 16 sim frames).
   //        dmgFinal is the move's TOTAL damage, split evenly over the 4 hits (split: true); the 4th
   //        knocks the opponent away
-  fist: { su: 24, hopT: 12, hopVx: 5.5, hopVy: -3.6, act: 36, rec: 20, hits: 4, split: true, tick: 7, drive: 9.5,
+  fist: { su: 30, hopT: 18, hopVx: 7.5, hopVy: -4.6, act: 36, rec: 20, hits: 4, split: true, tick: 7, drive: 9.5,
           range: 160, height: 150, top: 210, reachDash: 0, freeze: 16, holdStun: 36, tickKb: 1.2,
           dmgTick: [0, 0], dmgFinal: [12, 1.0], launchVx: 16, launchVy: -6, launch: 40, stop: 6,
           name: 'BLAZING FIST!', color: '#ff9a3c' },
