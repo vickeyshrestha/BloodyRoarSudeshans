@@ -144,7 +144,7 @@ const FIGHTERS = [
     // a PUNCH fires the Rising Dragon uppercut (invincible startup, launches high).
     humanSheet: true,
     humanChain: { window: 60, kick: 'tatsu', punch: 'shoryu' },
-    humanExtra: ['_tatsu1', '_tatsu2', '_tatsu3', '_tatsu4', '_shoryu1', '_shoryu2', '_shoryu3', '_shoryu4'],
+    humanExtra: ['_tatsu_s1', '_tatsu_s2', '_tatsu_s3', '_tatsu_s4', '_tatsu_f1', '_tatsu_f2', '_tatsu_f3', '_tatsu_f4', '_shoryu1', '_shoryu2', '_shoryu3', '_shoryu4'],
     // human walk: 14-frame guard-up stride cycle (_walk01.._walk14), dist = world px per full cycle
     walkCycle: { frames: 14, dist: 120 },
     // Black Panther guard walk: 7 frames (_walk01.._walk07, beast form) = two steps; steps = how far the
@@ -879,10 +879,11 @@ const BEAST_FINISHERS = {
            freeze: 16, holdStun: 30, tickKb: 2.4,
            dmgTick: [0, 0], dmgFinal: [12, 1.0], launchVx: 22, launchVy: -6, launch: 48, stop: 7,
            name: 'TRUNK THROW!', color: '#cfd6dc', voice: true },
-  //  tatsu: Vickey's Hurricane Kick (human chain, 3rd input a kick) - small hop, 3 spinning kicks that
-  //         each lift the opponent higher (climbing juggle), then a grounded spin-kick finisher that
-  //         sends them flying across the stage; on a KO it smashes them through the barrier
-  tatsu: { su: 5, act: 32, rec: 14, hits: 4, tick: 8, hop: -5.6, drive: 4.6, range: 150, height: 230, top: 250, reachDash: 80,
+  //  tatsu: Vickey's Hurricane Kick (human chain, 3rd input a kick) - small hop, 3 airborne spinning
+  //         kicks (a 4-frame turn each) that lift the opponent higher (climbing juggle), then he drops,
+  //         plants and whips round into a grounded spinning kick at `kickAt` that sends them flying
+  //         across the stage; on a KO it smashes them through the barrier
+  tatsu: { su: 5, act: 42, kickAt: 34, dropVy: 7, rec: 14, hits: 4, tick: 8, hop: -5.6, drive: 4.6, range: 150, height: 230, top: 250, reachDash: 80,
            dmgTick: [3, 0.3], dmgFinal: [9, 0.8], launchVx: 18, launchVy: -10, launch: 60, stop: 8,
            juggleVy: [-8, -6, -5], climbVy: [-4.1, -4.9, -5.6, -6.4], freeze: 24, name: 'HURRICANE KICK!', color: '#bfefff' },
   //  tiger: Suwas's Tiger Kick (human chain, any 3rd strike) - a run-up, then 3 hopping flying knees.
@@ -1944,23 +1945,39 @@ function drawSheetFighter(ctx, f, globalTime) {
       const fr = f.stateFrame || 0;
       const special = pose('_special') || pose('_kick') || idle;
       if (kindF === 'tatsu') {
-        // Hurricane Kick: tatsu_1 -> _2 -> _3 (one pose per spinning hit), tatsu_4 = the finisher kick
-        const seg = Math.max(0, Math.min(3, Math.floor((fr - cfg.su) / cfg.tick)));
+        // Hurricane Kick: 3 airborne turns, each a 4-frame rotation (tatsu_s1 front, _s2 leg swinging
+        // toward the camera, _s3 back turned, _s4 coming round), then the grounded finisher:
+        // _f1 lands back-turned with the knee chambered, _f2 whips round, _f3 the spinning kick, _f4 guard
+        const rel = fr - cfg.su, spinEnd = 3 * cfg.tick, kickAt = cfg.kickAt || spinEnd;
+        const sp = (i) => pose('_tatsu_s' + i) || pose('_kick') || idle;
+        const fp = (i) => pose('_tatsu_f' + i) || pose('_kick') || idle;
         if (fr < cfg.su) {
           const p = fr / cfg.su;
-          img = pose('_tatsu1') || idle;
+          img = sp(1);
           offsetX = -6 * p; rot = -5 * deg * p; sy = 1 - 0.04 * p;
-        } else if (fr < cfg.su + cfg.act) {
-          img = pose('_tatsu' + (seg + 1)) || pose('_kick') || idle;
-          const k = ((fr - cfg.su) % cfg.tick) / cfg.tick;
-          // each rotation: a whip through the kick, body tilting with the spin
-          rot = (seg < 3 ? Math.sin(k * Math.PI * 2) * 6 - 2 : -3) * deg;
-          sx = 1.02 + (seg < 3 ? Math.sin(k * Math.PI) * 0.03 : 0.02);
+        } else if (rel < spinEnd) {
+          const k = (rel % cfg.tick) / cfg.tick;
+          img = sp(1 + Math.min(3, Math.floor(k * 4)));
+          // the body leans with the turn; a slight squeeze as the side-on frames pass the camera
+          rot = (Math.sin(k * Math.PI * 2) * 5 - 2) * deg;
+          sx = 1 - Math.abs(Math.sin(k * Math.PI * 2)) * 0.06;
           ghosts = true;
+          wind = { y0: 0.35, y1: 0.85, back: 0.2, k: 1, spiral: true };
+        } else if (rel < kickAt) {
+          const p = (rel - spinEnd) / Math.max(1, kickAt - spinEnd);
+          img = p < 0.5 ? fp(1) : fp(2);
+          if (p >= 0.5) { rot = -3 * deg; wind = { y0: 0.3, y1: 0.8, back: 0.2, k: 0.8, spiral: true }; }
+          ghosts = p >= 0.5;
+        } else if (fr < cfg.su + cfg.act) {
+          img = fp(3);
+          const p = Math.min(1, (rel - kickAt) / 3);
+          sx = 1.04 - 0.04 * p;
+          ghosts = true;
+          wind = { y0: 0.25, y1: 0.6, back: 0.22, k: 1 - 0.5 * p };
         } else {
           const p = Math.min(1, (fr - cfg.su - cfg.act) / cfg.rec);
-          img = p < 0.55 ? pose('_tatsu4') || idle : idle;
-          offsetX = 10 * (1 - p);
+          img = p < 0.45 ? fp(3) : fp(4);
+          offsetX = 6 * (1 - p);
         }
       } else if (kindF === 'mdrill') {
         // Burrow Drill: prep -> spinning dash -> strikes 1-2 (spin) / 3-5 (rush) -> lunge -> brake/recover

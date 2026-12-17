@@ -3048,9 +3048,40 @@
           f.vy = cfg.hop;
           spawnDust(f.x, STAGE.groundY);
         }
-        f.vx = f.facing * cfg.drive;
         const rel = fr - cfg.su;
-        const seg = Math.min(3, Math.floor(rel / cfg.tick));
+        const spinEnd = 3 * cfg.tick;
+        if (rel >= spinEnd) {
+          // Finisher: drop out of the spin, plant, whip round into one big spinning kick at `kickAt`
+          if (rel === spinEnd) { f.vy = Math.max(f.vy, cfg.dropVy || 7); f.hasHitThisAttack = true; }
+          if (rel < cfg.kickAt) {
+            f.vx = f.facing * 1.2; f.finSeg = 2;
+            // a juggled opponent drops into the path of the coming kick (chest height, just in reach)
+            if (f.finHits > 0 && opponent.y < STAGE.groundY && opponent.state !== 'ko') {
+              const ty = STAGE.groundY - 110, tx = f.x + f.facing * 125;
+              opponent.y += (ty - opponent.y) * 0.3; opponent.x += (tx - opponent.x) * 0.25;
+              opponent.vy = 0; opponent.vx = 0;
+            }
+          }
+          else {
+            f.vx = f.facing * (rel === cfg.kickAt ? 3.4 : 1.4);
+            if (rel === cfg.kickAt) {
+              f.finSeg = 3;
+              SoundFX.playFinisher('spin');
+              if (f.data.id === 'vickey') SoundFX.playClip('vickey_tatsu_final', 1.1);
+              shockwaves.push({ x: f.x + f.facing * 70, y: f.y - 150, r: 18, maxR: 120, color: '#e8fbff', alpha: 0.8 });
+              f.hasHitThisAttack = false;
+            }
+            if (!f.hasHitThisAttack) {
+              checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+              if (f.hasHitThisAttack) { f.finHits++; f.finTick = fr; }
+            }
+          }
+          if (fr >= cfg.su + cfg.act + cfg.rec && f.y >= STAGE.groundY) endFinisher(f);
+          else if (fr > 160) endFinisher(f);
+          return;
+        }
+        f.vx = f.facing * cfg.drive;
+        const seg = Math.min(2, Math.floor(rel / cfg.tick));
         f.finSeg = seg;
         if (rel % cfg.tick === 0) {
           // one rotation: whoosh + a ring of wind around the spinning leg; re-arm (one hit per rotation).
@@ -3059,7 +3090,7 @@
           SoundFX.playFinisher('spin');
           // Vickey's own kiai per kick: the last kick has its own shout, the one before it another,
           // every earlier kick the short one
-          if (f.data.id === 'vickey') SoundFX.playClip(seg >= 3 ? 'vickey_tatsu_final' : seg === 2 ? 'vickey_tatsu_kick3' : 'vickey_tatsu_kick12', 1.1);
+          if (f.data.id === 'vickey') SoundFX.playClip(seg === 2 ? 'vickey_tatsu_kick3' : 'vickey_tatsu_kick12', 1.1);
           shockwaves.push({ x: f.x + f.facing * 30, y: f.y - 120, r: 14, maxR: 92, color: '#e8fbff', alpha: 0.7 });
           f.hasHitThisAttack = false;
         }
