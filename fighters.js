@@ -521,8 +521,11 @@ const FIGHTERS = [
                                    // through _kof1-3, hits the floor (_koi), bounces (_kob), settles (_kos), dead (_kod1/2)
     wingRig: { pL: [0.495, 0.145], pR: [0.695, 0.136] },   // wing-root pivots (fractions of the rig frame)
     beastExtra: ['_hit', '_jump_punch', '_jump_kick', '_kick2', '_fall', '_rig_body', '_rig_wingL', '_rig_wingR',
-                 '_kof1', '_kof2', '_kof3', '_koi', '_kob', '_kos', '_kod1', '_kod2'],
-    beastScale: 1.10,              // body (head to talons, wings excluded) as tall as Vickey's beast; the wingspan never changes her size...
+                 '_kof1', '_kof2', '_kof3', '_koi', '_kob', '_kos', '_kod1', '_kod2',
+                 '_max1', '_max2', '_max3', '_max4', '_max5', '_max6', '_max7', '_max8'],
+    // beast chain: two confirmed hits, then a PUNCH = Maximum Falcon; a kick stays a normal heavy kick
+    beastChain: { window: 60, punch: 'maxfalcon', kick: null },
+    beastScale: 1.10,             // body (head to talons, wings excluded) as tall as Vickey's beast; the wingspan never changes her size...
     fixedBox: true,                // ...or her collision box
     beastName: 'Taekwondo Falcon',
     portraitSrc: 'assets/Ayasha.jpg',
@@ -1089,6 +1092,18 @@ const BEAST_FINISHERS = {
           range: 160, height: 150, top: 210, reachDash: 0, freeze: 16, holdStun: 36, tickKb: 1.2,
           dmgTick: [0, 0], dmgFinal: [12, 1.0], launchVx: 16, launchVy: -6, launch: 40, stop: 6,
           name: 'BLAZING FIST!', color: '#ff9a3c' },
+  //  maxfalcon: Ayasha's Maximum Falcon (Falcon beast chain, 3rd input a punch) - shoots back to the edge,
+  //         then ricochets through the opponent on 7 criss-cross rushes (forward, from upper right, two
+  //         zig-zag dives, rising, descending), each a 0.1 s hold; the 7th, a heavy punch from the other
+  //         side, holds 0.35 s (freeze + finalHold) and launches a hard knockdown along her approach.
+  //         One damage budget split 10% x 6 + 40% (splitW). rushes: start points around the opponent's
+  //         body centre ([x along her first facing, y]); the airborne frames are centre-of-mass anchored
+  maxfalcon: { su: 0, act: 999, rec: 0, hits: 7, split: true, splitW: [1, 1, 1, 1, 1, 1, 4],
+               rush: 30, bounce: 34, over: 230, range: 115, height: 250, top: 125, bodyY: 120,
+               starts: [[-380, 0], [320, -230], [-320, -240], [320, -240], [-300, 100], [-300, -250], [360, -10]],
+               freeze: 8, finalHold: 20, holdStun: 45, tickKb: 0.3, dmgFinal: [14, 1.1],
+               launchVx: 18, launchVy: -9, launch: 60, stop: 8, anchorDrop: 265, recT: 26,
+               name: 'MAXIMUM FALCON!', color: '#ffd76a' },
   //  twister: Sumit's Twister Rise (human chain, 3rd input a kick) - crouches `su` frames, then flips
   //           upside down and rockets up spinning (rise vy, slight forward drift): 3 hits on the way up,
   //           one per `tick`, each holding both fighters 0.2 s (hit or block) and carrying the opponent
@@ -2760,6 +2775,21 @@ function drawSheetFighter(ctx, f, globalTime) {
           img = (f.finLand || 0) < 5 ? fp(7) : fp(8);
           if (img === fp(7)) anchorDrop = cfg.anchorDrop;
         }
+      } else if (kindF === 'maxfalcon') {
+        // Maximum Falcon: coil at the wall -> one frame per rush (3 and 4 share the zig-zag dive frame)
+        // -> the heavy punch -> wings flared into the hover. Every frame is centre-of-mass anchored on
+        // f.y (her body centre while it runs); _max3 is drawn facing back along her path, so it's mirrored
+        const mx = (n) => pose('_max' + n) || idle;
+        const seg = f.finSeg || 0, rushing = seg >= 1 && seg <= 7;
+        if (seg === 0) { img = mx(1); wind = { y0: 0.2, y1: 0.85, back: 0.2, k: 0.8 }; }
+        else if (rushing) {
+          const n = [2, 3, 4, 4, 5, 6, 7][seg - 1];
+          img = mx(n);
+          if (n === 3) sx = -sx;
+          ghosts = f.finLand !== 2;
+          wind = { y0: 0.15, y1: 0.85, back: f.finLand === 1 ? 0.3 : 0.2, k: 1 };
+        } else { img = mx(8); sx *= 1 + Math.max(0, 1 - (f.finTick || 0) / 10) * 0.05; }
+        anchorDrop = cfg.anchorDrop;
       } else if (kindF === 'fdive') {
         // Falcon Dive: crouch -> leap -> diagonal dive -> 9 stomping kicks while sliding down the opponent
         // (each kick its own impact frame, re-chambering in between) -> ground impact -> crouch -> guard
@@ -2974,7 +3004,7 @@ function drawSheetFighter(ctx, f, globalTime) {
     if (f.data.drillTalon) sx *= 1 + Math.sin(globalTime * 2.7 * wingRate) * 0.006;
     // hovering a little off the floor with a slow bob (drawn only: her hitboxes stay put, so her
     // punches and kicks reach exactly as before; the shadow stays on the floor to show the gap)
-    if (!/^drill_/.test(f.state)) {
+    if (!/^drill_/.test(f.state) && !(f.state === 'finisher' && finKindOf(f) === 'maxfalcon')) {
       // ~40 px up while gliding; she dips back to ~26 px for her strikes so the fist still meets the
       // opponent on screen (the hit itself never depended on this: the hover is drawn only)
       const want = /punch|kick|special|finisher|strike|grab|throw/.test(f.state) ? 26 : 40;

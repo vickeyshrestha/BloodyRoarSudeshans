@@ -453,7 +453,7 @@
     'roundsWon', 'state', 'stateFrame', 'walkFrame', 'hasHitThisAttack', 'comboQueued', 'comboCount',
     'comboDisplayTimer', 'hitstunFrames', 'knockdownFrames', 'launchFrames', 'blockRecoil',
     'holdingBack', 'holdingDown', 'chainStep', 'beeChain', 'beeChainTimer', 'beeQueued',
-    'drillHits', 'drillInvuln', 'finKind', 'finSeg', 'finHits', 'finTick', 'finDash', 'finLand', 'finAir',
+    'drillHits', 'drillInvuln', 'finKind', 'finSeg', 'finHits', 'finTick', 'finDash', 'finLand', 'finAir', 'mfDir', 'mfAx', 'mfAy', 'mfBx', 'mfBy',
     'slamLanded', 'slamFrame', 'zT', 'zPhase', 'airAtk', 'airVx', 'drillGrind', 'drillTick', 'lastSideDir', 'prevSideBtn', 'sidewalking', 'ascLand', 'ascBlocked', 'volleyAir', 'volleyLand', 'pwActive', 'pwX', 'pwDir', 'pwT', 'pwPhase', 'pwKind', 'wallBounce', 'juggle', 'koFree', 'koLanding',
     'prevInputMask', 'bufA', 'bufS', 'comboTaken', 'comboFin', 'isCPU', 'aiCooldown', 'aiAction', 'aiReactionTimer', 'aiSideFrames'
   ];
@@ -1071,6 +1071,7 @@
     hishou: 'A soaring flying kick that plants on the chest for 4 kicks.',
     moonflip: 'Rising somersault anti-air: 4 kicks on the way up.',
     fdive: 'Leap and dive onto the chest: 9 stomping kicks down to the floor.',
+    maxfalcon: 'Ricochet across the screen through them: 7 rushes, the last a heavy punch.',
     drill: 'Rockets up, hangs, then a spinning diagonal Drill Talon dive.'
   };
   const pauseList = document.getElementById('pause-list');
@@ -3283,6 +3284,99 @@
       else if (fr > 200) endFinisher(f);
       return;
     }
+    if (kind === 'maxfalcon') {
+      // Ayasha's Maximum Falcon (Falcon beast chain, 3rd input a punch). While it runs f.y is her body
+      // centre (the frames are centre-of-mass anchored), gravity is off and she can't be hit.
+      // finSeg 0: shoot back to the wall-side start; 1-7: rush k - finLand 0 = the bounce leg to its
+      // start point, 1 = the strike stroke straight through their body centre (the 7th stops short:
+      // the heavy punch), 2 = hold after the 7th; 8: wings flare, brake, settle into the hover
+      const fr = f.stateFrame;
+      const sD = getFighterScale(opponent);
+      const d = f.mfDir || f.facing;
+      const L = STAGE.leftBound + 60, R = STAGE.rightBound - 60, TOP = STAGE.groundY - 420, LOW = STAGE.groundY - 45;
+      const cx = opponent.x, cy = Math.min(STAGE.groundY - 60, opponent.y - cfg.bodyY * sD);
+      const clampX = (x) => Math.max(L, Math.min(R, x)), clampY = (y) => Math.max(TOP, Math.min(LOW, y));
+      const setLeg = (bx, by, speed) => {
+        f.mfAx = f.x; f.mfAy = f.y; f.mfBx = clampX(bx); f.mfBy = clampY(by);
+        f.finTick = 0; f.finDash = Math.max(4, Math.ceil(Math.hypot(f.mfBx - f.mfAx, f.mfBy - f.mfAy) / speed));
+      };
+      const legStep = (ease) => {
+        f.finTick++;
+        const t = Math.min(1, f.finTick / f.finDash), e = ease ? 1 - (1 - t) * (1 - t) : t;
+        f.x = f.mfAx + (f.mfBx - f.mfAx) * e; f.y = f.mfAy + (f.mfBy - f.mfAy) * e;
+        return t;
+      };
+      const startOf = (k) => { const s = cfg.starts[k - 1]; return [cx + d * s[0], cy + s[1]]; };
+      const strike = (k) => {
+        // straight through their body centre and on past it (7th: stop at punching distance)
+        const [ax, ay] = [f.x, f.y];
+        let ux = cx - ax, uy = cy - ay; const n = Math.hypot(ux, uy) || 1; ux /= n; uy /= n;
+        f.facing = ux >= 0 ? 1 : -1;
+        f.finLand = 1; f.hasHitThisAttack = false;
+        if (k === 7) setLeg(cx - f.facing * 112 * getFighterScale(f), cy, cfg.rush * 0.9);
+        else setLeg(cx + ux * cfg.over, cy + uy * cfg.over, cfg.rush);
+        SoundFX.playFinisher('kickwhoosh');
+      };
+      f.noGravity = true; f.vx = 0; f.vy = 0;
+      f.drillInvuln = 2;
+      if (fr === 1) {
+        f.mfDir = f.facing; f.finLand = 0; f.finAir = true;
+        f.y -= 150;   // feet line -> body centre (she's a flier: one wingbeat up)
+        const [wx, wy] = startOf(1);
+        setLeg(wx, wy, cfg.bounce * 0.55);
+        SoundFX.playFinisher('spin');
+        spawnDust(f.x, STAGE.groundY);
+        return;
+      }
+      if (f.finSeg === 0) {
+        if (legStep(true) >= 1) { f.finSeg = 1; strike(1); }
+        return;
+      }
+      if (f.finSeg <= 7) {
+        const k = f.finSeg;
+        if (f.finLand === 0) {
+          // bounce leg: ricochet off the edge to this rush's start point
+          if (legStep(true) >= 1) strike(k);
+          return;
+        }
+        if (f.finLand === 2) {
+          if (++f.finTick >= 10) { f.finSeg = 8; f.finLand = 0; setLeg(f.x - f.facing * 40, STAGE.groundY - 180, 99); f.finDash = cfg.recT; }
+          return;
+        }
+        const t = legStep(false);
+        if (!f.hasHitThisAttack) {
+          // live as she passes their body (the hitbox reaches ahead of her fist)
+          const along = (cx - f.mfAx) * (f.mfBx - f.mfAx) + (cy - f.mfAy) * (f.mfBy - f.mfAy);
+          const len2 = (f.mfBx - f.mfAx) ** 2 + (f.mfBy - f.mfAy) ** 2 || 1;
+          const tc = Math.max(0, Math.min(1, along / len2));
+          if (t >= tc - 0.18 && (k === 7 ? t >= 0.7 : t <= tc + 0.25)) {
+            checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+            if (f.hasHitThisAttack) {
+              f.finHits++;
+              spawnHitSparks((f.x + cx) / 2, (f.y + cy) / 2, cfg.color, k === 7 ? 22 : 12);
+              shakeFrames = Math.max(shakeFrames, k === 7 ? 18 : 6);
+              shakeIntensity = Math.max(shakeIntensity, k === 7 ? 11 : 3.5);
+              if (k === 7) {
+                shockwaves.push({ x: cx, y: cy, r: 14, maxR: 170, color: '#fff2c0', alpha: 1 });
+                shockwaves.push({ x: cx, y: cy, r: 6, maxR: 110, color: cfg.color, alpha: 0.9 });
+              }
+            }
+          }
+        }
+        if (t >= 1) {
+          if (k === 7) { f.finLand = 2; f.finTick = 0; }
+          else { f.finSeg = k + 1; f.finLand = 0; const [sx, sy] = startOf(k + 1); setLeg(sx, sy, cfg.bounce); }
+        }
+        return;
+      }
+      // finSeg 8: wings flared, braking down into the hover; then back to her guard (feet on the line)
+      if (legStep(true) >= 1 || fr > 900) {
+        f.y = STAGE.groundY; f.noGravity = false; f.drillInvuln = 0; f.finAir = false;
+        f.facing = opponent.x >= f.x ? 1 : -1;
+        endFinisher(f);
+      }
+      return;
+    }
     if (kind === 'fdive') {
       // Ayasha's Falcon Dive (human chain, 3rd input a kick). finSeg 0: crouch + leap up; 1: diagonal dive
       // at the opponent's chest (gravity off); 2: planted - 9 stomping kicks (one per `tick`, each holding
@@ -4203,15 +4297,21 @@
       const kind = fighter.finKind || fighter.data.beastFinisher;
       const cfg = BEAST_FINISHERS[kind];
       // Hurricane Kick: the 4th rotation is the finisher kick whatever connected before it
-      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' || kind === 'btiger' ? (fighter.finSeg || 0) >= 2 : kind === 'screw' || kind === 'blaze' || kind === 'beak' ? (fighter.finSeg || 0) >= 4 : kind === 'slap' ? (fighter.finSeg || 0) >= 7 : kind === 'zane' || kind === 'mdrill' || kind === 'kungfu' || kind === 'ascent' ? (fighter.finSeg || 0) >= 4 : kind === 'whirl' ? (fighter.finSeg || 0) >= 5 : kind === 'snare' ? (fighter.finSeg || 0) >= 3 : kind === 'bloom' ? (fighter.finSeg || 0) >= 4 : kind === 'cyclone' ? (fighter.finSeg || 0) >= 2 : kind === 'volley' ? (fighter.finSeg || 0) >= 7 : (fighter.finHits || 0) >= cfg.hits - 1;
+      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' || kind === 'btiger' ? (fighter.finSeg || 0) >= 2 : kind === 'screw' || kind === 'blaze' || kind === 'beak' ? (fighter.finSeg || 0) >= 4 : kind === 'slap' ? (fighter.finSeg || 0) >= 7 : kind === 'zane' || kind === 'mdrill' || kind === 'kungfu' || kind === 'ascent' ? (fighter.finSeg || 0) >= 4 : kind === 'whirl' ? (fighter.finSeg || 0) >= 5 : kind === 'snare' ? (fighter.finSeg || 0) >= 3 : kind === 'bloom' ? (fighter.finSeg || 0) >= 4 : kind === 'cyclone' ? (fighter.finSeg || 0) >= 2 : kind === 'volley' ? (fighter.finSeg || 0) >= 7 : kind === 'maxfalcon' ? (fighter.finSeg || 0) >= 7 : (fighter.finHits || 0) >= cfg.hits - 1;
       // (a config without one of the two - a projectile special - falls back to the other / its dmg)
       const d = (final ? cfg.dmgFinal : cfg.dmgTick) || cfg.dmgFinal || cfg.dmgTick || cfg.dmg || [0, 0];
       let damage = Math.max(2, Math.round((d[0] + pwr * d[1]) * formMult));
       if (cfg.split) {
         // a single big hit split over `hits` connecting strikes: the shares always add up to the old total
         const total = Math.max(2, Math.round((cfg.dmgFinal[0] + pwr * cfg.dmgFinal[1]) * formMult));
-        const i = Math.min(cfg.hits - 1, fighter.finHits || 0);
-        damage = Math.round((total * (i + 1)) / cfg.hits) - Math.round((total * i) / cfg.hits);
+        // (Maximum Falcon: the share follows the rush, so a whiffed rush never shifts the 40% finale)
+        const i = Math.min(cfg.hits - 1, kind === 'maxfalcon' ? Math.max(0, (fighter.finSeg || 1) - 1) : fighter.finHits || 0);
+        if (cfg.splitW) {
+          // weighted shares (splitW), still adding up to the total
+          const W = cfg.splitW, sum = W.reduce((a, b) => a + b, 0);
+          let c0 = 0; for (let k = 0; k < i; k++) c0 += W[k];
+          damage = Math.round((total * (c0 + W[i])) / sum) - Math.round((total * c0) / sum);
+        } else damage = Math.round((total * (i + 1)) / cfg.hits) - Math.round((total * i) / cfg.hits);
       }
       return {
         startup: cfg.su,
@@ -4736,6 +4836,8 @@
         return null;                                   // the wave does the hitting, not the body
       } else if (fk === 'zane' || fk === 'mdrill') {
         if (f.zPhase !== 'dash' && f.zPhase !== 'strike') return null;
+      } else if (fk === 'maxfalcon') {
+        if (f.finSeg < 1 || f.finSeg > 7 || f.finLand !== 1) return null;   // only on the rush strokes
       } else if (fk === 'fdive') {
         // live only through the dive and the planted kicks
         if (f.finSeg !== 1 && f.finSeg !== 2) return null;
@@ -5965,6 +6067,8 @@
 
   function resolvePushbox() {
     if (p1.state === 'ko' || p2.state === 'ko' || p1.state === 'knockdown' || p2.state === 'knockdown') return;
+    // Maximum Falcon rushes straight through them: no shoving while it runs
+    if ((p1.state === 'finisher' && p1.finKind === 'maxfalcon') || (p2.state === 'finisher' && p2.finKind === 'maxfalcon')) return;
     // A jumping fighter sails over the other's head instead of being shoved back (cross-up)
     const airborne = p1.y < STAGE.groundY - 1 || p2.y < STAGE.groundY - 1;
     if (airborne && Math.abs(p1.y - p2.y) > 40) return;
@@ -6754,7 +6858,10 @@
     const T = c.getTransform();
     // Fighter bounds in world px -> device px (generous below the feet: airborne / hit poses such as
     // Ibu's hippo tuck hang the legs well under the body's anchor point)
-    const x0 = f.x - 260, x1 = f.x + 260, y0 = f.y - 400, y1 = f.y + 130;
+    // (wider for finishers / afterimage trails: fast rushes leave ghosts far behind, and centre-of-mass
+    // anchored frames hang well below f.y)
+    const wide = f.state === 'finisher' || !!f.__trail;
+    const x0 = f.x - (wide ? 560 : 260), x1 = f.x + (wide ? 560 : 260), y0 = f.y - (wide ? 560 : 400), y1 = f.y + (wide ? 330 : 130);
     const pts = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => [T.a * x + T.c * y + T.e, T.b * x + T.d * y + T.f]);
     let bx = Math.floor(Math.max(0, Math.min(...pts.map((p) => p[0]))));
     let by = Math.floor(Math.max(0, Math.min(...pts.map((p) => p[1]))));
