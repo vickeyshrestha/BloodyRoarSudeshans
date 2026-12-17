@@ -2,7 +2,7 @@ apply plugin: 'com.android.application'
 
 // The app version follows the desktop release (desktop/package.json): 1.0.16 -> versionName 1.0.16, code 10016
 def desktopPkg = new groovy.json.JsonSlurper().parse(file('../../../desktop/package.json'))
-def appVersion = desktopPkg.version
+def appVersion = project.hasProperty('appVersionOverride') ? project.property('appVersionOverride') : desktopPkg.version   // override: local update tests only
 def vp = appVersion.tokenize('.').collect { it as int }
 def appVersionCode = vp[0] * 10000 + vp[1] * 100 + vp[2]
 // Release signing: mobile/android/keystore.properties (never committed; CI writes it from secrets)

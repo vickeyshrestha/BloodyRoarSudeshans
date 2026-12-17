@@ -4,7 +4,8 @@
 //  - EXIT GAME (main menu, pause menu) closes the app, like on desktop (engine.js calls DesktopBridge.exitApp)
 //  - the app is always fullscreen and landscape (MainActivity): the FULLSCREEN toggles are hidden
 //  - the Android back button / gesture acts as Escape (pause, close menus) instead of leaving the app
-//  - on launch, asks GitHub for the newest release; when it is newer, offers to download the new APK
+//  - on launch, asks GitHub for the newest release; when it is newer, offers to download it in the game
+//    (ApkUpdater plugin: progress bar, then Android's install screen: one tap on Install)
 (function () {
   const Cap = window.Capacitor;
   if (!Cap || !Cap.isNativePlatform || !Cap.isNativePlatform()) return;
@@ -30,7 +31,9 @@
     '  font: 600 13px/1.2 system-ui, sans-serif; box-shadow: 0 6px 20px rgba(0,0,0,0.6); }',
     '#android-update button { font: 700 12px system-ui, sans-serif; border-radius: 7px; padding: 7px 11px;',
     '  border: 1px solid #c8a24a; background: #c8a24a; color: #1a1205; }',
-    '#android-update button.later { background: transparent; color: #f4e6c0; }'
+    '#android-update button.later { background: transparent; color: #f4e6c0; }',
+    '#android-update .bar { display: none; width: 160px; height: 8px; border-radius: 4px; background: #33291a; overflow: hidden; }',
+    '#android-update .bar i { display: block; height: 100%; width: 0; background: #c8a24a; transition: width .3s; }'
   ].join('\n');
   document.head.appendChild(css);
 
@@ -74,17 +77,60 @@
       showUpdate(latest, apk.browser_download_url);
     } catch (e) { /* offline / rate limited: play on */ }
   }
+  const Updater = Cap.Plugins && Cap.Plugins.ApkUpdater;
   function showUpdate(version, url) {
     if (document.getElementById('android-update')) return;
     const box = document.createElement('div');
     box.id = 'android-update';
-    box.innerHTML = `<span>Version ${version} is available</span>` +
+    box.innerHTML = `<span class="msg">Version ${version} is available</span>` +
+      '<span class="bar"><i></i></span>' +
       '<button type="button" class="get">UPDATE</button><button type="button" class="later">LATER</button>';
-    // a link outside the app opens in the phone's browser (Capacitor), which downloads the APK
-    box.querySelector('.get').addEventListener('click', () => { box.remove(); window.location.href = url; });
-    box.querySelector('.later').addEventListener('click', () => box.remove());
+    const msg = box.querySelector('.msg'), bar = box.querySelector('.bar'), fill = bar.querySelector('i');
+    const get = box.querySelector('.get'), later = box.querySelector('.later');
+    const hideTimer = setTimeout(() => box.remove(), 25000);
+    const viaBrowser = () => { box.remove(); window.location.href = url; };   // opens the phone's browser
+    later.addEventListener('click', () => box.remove());
+    get.addEventListener('click', async () => {
+      clearTimeout(hideTimer);
+      if (!Updater) { viaBrowser(); return; }
+      get.disabled = true; later.style.display = 'none'; get.style.display = 'none';
+      msg.textContent = 'Downloading ' + version + '\u2026 0%';
+      bar.style.display = 'block';
+      const sub = await Updater.addListener('progress', (p) => {
+        const k = p.total > 0 ? p.loaded / p.total : 0;
+        fill.style.width = (k * 100).toFixed(1) + '%';
+        msg.textContent = 'Downloading ' + version + '\u2026 ' + Math.floor(k * 100) + '%';
+      });
+      try {
+        await Updater.download({ url });
+        fill.style.width = '100%';
+        const install = async () => {
+          const r = await Updater.install();
+          msg.textContent = r && r.needsPermission
+            ? 'Allow installs from Sudeshans Roar, then come back'
+            : 'Tap Update to finish';
+        };
+        msg.textContent = 'Update ready';
+        bar.style.display = 'none';
+        get.textContent = 'INSTALL'; get.disabled = false; get.style.display = '';
+        get.onclick = null;
+        const fresh = get.cloneNode(true); get.replaceWith(fresh);
+        fresh.addEventListener('click', install);
+        later.style.display = ''; later.textContent = 'LATER';
+        await install();
+      } catch (e) {
+        msg.textContent = 'Download failed';
+        later.style.display = ''; later.textContent = 'CLOSE';
+        get.textContent = 'TRY IN BROWSER'; get.disabled = false; get.style.display = '';
+        const fresh = get.cloneNode(true); get.replaceWith(fresh);
+        fresh.addEventListener('click', viaBrowser);
+      } finally {
+        if (sub && sub.remove) sub.remove();
+      }
+      if (Updater) Updater.addListener('installerOpened', () => { msg.textContent = 'Tap Update to finish'; });
+      if (Updater) Updater.addListener('permissionDenied', () => { msg.textContent = 'Installs were not allowed: tap INSTALL to try again'; });
+    });
     document.body.appendChild(box);
-    setTimeout(() => box.remove(), 25000);
   }
   onReady(() => setTimeout(checkUpdate, 4000));
 })();
