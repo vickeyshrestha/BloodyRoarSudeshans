@@ -119,7 +119,11 @@ const FIGHTERS = [
     humanSheet: true,
     beastSheet: true,
     beastFinisher: 'kick',
-    beastExtra: ['_jump_punch', '_jump_kick', '_strike1', '_strike2', '_special'],
+    // Mouse 3-hit branching chain (confirmed contact): a PUNCH 3rd fires the Crescent Kick (unchanged),
+    // a KICK 3rd fires the Somersault Axe
+    beastChain: { window: 60, punch: 'kick', kick: 'saxe' },
+    beastExtra: ['_jump_punch', '_jump_kick', '_strike1', '_strike2', '_special',
+                 '_saxe_hop', '_saxe_tuck', '_saxe_roll', '_saxe_apex', '_saxe_sweep', '_saxe_slam', '_saxe_righting', '_saxe_guard'],
     beastScale: 1.0,
     fixedBox: true,
     tail: true,
@@ -856,6 +860,23 @@ function drawWhirl(ctx, w, h, whirl, front) {
   ctx.restore();
 }
 
+// Somersault wind: thin wisps chasing the feet round a forward flip (a circle in the screen plane
+// around the body's middle; th = the feet's angle, clockwise from +x with the sprite facing +x)
+function drawFlipArc(ctx, w, h, fa) {
+  const R = h * 0.46, cy = -h * 0.5;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const [len, sc, ak] of [[0.85, 1, 0.9], [0.6, 0.86, 0.6], [0.45, 1.12, 0.45]]) {
+    const pts = [];
+    for (let i = 0; i <= 18; i++) {
+      const ang = fa.th - Math.PI * len * (1 - i / 18);
+      pts.push([Math.cos(ang) * R * sc, cy + Math.sin(ang) * R * sc]);
+    }
+    drawWisp(ctx, pts, fa.a * ak * 0.85, 1.7);
+  }
+  ctx.restore();
+}
+
 // Wind trail (every fighter's rushing / spinning moves): a fan of thin tapered streaks sweeping back from the
 // body, curving up and out like air peeled off the spin, flowing backwards and fading
 function drawSoftWind(ctx, w, h, wind, gt) {
@@ -914,6 +935,14 @@ const BEAST_FINISHERS = {
            freeze: 16, holdStun: 30, tickKb: 2.4,
            dmgTick: [0, 0], dmgFinal: [12, 1.0], launchVx: 22, launchVy: -6, launch: 48, stop: 7,
            name: 'TRUNK THROW!', color: '#cfd6dc', voice: true },
+  //  saxe: Sumit's Mouse Somersault Axe (beast chain, 3rd input a kick) - hops back `hopT` frames, then from
+  //        `su` springs into a forward somersault (leap vy; forward speed aimed so he comes down `landGap`
+  //        px short of the opponent over ~airT frames) and lands the axe kick: one heavy hit live from
+  //        the end of the fall to `slamT` frames after touchdown, 0.2 s hit-stop (freeze 16), knockback
+  saxe: { su: 14, hopT: 10, hopVx: 5, hopVy: -3.4, leap: -10.5, airT: 50, landGap: 105, slamT: 10,
+          act: 90, rec: 16, hits: 1, tick: 99, range: 165, height: 300, top: 320, reachDash: 0,
+          freeze: 16, holdStun: 30, dmgTick: [0, 0], dmgFinal: [12, 1.0], launchVx: 14, launchVy: -7, launch: 50, stop: 6,
+          name: 'SOMERSAULT AXE!', color: '#ffd23f' },
   //  fist: Sumit's Blazing Fist (human chain, 3rd input a punch) - hops back `hopT` frames for runway,
   //        ignites the fist, then a flaming forward lunge (from `su`) landing up to 4 hits, one per
   //        `tick`; each connecting or guarded hit holds both fighters 0.2 s (freeze 16 sim frames).
@@ -1744,6 +1773,7 @@ function drawSpriteFighter(
     ctx.drawImage(drawableImg, -drawW / 2, -drawH, drawW, drawH);
   }
   if (fx && fx.whirl) drawWhirl(ctx, drawW, drawH, fx.whirl, true);
+  if (fx && fx.flipArc) drawFlipArc(ctx, drawW, drawH, fx.flipArc);
 
   // Drill Talon energy: rapidly spinning golden rings + sparks around the talons
   if (bee && bee.drill) {
@@ -1810,6 +1840,7 @@ function drawSheetFighter(ctx, f, globalTime) {
   let pivotY = 0;          // rotate about a point this far up the body (0 = the feet)
   let ghosts = false;      // golden afterimages along the recent path
   let whirl = null;        // Hurricane Kick hip whirlwind ring { ph, a, y }
+  let flipArc = null;      // somersault wind wisps trailing the feet round the flip { th, a }
   let wind = null;         // soft airstream streaks trailing behind the body: { y0, y1, back, k }
   let drill = false;       // spinning drill-energy at the talons
   let wingRate = 1;        // Bee wing-buzz speed
@@ -2001,7 +2032,27 @@ function drawSheetFighter(ctx, f, globalTime) {
       const cfg = BEAST_FINISHERS[kindF] || BEAST_FINISHERS.kick;
       const fr = f.stateFrame || 0;
       const special = pose('_special') || pose('_kick') || idle;
-      if (kindF === 'fist') {
+      if (kindF === 'saxe') {
+        // Somersault Axe: hop back -> tuck -> roll (inverted) -> apex (inverted, leg out) -> heel sweeping
+        // down on the fall -> slam on touchdown -> step out -> guard; wind wisps trail the feet round the flip
+        const sp = (n) => pose('_saxe_' + n) || special;
+        const t = fr - cfg.su;
+        if (fr < cfg.su) img = sp('hop');
+        else if (!f.finLand) {
+          const falling = f.vy > 2 && f.y > 488 - 110;
+          if (t < 5) { img = sp('tuck'); rot = 12 * deg * (t / 5); }
+          else if (falling) img = sp('sweep');
+          else if (t < 16) img = sp('roll');
+          else img = sp('apex');
+          if (t >= 2 && !falling) {
+            // feet travel round the forward flip: below -> behind -> over the top -> in front
+            const k = Math.min(1, (t - 2) / (cfg.airT * 0.75));
+            flipArc = { th: Math.PI * 0.5 + k * Math.PI * 2, a: Math.min(1, (t - 2) / 4) };
+          }
+          ghosts = t >= 5;
+        } else if (f.finLand <= cfg.slamT) img = sp('slam');
+        else img = f.finLand < cfg.slamT + cfg.rec * 0.45 ? sp('righting') : sp('guard');
+      } else if (kindF === 'fist') {
         // Blazing Fist: hop back (fist_hop1/2) -> windup (fist ignites) -> lunge, one pose per landed hit
         // (fist_hit1..4) -> guard
         const fp = (n) => pose('_fist_' + n) || pose('_punch') || idle;
@@ -2683,6 +2734,7 @@ function drawSheetFighter(ctx, f, globalTime) {
   if (beeHover) { fxOpts.hover = beeHover; fxOpts.beeAir = { v: (f.__beeV || 0) * f.facing, dx: f.__beeV || 0, seed: f.animOffset || 0 }; }
   if (wind) fxOpts.wind = wind;
   if (whirl) fxOpts.whirl = whirl;
+  if (flipArc) fxOpts.flipArc = flipArc;
   if (ghosts && f.__trail) {
     const fin = BEAST_FINISHERS[finKindOf(f)];
     fxOpts.trail = { pts: f.__trail, color: fin && !f.data.drillTalon ? fin.color : '#ffd23f' };
@@ -2690,7 +2742,7 @@ function drawSheetFighter(ctx, f, globalTime) {
   // procedural tail: idle sway, faster wag while walking, whipping during strikes
   const cycleWalk = f.state === 'walk' && f.__cycleWalk;
   f.__cycleWalk = false;
-  if (beast && f.data.tail && !cycleWalk && f.state !== 'ko' && f.state !== 'knockdown') {
+  if (beast && f.data.tail && !cycleWalk && f.state !== 'ko' && f.state !== 'knockdown' && !(f.state === 'finisher' && finKindOf(f) === 'saxe')) {
     const busy = f.state === 'walk' ? 1.8 : /punch|kick|finisher/.test(f.state) ? 2.6 : 1;
     fxOpts.tail = { phase: globalTime * 0.11 * busy + f.animOffset, amp: f.state === 'idle' ? 6 : 9 };
   }

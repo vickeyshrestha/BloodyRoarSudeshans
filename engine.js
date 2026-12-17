@@ -3038,6 +3038,53 @@
     const kind = f.finKind || f.data.beastFinisher;
     const cfg = BEAST_FINISHERS[kind];
     f.stateFrame++;
+    if (kind === 'saxe') {
+      // Sumit's Mouse Somersault Axe (beast chain, 3rd input a kick): hop back a few steps, spring up and
+      // forward into a forward somersault (aimed to come down just in front of the opponent), then the
+      // axe kick: the heel whips down as he lands - one heavy hit with hit-stop (cfg.freeze), sparks and
+      // knockback - then he steps out of it into his guard
+      const fr = f.stateFrame;
+      if (fr === 1) { f.finLand = 0; f.finAir = false; }
+      if (fr < cfg.hopT) {
+        if (fr === 1) { f.vy = cfg.hopVy; spawnDust(f.x, STAGE.groundY); }
+        f.vx = -f.facing * cfg.hopVx;
+      } else if (fr < cfg.su) {
+        f.vx *= 0.5;
+      } else {
+        const t = fr - cfg.su;
+        if (t === 0) {
+          const dist = Math.abs(opponent.x - f.x);
+          f.vy = cfg.leap;
+          f.vx = f.facing * Math.max(0.5, Math.min(7, (dist - cfg.landGap) / cfg.airT));
+          f.finSeg = 1;
+          spawnDust(f.x, STAGE.groundY); spawnDust(f.x - f.facing * 16, STAGE.groundY);
+          SoundFX.playAttackVoice(f.data.id, true, true);
+          SoundFX.playFinisher('spin');
+        }
+        if (f.y < STAGE.groundY - 6) f.finAir = true;
+        if (f.finAir && f.y >= STAGE.groundY) {
+          f.finLand++;
+          if (f.finLand === 1) {
+            f.finSeg = 2; f.vx = f.facing * 1;
+            spawnDust(f.x, STAGE.groundY); spawnDust(f.x + f.facing * 40, STAGE.groundY);
+          }
+          f.vx *= 0.6;
+        }
+        // the heel is live from the last stretch of the fall until a few frames after touchdown
+        const live = (f.finAir && !f.finLand && f.vy > 2 && f.y > STAGE.groundY - 110) || (f.finLand > 0 && f.finLand <= cfg.slamT);
+        if (live && !f.hasHitThisAttack && f.finHits < cfg.hits) {
+          checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+          if (f.hasHitThisAttack) {
+            f.finHits++; f.finTick = fr;
+            spawnHitSparks(f.x + f.facing * 110, f.y - 110, '#ffd23f', 18);
+            shakeFrames = Math.max(shakeFrames, 9); shakeIntensity = Math.max(shakeIntensity, 6);
+          }
+        }
+        if (f.finLand >= cfg.slamT + cfg.rec) endFinisher(f);
+        else if (fr > 220) endFinisher(f);
+      }
+      return;
+    }
     if (kind === 'fist') {
       // Sumit's Blazing Fist (human chain, 3rd input a punch): a hop back for runway, the fist ignites,
       // then a flaming forward lunge that lands up to 4 hits (one per `tick`; each holds both fighters
