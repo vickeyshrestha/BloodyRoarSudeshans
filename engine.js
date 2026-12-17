@@ -453,7 +453,7 @@
     'roundsWon', 'state', 'stateFrame', 'walkFrame', 'hasHitThisAttack', 'comboQueued', 'comboCount',
     'comboDisplayTimer', 'hitstunFrames', 'knockdownFrames', 'launchFrames', 'blockRecoil',
     'holdingBack', 'holdingDown', 'chainStep', 'beeChain', 'beeChainTimer', 'beeQueued',
-    'drillHits', 'drillInvuln', 'finKind', 'finSeg', 'finHits', 'finTick', 'finDash', 'finLand',
+    'drillHits', 'drillInvuln', 'finKind', 'finSeg', 'finHits', 'finTick', 'finDash', 'finLand', 'finAir',
     'slamLanded', 'slamFrame', 'zT', 'zPhase', 'airAtk', 'airVx', 'drillGrind', 'drillTick', 'lastSideDir', 'prevSideBtn', 'sidewalking', 'ascLand', 'ascBlocked', 'volleyAir', 'volleyLand', 'pwActive', 'pwX', 'pwDir', 'pwT', 'pwPhase', 'pwKind', 'wallBounce', 'juggle', 'koFree', 'koLanding',
     'prevInputMask', 'bufA', 'bufS', 'comboTaken', 'comboFin', 'isCPU', 'aiCooldown', 'aiAction', 'aiReactionTimer', 'aiSideFrames'
   ];
@@ -3038,6 +3038,90 @@
     const kind = f.finKind || f.data.beastFinisher;
     const cfg = BEAST_FINISHERS[kind];
     f.stateFrame++;
+    if (kind === 'fist') {
+      // Sumit's Blazing Fist (human chain, 3rd input a punch): a hop back for runway, the fist ignites,
+      // then a flaming forward lunge that lands up to 4 hits (one per `tick`; each holds both fighters
+      // 0.2 s via cfg.freeze, hit or block); the 4th knocks them away. Damage: one total budget split
+      // over the 4 hits (cfg.split)
+      const fr = f.stateFrame;
+      if (fr < cfg.hopT) {
+        if (fr === 1) { f.vy = cfg.hopVy; spawnDust(f.x, STAGE.groundY); }
+        f.vx = -f.facing * cfg.hopVx;
+      } else if (fr < cfg.su) {
+        f.vx *= 0.55;
+        if (fr === cfg.hopT + 1) SoundFX.playFinisher('ignite');
+      } else if (fr < cfg.su + cfg.act) {
+        if (fr === cfg.su) {
+          SoundFX.playAttackVoice(f.data.id, true, true);
+          SoundFX.playFinisher('spin');
+          spawnDust(f.x, STAGE.groundY);
+        }
+        // full speed until the first contact, then pressing in behind the punches
+        f.vx = f.facing * (f.finHits >= cfg.hits ? 0.8 : f.finHits ? 2.4 : cfg.drive);
+        if (f.hasHitThisAttack && f.finHits < cfg.hits && fr - f.finTick >= cfg.tick) f.hasHitThisAttack = false;
+        if (!f.hasHitThisAttack && f.finHits < cfg.hits) {
+          checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+          if (f.hasHitThisAttack) {
+            f.finHits++; f.finTick = fr; f.finSeg = f.finHits;
+            spawnHitSparks(f.x + f.facing * 120, f.y - 150, '#ff9a3c', 14);
+            shakeFrames = Math.max(shakeFrames, 5); shakeIntensity = Math.max(shakeIntensity, 3);
+            SoundFX.playFinisher(f.finHits >= cfg.hits ? 'fireburst' : 'ignite');
+          }
+        }
+      } else {
+        f.vx *= 0.7;
+      }
+      if (fr >= cfg.su + cfg.act + cfg.rec && f.y >= STAGE.groundY) endFinisher(f);
+      else if (fr > 200) endFinisher(f);
+      return;
+    }
+    if (kind === 'twister') {
+      // Sumit's Twister Rise (human chain, 3rd input a kick): a crouch, then he flips upside down and
+      // rockets up spinning (slight forward drift), 3 hits on the way up (one per `tick`, each holding
+      // both fighters 0.2 s, hit or block) that carry the opponent up with him; the 3rd knocks them away.
+      // He rights himself on the way down and lands. One damage budget split over the 3 hits
+      const fr = f.stateFrame;
+      if (fr < cfg.su) {
+        f.vx = 0;
+        if (fr === 1) { f.finLand = 0; f.finAir = false; }
+      } else {
+        const rel = fr - cfg.su;
+        if (rel === 0) {
+          f.vy = cfg.rise; f.vx = f.facing * cfg.drive;
+          spawnDust(f.x, STAGE.groundY); spawnDust(f.x + f.facing * 18, STAGE.groundY);
+          SoundFX.playAttackVoice(f.data.id, true, true);
+        }
+        if (f.y < STAGE.groundY - 6) f.finAir = true;
+        if (rel < cfg.act) {
+          f.vx = f.facing * cfg.drive;
+          if (rel % cfg.tick === 0) SoundFX.playFinisher('spin');
+          if (f.hasHitThisAttack && f.finHits < cfg.hits && fr - f.finTick >= cfg.tick) f.hasHitThisAttack = false;
+          if (!f.hasHitThisAttack && f.finHits < cfg.hits) {
+            checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+            if (f.hasHitThisAttack) {
+              f.finHits++; f.finTick = fr; f.finSeg = f.finHits;
+              spawnHitSparks(f.x + f.facing * 50, f.y - 160, '#e8fbff', 12);
+              shakeFrames = Math.max(shakeFrames, 5); shakeIntensity = Math.max(shakeIntensity, 3);
+            }
+          }
+          // the opponent rides the spin up (just in front of / above him) until the last hit
+          if (f.finHits > 0 && f.finHits < cfg.hits && opponent.state !== 'ko' && /knockdown|hitstun/.test(opponent.state)) {
+            const tx = f.x + f.facing * 78, ty = Math.min(STAGE.groundY, f.y - 70);
+            opponent.x += (tx - opponent.x) * 0.35; opponent.y += (ty - opponent.y) * 0.35;
+            opponent.vx = f.vx; opponent.vy = f.vy;
+          }
+        } else {
+          f.vx *= 0.9;
+        }
+        if (f.finAir && f.y >= STAGE.groundY) {
+          f.vx *= 0.5;
+          f.finLand = (f.finLand || 0) + 1;
+          if (f.finLand === 1) spawnDust(f.x, STAGE.groundY);
+          if (f.finLand >= cfg.rec) endFinisher(f);
+        } else if (fr > 220) endFinisher(f);
+      }
+      return;
+    }
     if (kind === 'tatsu') {
       // Hurricane Kick: a hop, 3 fast airborne spins (one kick per `tick`), each springing Vickey up and
       // forward with the opponent carried along in front of him (both rise on a diagonal), then a slow,

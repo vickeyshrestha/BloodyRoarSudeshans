@@ -109,6 +109,11 @@ const FIGHTERS = [
     name: 'Sumit J Thapa',
     guardWalk: { human: true, beast: true },   // walk keeps the guard up: only the legs stride
     beastName: 'Mouse',
+    // human 3-hit branching chain (confirmed contact): a PUNCH 3rd fires Blazing Fist, a KICK 3rd fires
+    // Twister Rise
+    humanChain: { window: 60, punch: 'fist', kick: 'twister' },
+    humanExtra: ['_fist_hop1', '_fist_hop2', '_fist_windup', '_fist_hit1', '_fist_hit2', '_fist_hit3', '_fist_hit4', '_fist_guard',
+                 '_twist_crouch', '_twist_launch', '_twist_spin1', '_twist_spin2', '_twist_spin3', '_twist_descend', '_twist_land', '_twist_guard'],
     // 14-pose photo sheets for both forms. Mouse form: Kung Fu chain strike_1 -> strike_2 ->
     // spinning crescent-kick finisher (3rd chained attack). Same height + collision box in both forms.
     humanSheet: true,
@@ -909,6 +914,23 @@ const BEAST_FINISHERS = {
            freeze: 16, holdStun: 30, tickKb: 2.4,
            dmgTick: [0, 0], dmgFinal: [12, 1.0], launchVx: 22, launchVy: -6, launch: 48, stop: 7,
            name: 'TRUNK THROW!', color: '#cfd6dc', voice: true },
+  //  fist: Sumit's Blazing Fist (human chain, 3rd input a punch) - hops back `hopT` frames for runway,
+  //        ignites the fist, then a flaming forward lunge (from `su`) landing up to 4 hits, one per
+  //        `tick`; each connecting or guarded hit holds both fighters 0.2 s (freeze 16 sim frames).
+  //        dmgFinal is the move's TOTAL damage, split evenly over the 4 hits (split: true); the 4th
+  //        knocks the opponent away
+  fist: { su: 24, hopT: 12, hopVx: 5.5, hopVy: -3.6, act: 36, rec: 20, hits: 4, split: true, tick: 7, drive: 9.5,
+          range: 160, height: 150, top: 210, reachDash: 0, freeze: 16, holdStun: 36, tickKb: 1.2,
+          dmgTick: [0, 0], dmgFinal: [12, 1.0], launchVx: 16, launchVy: -6, launch: 40, stop: 6,
+          name: 'BLAZING FIST!', color: '#ff9a3c' },
+  //  twister: Sumit's Twister Rise (human chain, 3rd input a kick) - crouches `su` frames, then flips
+  //           upside down and rockets up spinning (rise vy, slight forward drift): 3 hits on the way up,
+  //           one per `tick`, each holding both fighters 0.2 s (hit or block) and carrying the opponent
+  //           up with him; the 3rd knocks them away. dmgFinal = TOTAL damage, split over the 3 hits
+  twister: { su: 9, act: 27, rec: 16, hits: 3, split: true, tick: 8, rise: -13, drive: 1.8,
+             range: 120, height: 290, top: 330, reachDash: 0, freeze: 16, holdStun: 36, tickKb: 0.8,
+             dmgTick: [0, 0], dmgFinal: [11, 1.0], launchVx: 12, launchVy: -9, launch: 50, stop: 6,
+             name: 'TWISTER RISE!', color: '#e8fbff' },
   //  tatsu: Vickey's Hurricane Kick (human chain, 3rd input a kick) - a hop, 3 fast airborne spins
   //         (a 4-frame turn each), every kick springing him and the carried opponent up and forward on
   //         a diagonal; then a slow hovering full turn into the finisher kick at `kickAt` (relative to
@@ -1979,7 +2001,36 @@ function drawSheetFighter(ctx, f, globalTime) {
       const cfg = BEAST_FINISHERS[kindF] || BEAST_FINISHERS.kick;
       const fr = f.stateFrame || 0;
       const special = pose('_special') || pose('_kick') || idle;
-      if (kindF === 'tatsu') {
+      if (kindF === 'fist') {
+        // Blazing Fist: hop back (fist_hop1/2) -> windup (fist ignites) -> lunge, one pose per landed hit
+        // (fist_hit1..4) -> guard
+        const fp = (n) => pose('_fist_' + n) || pose('_punch') || idle;
+        if (fr < cfg.hopT) img = fp(fr < cfg.hopT / 2 ? 'hop1' : 'hop2');
+        else if (fr < cfg.su) img = fp('windup');
+        else if (fr < cfg.su + cfg.act) {
+          img = fp('hit' + Math.min(4, (f.finHits || 0) + 1));
+          if ((f.finHits || 0) < cfg.hits) {
+            ghosts = true;
+            wind = { y0: 0.3, y1: 0.75, back: 0.15, k: f.finHits ? 0.6 : 1 };
+          }
+        } else {
+          const p = Math.min(1, (fr - cfg.su - cfg.act) / cfg.rec);
+          img = fp(p < 0.35 ? 'hit4' : 'guard');
+        }
+      } else if (kindF === 'twister') {
+        // Twister Rise: crouch -> flip -> 3 upside-down spin poses on the rise (one per tick) ->
+        // right himself on the way down -> land -> guard
+        const tp = (n) => pose('_twist_' + n) || pose('_jump_kick') || idle;
+        const rel = fr - cfg.su;
+        if (fr < cfg.su) { img = tp('crouch'); sy = 1 - 0.03 * (fr / cfg.su); }
+        else if (rel < 4) img = tp('launch');
+        else if (rel < cfg.act) {
+          img = tp('spin' + (1 + Math.min(2, Math.floor((rel - 4) / cfg.tick))));
+          rot = Math.sin(rel * 0.9) * 4 * deg;
+          ghosts = true;
+        } else if (!f.finLand) img = f.vy < 0 ? tp('spin3') : tp('descend');
+        else img = f.finLand < cfg.rec * 0.5 ? tp('land') : tp('guard');
+      } else if (kindF === 'tatsu') {
         // Hurricane Kick: 3 fast airborne turns, each a 4-frame rotation (tatsu_s1 leg forward, _s2 leg
         // swinging toward the camera, _s3 back turned leg trailing, _s4 back turned leg sweeping round to the front), then a slow hovering turn
         // (s2 -> s3 held -> s4) into the finisher kick on s1; lands in _f4 guard
