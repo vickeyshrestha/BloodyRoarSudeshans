@@ -507,7 +507,7 @@ const FIGHTERS = [
     // Moonrise Flip (rising somersault anti-air, 4 kicks on the way up, 0.2 s freeze each); a KICK ->
     // Falcon Dive (leap, diagonal dive onto the chest, 9 stomping kicks down to the floor, 0.1 s freeze
     // each). One damage budget split over each finisher's hits.
-    // Beast: Taekwondo Falcon - upright body, falcon wings beating constantly (flap-cycle frames), hovering
+    // Beast: Falcon - upright body, falcon wings beating constantly (flap-cycle frames), hovering
     // off the floor like Sunmaya's Bee (drawn only: hitboxes stay on the ground)
     humanSheet: true,
     guardWalk: { human: true },   // walk keeps the guard up: only the legs stride
@@ -528,9 +528,9 @@ const FIGHTERS = [
     beastChain: { window: 60, punch: 'maxfalcon', kick: null },
     beastScale: 1.10,             // body (head to talons, wings excluded) as tall as Vickey's beast; the wingspan never changes her size...
     fixedBox: true,                // ...or her collision box
-    beastName: 'Taekwondo Falcon',
+    beastName: 'Falcon',
     portraitSrc: 'assets/Ayasha.jpg',
-    desc: 'Taekwondo black belt: a 3rd chained punch fires the Moonrise Flip, a 3rd kick the 9-kick Falcon Dive. Awakens as a winged Taekwondo Falcon.',
+    desc: 'Taekwondo black belt: a 3rd chained punch fires the Moonrise Flip, a 3rd kick the 9-kick Falcon Dive. Awakens as a winged Falcon.',
     stats: { speed: 9, power: 7, range: 8, health: 98, jumpForce: -14.8, scale: 0.97 },
     palette: {
       skin: '#c9946e',

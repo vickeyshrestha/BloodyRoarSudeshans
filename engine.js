@@ -1583,16 +1583,11 @@
     updateSelectUI();
   }
 
-  // the big ring: the fighter's full-body beast form, fitted and floor-aligned inside the circle
-  function csDrawRing(side, f) {
-    const R = csRing[side];
-    if (R.shown === f) return;
-    R.shown = f;
-    const ctx = R.cv.getContext('2d');
-    const W = R.cv.width, H = R.cv.height;
+  // the big ring: the fighter's full-body beast form, fitted and floor-aligned inside the circle. When the
+  // beast sheet is loaded it's drawn live by the fight renderer (a stand-in idle fighter), so it breathes /
+  // sways like in a match - the Bee buzzes and the Falcon flaps in their hover; else a still fallback
+  function csRingBg(ctx, W, H, f) {
     ctx.clearRect(0, 0, W, H);
-    R.ring.classList.toggle('empty', !f);
-    if (!f) { R.name.textContent = ''; R.beast.textContent = ''; return; }
     const g = ctx.createRadialGradient(W / 2, H * 0.45, W * 0.05, W / 2, H * 0.5, W * 0.62);
     g.addColorStop(0, (f.palette && f.palette.accent ? f.palette.accent : '#c9a14a') + '66');
     g.addColorStop(0.55, '#1a1a22');
@@ -1605,8 +1600,50 @@
     fl.addColorStop(1, 'rgba(255, 210, 120, 0)');
     ctx.fillStyle = fl;
     ctx.fillRect(0, H * 0.7, W, H * 0.3);
+  }
+  function csDrawRingLive(R, now) {
+    const ctx = R.cv.getContext('2d');
+    const W = R.cv.width, H = R.cv.height, a = R.anim;
+    csRingBg(ctx, W, H, a.data);
+    ctx.save();
+    ctx.translate(W / 2, H * 0.9);
+    ctx.scale(R.animK, R.animK);
+    ctx.translate(0, -STAGE.groundY);
+    try { drawFighter(ctx, a, now / 12.5); } catch (e) { R.anim = null; }   // (80 Hz sim ticks)
+    ctx.restore();
+  }
+  let csAnimOn = false, csAnimLast = 0;
+  function csAnimLoop(now) {
+    if (gameMode !== 'SELECT') { csAnimOn = false; return; }
+    requestAnimationFrame(csAnimLoop);
+    if (now - csAnimLast < 33) return;   // ~30 fps is plenty for an idle loop (cheap on phones)
+    csAnimLast = now;
+    for (const side of [1, 2]) { const R = csRing[side]; if (R.anim && R.shown === R.anim.data) csDrawRingLive(R, now); }
+  }
+  function csDrawRing(side, f) {
+    const R = csRing[side];
+    if (R.shown === f) return;
+    R.shown = f;
+    R.anim = null;
+    const ctx = R.cv.getContext('2d');
+    const W = R.cv.width, H = R.cv.height;
+    ctx.clearRect(0, 0, W, H);
+    R.ring.classList.toggle('empty', !f);
+    if (!f) { R.name.textContent = ''; R.beast.textContent = ''; return; }
+    csRingBg(ctx, W, H, f);
     const img = getFighterSprite(f.id, true, '') || getFighterSprite(f.id, true, '_walk');
-    if (img) {
+    if (img && f.beastSheet) {
+      // live idle: fit the drawn body (plus the hover and the wingspan of the fliers) in the circle
+      const a = createFighterState(f, 0, side === 2 ? -1 : 1, false);
+      a.isBeast = true; a.state = 'idle'; a.stateFrame = 0; a.animOffset = side;
+      const hgt = 260 * (f.stats.scale || 1) * (f.beastScale || 1.06);
+      const flier = !!(f.drillTalon || f.hoverBeast);
+      const aspect = (img.naturalWidth || 1) / (img.naturalHeight || 1);
+      R.animK = Math.min((H * 0.74) / (hgt + (flier ? 55 : 0)), (W * 0.84) / (hgt * aspect));
+      R.anim = a;
+      csDrawRingLive(R, performance.now());
+      if (!csAnimOn) { csAnimOn = true; requestAnimationFrame(csAnimLoop); }
+    } else if (img) {
       const iw = img.naturalWidth, ih = img.naturalHeight;
       const sc = Math.min((W * 0.8) / iw, (H * 0.78) / ih);
       const dw = iw * sc, dh = ih * sc;
