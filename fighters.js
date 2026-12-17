@@ -914,10 +914,10 @@ const BEAST_FINISHERS = {
   //         a diagonal; then a slow hovering full turn into the finisher kick at `kickAt` (relative to
   //         the end of startup) that sends them flying across the stage; on a KO it smashes them
   //         through the barrier. `act` is also relative to startup's end. The final kick holds
-  //         both fighters `finalHold` frames (0.2 s) longer than the other kicks.
+  //         both fighters `finalHold` frames longer than the other kicks (~0.35 s in all).
   tatsu: { su: 5, act: 50, kickAt: 42, hits: 4, tick: 9, rec: 16, hop: -5.6, drive: 4.8, range: 150, height: 230, top: 250, reachDash: 80,
            dmgTick: [3, 0.3], dmgFinal: [9, 0.8], launchVx: 18, launchVy: -10, launch: 60, stop: 8,
-           juggleVy: [-8, -6, -5], climbVy: [-6.2, -6.6, -7], freeze: 24, finalHold: 12, name: 'HURRICANE KICK!', color: '#bfefff' },
+           juggleVy: [-8, -6, -5], climbVy: [-6.2, -6.6, -7], freeze: 24, finalHold: 6, name: 'HURRICANE KICK!', color: '#bfefff' },
   //  tiger: Suwas's Tiger Kick (human chain, any 3rd strike) - a run-up, then 3 hopping flying knees.
   //         Low chip damage per knee; each connecting / guarded knee freezes both fighters 0.2 s
   //         (freeze 16 sim frames) and knocks the opponent back ~70 px; the 3rd knee launches them
