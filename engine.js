@@ -3296,7 +3296,7 @@
           // leap so the apex sits up-and-behind the chest point by the drop: the dive comes in at ~45 deg
           // (close in, that means springing back a little; far away, bounding forward)
           const rise = -cfg.leap / STAGE.gravity, apexY = f.y - (cfg.leap * cfg.leap) / (2 * STAGE.gravity);
-          const drop = Math.max(60, opponent.y - cfg.chest * sD - apexY);
+          const drop = Math.max(60, opponent.y - cfg.hiY * sD - apexY);
           const apexX = opponent.x - f.facing * (cfg.hold * sA + drop);
           f.vy = cfg.leap; f.vx = Math.max(-cfg.leapVx, Math.min(cfg.leapVx * 2.4, ((apexX - f.x) * f.facing) / rise)) * f.facing;
           spawnDust(f.x, STAGE.groundY); spawnDust(f.x - f.facing * 16, STAGE.groundY);
@@ -3307,7 +3307,7 @@
       }
       if (f.finSeg === 1) {
         // dive along the line to a point a leg's length short of their chest (never backwards / upwards)
-        const tx = opponent.x - f.facing * cfg.hold * sA, ty = Math.min(STAGE.groundY, opponent.y - cfg.chest * sD);
+        const tx = opponent.x - f.facing * cfg.hold * sA, ty = Math.min(STAGE.groundY, opponent.y - cfg.hiY * sD);
         let dx = (tx - f.x) * f.facing, dy = ty - f.y;
         if (dx < 20) dx = 20;
         if (dy < 30) dy = 30;
@@ -3325,10 +3325,10 @@
         return;
       }
       if (f.finSeg === 2) {
-        // planted on them: each kick a little lower, chest -> shins (the 9th lands at their feet)
+        // planted on them: each kick a little lower, neck -> just above the thighs (cfg.hiY -> cfg.loY)
         const down = Math.min(1, (f.finHits - 1) / (cfg.hits - 1));
         const tx = opponent.x - f.facing * cfg.hold * sA;
-        const ty = Math.min(STAGE.groundY, opponent.y - cfg.chest * sD * (1 - down));
+        const ty = Math.min(STAGE.groundY, opponent.y - (cfg.hiY + (cfg.loY - cfg.hiY) * down) * sD);
         if (f.finHits < cfg.hits) { f.x += (tx - f.x) * 0.45; f.y += (ty - f.y) * 0.45; }   // the 9th launches them: stay put
         f.vx = 0; f.vy = 0;
         const since = fr - f.finTick;

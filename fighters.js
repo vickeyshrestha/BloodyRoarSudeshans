@@ -809,6 +809,97 @@ function drawBeeDownwash(ctx, hover, air, gt) {
   ctx.restore();
 }
 
+// Falcon wing wash (sprite space, drawn behind her body): every downstroke sheds a few soft white
+// streaks from under each wing that curl down and out and fade; moving, they trail behind her.
+// wr.T = wingbeat clock in beats (the downstroke runs from 0.58 to 1 of each beat)
+function drawWingWash(ctx, w, h, wr, air) {
+  const back = air && air.v < -0.3 ? 1 : -1;   // sprite space: behind her
+  const spd = air ? Math.min(1, Math.abs(air.v) / 4) : 0;
+  ctx.save();
+  ctx.lineCap = 'round';
+  // under-wing release points (rig-frame fractions), out along the span from the shoulder
+  const roots = [[0.21, 0.36, -1], [0.29, 0.40, -1], [0.38, 0.42, -1], [0.88, 0.40, 1], [0.80, 0.42, 1]];
+  for (let k = 0; k < 2; k++) {
+    const age = ((((wr.T - 0.62) % 1) + 1) % 1) + k;   // beats since that downstroke started
+    const life = 1.5;
+    if (age > life) continue;
+    const t = age / life;
+    const a = 0.7 * Math.min(1, age * 5) * (1 - t) * (1 - t);
+    if (a < 0.01) continue;
+    roots.forEach(([fx0, fy0, side], i) => {
+      const x0 = -w / 2 + fx0 * w + side * t * w * 0.12 + back * spd * t * w * 0.35;
+      const y0 = -h + fy0 * h + t * h * 0.34 + (i % 2) * 6;
+      const len = h * (0.09 + 0.05 * (1 - t));
+      const g = ctx.createLinearGradient(x0, y0 - len, x0, y0 + len * 0.3);
+      g.addColorStop(0, 'rgba(240,246,252,0)');
+      g.addColorStop(0.7, `rgba(240,246,252,${(a * (0.7 + (i % 3) * 0.15)).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(240,246,252,0)');
+      ctx.strokeStyle = g;
+      ctx.lineWidth = 3.6 - t * 2;
+      ctx.beginPath();
+      ctx.moveTo(x0 - side * len * 0.15, y0 - len);
+      ctx.quadraticCurveTo(x0 - side * len * 0.05, y0 - len * 0.3, x0 + side * len * 0.35, y0 + len * 0.3);
+      ctx.stroke();
+    });
+  }
+  ctx.restore();
+}
+
+// Falcon flap gust on the floor under her (floor space, before her sprite): each downstroke slaps the
+// ground - dust: a puff ring and kicked-up grit; rain: water ripples spreading and a fine spray
+function drawFlapGust(ctx, hover, lift, air, g) {
+  const k = Math.min(1, (hover || 0) / 34) * Math.max(0, 1 - lift / 170);   // weaker high up
+  if (k < 0.03) return;
+  ctx.save();
+  const cx = -air.dx * 2;
+  for (let n = 0; n < 3; n++) {
+    const age = ((((g.T - 0.8) % 1) + 1) % 1) + n;    // beats since the gust reached the floor
+    const life = g.wet ? 2.4 : 1.7;
+    if (age > life) continue;
+    const t = age / life;
+    if (g.wet) {
+      // two thin concentric ripple rings per beat, bright crest + dark trough
+      for (let r = 0; r < 2; r++) {
+        const tt = Math.max(0, t - r * 0.12);
+        const rx = 26 + tt * 120, ry = 4 + tt * 11;
+        const a = 0.6 * k * (1 - tt) * Math.min(1, age * 6);
+        if (a < 0.01) continue;
+        ctx.lineWidth = 1.6 - tt;
+        ctx.strokeStyle = `rgba(20,30,40,${(a * 0.45).toFixed(3)})`;
+        ctx.beginPath(); ctx.ellipse(cx, 4.5, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = `rgba(210,232,248,${a.toFixed(3)})`;
+        ctx.beginPath(); ctx.ellipse(cx, 3, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+    } else {
+      // a soft dust ring rolling outward
+      const rx = 30 + t * 105, ry = 6 + t * 12;
+      const a = 0.4 * k * Math.sin(Math.PI * Math.min(1, t * 1.15));
+      if (a > 0.01) {
+        ctx.lineWidth = 6 - t * 4;
+        ctx.strokeStyle = `rgba(206,194,170,${a.toFixed(3)})`;
+        ctx.beginPath(); ctx.ellipse(cx, 2, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+    }
+    // spray / grit thrown out along the floor
+    if (age < 1.2) {
+      const tp = age / 1.2;
+      for (let i = 0; i < 12; i++) {
+        const r = ((i * 0.6180339 + n * 0.37 + air.seed * 0.13) % 1);
+        const side = i % 2 ? 1 : -1;
+        const x = cx + side * (22 + tp * (60 + r * 70));
+        const y = 3 - Math.sin(Math.PI * tp) * (g.wet ? 8 + r * 14 : 4 + r * 9);
+        const a = (g.wet ? 0.5 : 0.45) * k * (1 - tp) * (0.5 + r * 0.5);
+        if (a < 0.02) continue;
+        ctx.fillStyle = g.wet ? `rgba(220,238,252,${a.toFixed(3)})` : `rgba(190,176,150,${a.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.ellipse(x, y, g.wet ? 1.3 + r : 1.8 + r * 1.8, g.wet ? 1.3 + r : 1 + r, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  ctx.restore();
+}
+
 // Wake: soft, blurred wisps of disturbed air peeling off the wings and trailing behind her as she
 // moves (sprite space, after the facing flip; air.v > 0 = moving the way she faces)
 function drawBeeWake(ctx, w, h, air, gt) {
@@ -1013,7 +1104,7 @@ const BEAST_FINISHERS = {
   //  fdive: Ayasha's Falcon Dive (human chain, 3rd input a kick) - leaps up, dives diagonally down onto the
   //         opponent's chest and stomps 9 kicks while sliding down them to the floor (0.1 s freeze each, hit
   //         or guard); the 9th knocks them down. Damage budget split over the 9 kicks
-  fdive: { su: 8, leap: -14.5, leapVx: 2.6, dive: 12, hits: 9, split: true, tick: 6, hold: 118, chest: 135,
+  fdive: { su: 8, leap: -14.5, leapVx: 2.6, dive: 12, hits: 9, split: true, tick: 6, hold: 118, hiY: 140, loY: 80,   // her feet this high on them: 1st kick at the neck, 9th just above the thighs
            act: 999, rec: 16, landT: 16, range: 160, height: 270, top: 240,
            freeze: 8, holdStun: 30, tickKb: 0.4, dmgFinal: [33, 1.0], launchVx: 13, launchVy: -6, launch: 40,
            flipVy: -10, flipVx: 3.6,   // after all 9: backflip off them, ~0.6 s in the air, lands ~170 px back
@@ -1563,7 +1654,12 @@ function drawSpriteFighter(
   ctx.ellipse(0, 3, shadowW, 10 * shadowScale, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
-  if (fx && fx.beeAir) { ctx.save(); ctx.translate(0, heightAboveFloor); drawBeeDownwash(ctx, fx.hover, fx.beeAir, globalTime); ctx.restore(); }
+  if (fx && fx.beeAir) {
+    ctx.save(); ctx.translate(0, heightAboveFloor);
+    if (fx.flapGust) drawFlapGust(ctx, fx.hover, heightAboveFloor, fx.beeAir, fx.flapGust);
+    else drawBeeDownwash(ctx, fx.hover, fx.beeAir, globalTime);
+    ctx.restore();
+  }
 
   // Ganesha subtle warm spiritual aura in Beast form (skip expensive radial gradient on mobile)
   if (isBeast && data.id === 'dinesh') {
@@ -1802,14 +1898,16 @@ function drawSpriteFighter(
   const drawableImg = SPRITE_BITMAPS.get(img) || img;
   if (fx && fx.wingRig && fx.wingRig.L && fx.wingRig.R) {
     // Falcon wings, behind the body: each layer is the full frame, rotated about its shoulder root
+    // (positive angle = raised; on the upstroke the span shortens toward the root: the half-folded wing)
     const wr = fx.wingRig;
-    for (const [layer, p, sgn] of [[wr.L, wr.pL, 1], [wr.R, wr.pR, -1]]) {
+    for (const [layer, p, sgn, ang, fold] of [[wr.L, wr.pL, 1, wr.angL, wr.foldL], [wr.R, wr.pR, -1, wr.angR, wr.foldR]]) {
       const px = -drawW / 2 + p[0] * drawW, py = -drawH + p[1] * drawH;
       ctx.save();
-      ctx.translate(px, py); ctx.rotate(sgn * wr.ang); ctx.translate(-px, -py);
+      ctx.translate(px, py); ctx.rotate(sgn * ang); ctx.scale(1 - fold, 1 - fold * 0.35); ctx.translate(-px, -py);
       ctx.drawImage(SPRITE_BITMAPS.get(layer) || layer, -drawW / 2, -drawH, drawW, drawH);
       ctx.restore();
     }
+    drawWingWash(ctx, drawW, drawH, wr, fx.beeAir);
   }
   const lg = fx && fx.legs ? legSplit(img) : null;
   if (lg) {
@@ -2916,12 +3014,34 @@ function drawSheetFighter(ctx, f, globalTime) {
   if (flipArc) fxOpts.flipArc = flipArc;
   if (anchorDrop) fxOpts.anchorDrop = anchorDrop;
   if (wingBeat) {
-    // ~2.4 beats/s hovering (80 Hz clock), the downstroke a touch quicker than the upstroke
-    const ph = (globalTime + (f.animOffset || 0) * 7) * 0.19 * wingBeat.rate;
-    const s1 = Math.sin(ph);
+    // Wingbeat clock: advanced by real render time (not the 80 Hz sim counter, which steps unevenly at
+    // 60 fps and made the beat judder), and integrated so a change of rate never jumps the phase. It
+    // only runs while the sim does (paused game: wings hold)
+    const now = performance.now();
+    if (f.__wingG !== globalTime) { f.__wingG = globalTime; f.__wingGAt = now; }
+    const dt = Math.min(50, Math.max(0, now - (f.__wingNow || now)));
+    f.__wingNow = now;
+    f.__wingRate = (f.__wingRate || wingBeat.rate) + (wingBeat.rate - (f.__wingRate || wingBeat.rate)) * 0.08;
+    // ~2.4 beats/s hovering, ~3.2 moving; a slow drift in tempo so no two beats are quite alike
+    if (now - (f.__wingGAt || 0) < 90) f.__wingT = (f.__wingT || (f.animOffset || 0) * 3.7) + (dt / 1000) * 2.4 * f.__wingRate * (1 + Math.sin(now * 0.0011 + (f.animOffset || 0)) * 0.07);
+    const T = f.__wingT || 0;
+    // one beat: a slow, easing upstroke (wings half-folding on the way up) and a quick, powerful
+    // downstroke (wings fully spread). The far wing trails the near one by a hair
+    const UP = 0.58, LO = -0.3, HI = 0.44;
+    const stroke = (t) => {
+      const c = ((t % 1) + 1) % 1;
+      if (c < UP) { const u = c / UP; return { a: LO + (HI - LO) * (0.5 - 0.5 * Math.cos(Math.PI * u)), fold: Math.sin(Math.PI * u) * 0.17, d: 0 }; }
+      const u = (c - UP) / (1 - UP);
+      return { a: LO + (HI - LO) * (0.5 + 0.5 * Math.cos(Math.PI * u)), fold: 0, d: Math.sin(Math.PI * u) };
+    };
+    const sL = stroke(T), sR = stroke(T - 0.035);
     fxOpts.wingRig = { L: pose('_rig_wingL'), R: pose('_rig_wingR'), pL: f.data.wingRig.pL, pR: f.data.wingRig.pR,
-      ang: 0.05 + s1 * 0.36 + Math.sin(ph * 2) * 0.05 };
-    if (fxOpts.hover) fxOpts.offsetY -= Math.cos(ph) * 3;   // each downstroke lifts her a little
+      angL: sL.a, angR: sR.a, foldL: sL.fold, foldR: sR.fold, T, d: sL.d, lo: LO };
+    // each downstroke lifts her a little (the body answers the wings a moment late)
+    if (fxOpts.hover) fxOpts.offsetY -= Math.sin(2 * Math.PI * (T - 0.72)) * 3.2;
+    if (fxOpts.beeAir) {
+      fxOpts.flapGust = { T, d: sL.d, wet: !!(window.Stage3D && Stage3D.weather === 'rain') };
+    }
   }
   if (ghosts && f.__trail) {
     const fin = BEAST_FINISHERS[finKindOf(f)];

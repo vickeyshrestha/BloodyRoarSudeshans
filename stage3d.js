@@ -4787,6 +4787,7 @@ window.Stage3D = {
     };
   },
   setWeather(p) { weatherPreset = p || 'sunny'; if (currentIdx >= 0) applyAtmosphere(STAGES[currentIdx]); },
+  get weather() { return weatherPreset; },
   on(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
   refreshLayout() { rectDirty = true; },
   debugInfo() {
