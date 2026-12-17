@@ -108,6 +108,7 @@ const FIGHTERS = [
     id: 'sumit',
     name: 'Sumit J Thapa',
     guardWalk: { human: true, beast: true },   // walk keeps the guard up: only the legs stride
+    legsCx: { beast: 0.6 },   // beast guard walk: split right of the tail tip (it curls between the legs)
     beastName: 'Mouse',
     // human 3-hit branching chain (confirmed contact): a PUNCH 3rd fires Blazing Fist, a KICK 3rd fires
     // Twister Rise
@@ -1744,7 +1745,8 @@ function drawSpriteFighter(
     // foot), the leg swinging forward lifting a little
     const iw = img.naturalWidth, ih = img.naturalHeight, k = drawW / iw, kh = drawH / ih;
     const s = Math.sin(fx.legs.ph), c = Math.cos(fx.legs.ph), A = iw * 0.085 * fx.legs.amp, Lf = ih * 0.03 * fx.legs.amp;
-    const y0 = lg.hip, cx = lg.cx;
+    // legsCx: a fixed split column (fraction of width) where the auto gap would cut through a tail
+    const y0 = lg.hip, cx = fx.legs.cx ? Math.round(iw * fx.legs.cx) : lg.cx;
     ctx.drawImage(drawableImg, 0, 0, iw, y0, -drawW / 2, -drawH, drawW, y0 * kh);
     const rows = 6;
     for (let y = y0; y < ih; y += rows) {
@@ -1918,7 +1920,7 @@ function drawSheetFighter(ctx, f, globalTime) {
         // guard walk: the idle guard pose throughout (no arms-down walk pose flipping in and out,
         // which read as bicep curls); only the legs stride, drawn by drawSpriteFighter
         img = idle;
-        legs = { ph: back ? -ph : ph, amp: speedK };
+        legs = { ph: back ? -ph : ph, amp: speedK, cx: f.data.legsCx && f.data.legsCx[beast ? 'beast' : 'human'] };
       } else img = step ? (pose(back ? '_walk_back' : '_walk') || idle) : idle;
       offsetY = -Math.abs(Math.sin(ph)) * 4 * speedK;
       rot = ((back ? -3.5 : 4) + Math.sin(ph) * 1.2) * deg * speedK;   // lean into the direction of travel
@@ -1967,7 +1969,7 @@ function drawSheetFighter(ctx, f, globalTime) {
       const { ph, p } = phaseOf(kind);
       // beast chain fighters: 2nd chained strike uses strike_2, an opening punch uses strike_1
       const chain = beast && f.data.beastFinisher && !airborne && !isLow;
-      const chainPose = chain ? (f.chainStep === 2 ? pose('_strike2') : !isKick ? pose('_strike1') : null) : null;
+      const chainPose = chain && !isKick ? (f.chainStep === 2 ? pose('_strike2') : pose('_strike1')) : null;   // kicks keep the kick pose
       const strike = airborne
         ? pose(isKick ? '_jump_kick' : '_jump_punch') || pose(isKick ? '_kick' : '_punch')
         : chainPose || pose(isLow ? (isKick ? '_low_kick' : '_low_punch') : isKick ? '_kick' : '_punch');
