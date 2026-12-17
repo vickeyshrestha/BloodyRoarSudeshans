@@ -181,7 +181,7 @@ const SoundFX = (() => {
     vickey_death: 'assets/sfx/vickey_ko_voice.wav'
   };
   // Fighters whose synthesized kiai / grunts are pitched up to a female register
-  const FEMALE_VOICES = new Set(['sunmaya', 'anita']);   // (their KO also plays the female death cry)
+  const FEMALE_VOICES = new Set(['sunmaya', 'anita', 'ayasha']);   // (their KO also plays the female death cry)
   const voicePitch = (id) => (FEMALE_VOICES.has(id) ? 1.75 : 1);
   const sampleBytes = {};
   const samples = {};

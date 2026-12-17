@@ -497,6 +497,50 @@ const FIGHTERS = [
       beastHorn: '#2a2320',
       eye: '#f0b24a'
     }
+  },
+  {
+    id: 'ayasha',
+    name: 'Ayasha Shakya',
+    // Taekwondo. Human: photo-real 14-pose sheet + 8 Moonrise Flip + 8 (+5 clean) Falcon Dive poses.
+    // Branching human chain (confirmed contact; crouching strikes never count): 3rd strike a PUNCH ->
+    // Moonrise Flip (rising somersault anti-air, 4 kicks on the way up, 0.2 s freeze each); a KICK ->
+    // Falcon Dive (leap, diagonal dive onto the chest, 9 stomping kicks down to the floor, 0.1 s freeze
+    // each). One damage budget split over each finisher's hits.
+    // Beast: Taekwondo Falcon - upright body, falcon wings beating constantly (flap-cycle frames), hovering
+    // off the floor like Sunmaya's Bee (drawn only: hitboxes stay on the ground)
+    humanSheet: true,
+    guardWalk: { human: true },   // walk keeps the guard up: only the legs stride
+    humanChain: { window: 60, punch: 'moonflip', kick: 'fdive' },
+    humanExtra: ['_kick2', '_fall',
+                 '_mf1', '_mf2', '_mf3', '_mf4', '_mf5', '_mf6', '_mf7', '_mf8',
+                 '_fd_leap', '_fd_dive', '_fd_s2', '_fd_s3', '_fd_s4', '_fd_s5', '_fd_low', '_fd_guard',
+                 '_fd_c1', '_fd_c2', '_fd_c3', '_fd_c4', '_fd_c5'],
+    beastSheet: true,
+    hoverBeast: true,              // flies upright like the Bee, flap frames cycling (_fly1.._fly8); falls
+                                   // through _kof1-3, hits the floor (_koi), bounces (_kob), settles (_kos), dead (_kod1/2)
+    beastExtra: ['_hit', '_jump_punch', '_jump_kick', '_kick2', '_fall',
+                 '_fly1', '_fly2', '_fly3', '_fly4', '_fly5', '_fly6', '_fly7', '_fly8',
+                 '_kof1', '_kof2', '_kof3', '_koi', '_kob', '_kos', '_kod1', '_kod2'],
+    beastScale: 1.03,              // the wingspan never changes her body size...
+    fixedBox: true,                // ...or her collision box
+    beastName: 'Taekwondo Falcon',
+    portraitSrc: 'assets/Ayasha.jpg',
+    desc: 'Taekwondo black belt: a 3rd chained punch fires the Moonrise Flip, a 3rd kick the 9-kick Falcon Dive. Awakens as a winged Taekwondo Falcon.',
+    stats: { speed: 9, power: 7, range: 8, health: 98, jumpForce: -14.8, scale: 0.97 },
+    palette: {
+      skin: '#c9946e',
+      skinShadow: '#8a5f42',
+      hair: '#141015',
+      top: '#f2f2ee',
+      topShadow: '#b9bab6',
+      pants: '#f2f2ee',
+      accent: '#1a1a1e',
+      beastMain: '#8a6a48',
+      beastDark: '#3e2c1c',
+      beastLight: '#c9a77e',
+      beastHorn: '#f2f2ee',
+      eye: '#ffd23f'
+    }
   }
 ];
 
@@ -957,6 +1001,21 @@ const BEAST_FINISHERS = {
   //           upside down and rockets up spinning (rise vy, slight forward drift): 3 hits on the way up,
   //           one per `tick`, each holding both fighters 0.2 s (hit or block) and carrying the opponent
   //           up with him; the 3rd knocks them away. dmgFinal = TOTAL damage, split over the 3 hits
+  //  moonflip: Ayasha's Moonrise Flip (human chain, 3rd input a punch) - coiled crouch, then a rising
+  //            somersault: two-footed launch kick, inverted sweep, scissor apex, trailing-leg sweep = 4
+  //            hits on the way up (0.2 s freeze each, hit or guard), carrying the opponent up; the 4th
+  //            knocks them away. She tucks out of the flip and lands in guard. Damage budget split over 4
+  moonflip: { su: 9, act: 30, rec: 16, hits: 4, split: true, tick: 7, rise: -13.4, drive: 2.2, range: 135, height: 300, top: 330,
+              freeze: 16, holdStun: 36, tickKb: 0.8, dmgFinal: [26, 1.0], launchVx: 12, launchVy: -10, launch: 50,
+              anchorDrop: 148,   // the airborne frames are centre-of-mass anchored this far below their feet line
+              name: 'MOONRISE FLIP!', color: '#d8f0ff' },
+  //  fdive: Ayasha's Falcon Dive (human chain, 3rd input a kick) - leaps up, dives diagonally down onto the
+  //         opponent's chest and stomps 9 kicks while sliding down them to the floor (0.1 s freeze each, hit
+  //         or guard); the 9th knocks them down. Damage budget split over the 9 kicks
+  fdive: { su: 8, leap: -14.5, leapVx: 2.6, dive: 12, hits: 9, split: true, tick: 6, hold: 118, chest: 135,
+           act: 999, rec: 16, landT: 16, range: 160, height: 270, top: 240,
+           freeze: 8, holdStun: 30, tickKb: 0.4, dmgFinal: [33, 1.0], launchVx: 13, launchVy: -6, launch: 40,
+           name: 'FALCON DIVE!', color: '#cfe8ff' },
   twister: { su: 9, act: 27, rec: 16, hits: 3, split: true, tick: 8, rise: -13, drive: 1.8,
              range: 120, height: 290, top: 330, reachDash: 0, freeze: 16, holdStun: 36, tickKb: 0.8,
              dmgTick: [0, 0], dmgFinal: [11, 1.0], launchVx: 12, launchVy: -9, launch: 50, stop: 6,
@@ -1542,6 +1601,7 @@ function drawSpriteFighter(
 
   if (fx) {
     offsetX = fx.offsetX || 0; offsetY = fx.offsetY || 0; rot = fx.rot || 0;
+    if (fx.anchorDrop) offsetY += (fx.anchorDrop * drawH) / (img.naturalHeight || 1);   // image px -> screen
     sx = fx.sx || 1; sy = fx.sy || 1; spriteAlpha = fx.alpha == null ? 1 : fx.alpha;
     skewX = fx.skewX || 0;
   } else switch (f.state) {
@@ -1847,6 +1907,14 @@ function drawSheetFighter(ctx, f, globalTime) {
   let drill = false;       // spinning drill-energy at the talons
   let wingRate = 1;        // Bee wing-buzz speed
   let beeHover = 0;        // Bee hover height (drawn only)
+  let anchorDrop = 0;      // centre-of-mass anchored frames: drop them this many image px (see BEAST_FINISHERS.moonflip)
+  const hoverForm = beast && (f.data.drillTalon || f.data.hoverBeast);   // flies off the floor (Bee, Falcon)
+  // hoverBeast: sprite wings beating constantly - the hover loop (_fly1.._fly4) at rest, the forward
+  // flight loop (_fly5.._fly8, quicker) when moving / airborne
+  const flap = (fast) => {
+    const seq = fast ? [5, 6, 7, 8] : [1, 2, 3, 4];
+    return pose('_fly' + seq[Math.floor((globalTime + (f.animOffset || 0)) / (fast ? 6 : 9)) % seq.length]) || idle;
+  };
   let legs = null;         // guard walk: idle pose held, only the legs stride ({ ph, amp })
   const coat = f.data.sheetCoat === true ? 1 : Number(f.data.sheetCoat) || 0;   // sway strength
 
@@ -1867,6 +1935,8 @@ function drawSheetFighter(ctx, f, globalTime) {
   switch (f.state) {
     case 'idle':
     case 'victory':
+      if (beast && f.data.hoverBeast) img = flap(false);
+      else if (f.state === 'victory') img = pose('_win') || idle;
       sy = 1 + Math.sin(t) * 0.025;            // breathing: ~2.5% squash/stretch
       sx = 1 - Math.sin(t) * 0.012;
       if (coat) skewX = Math.sin(t * 0.7) * 0.008 * coat;   // coat hangs, barely stirring
@@ -1874,9 +1944,11 @@ function drawSheetFighter(ctx, f, globalTime) {
 
     case 'walk': {
       const back = f.vx * f.facing < -0.01;
-      if (beast && f.data.drillTalon) {
-        // the Bee doesn't walk: she hovers and glides, tipped into the direction she's flying
-        img = idle;
+      if (hoverForm) {
+        // the Bee / Falcon doesn't walk: she hovers and glides, tipped into the direction she's flying
+        img = f.data.hoverBeast ? flap(true) : idle;
+        // Falcon: a soft airstream trailing her body and wings while she flies across
+        if (f.data.hoverBeast && !back) wind = { y0: 0.18, y1: 0.85, back: 0.24, k: 0.8 };
         rot = (f.sidewalking ? 2 : back ? -5 : 6) * deg;
         wingRate = 1.35;
         break;
@@ -1946,7 +2018,7 @@ function drawSheetFighter(ctx, f, globalTime) {
     }
 
     case 'jump': {
-      img = pose('_jump') || idle;
+      img = beast && f.data.hoverBeast ? flap(true) : pose('_jump') || idle;
       // nose up on the way up, tipping forward on the way down
       rot = Math.max(-5, Math.min(6, (f.vy || 0) * 0.45)) * deg;
       sy = 1.03; sx = 0.97;
@@ -1970,9 +2042,11 @@ function drawSheetFighter(ctx, f, globalTime) {
       // beast chain fighters: 2nd chained strike uses strike_2, an opening punch uses strike_1
       const chain = beast && f.data.beastFinisher && !airborne && !isLow;
       const chainPose = chain && !isKick ? (f.chainStep === 2 ? pose('_strike2') : pose('_strike1')) : null;   // kicks keep the kick pose
+      // a 2nd chained kick can have its own pose (_kick2: Ayasha's roundhouse after the snap kick)
+      const kick2 = isKick && !isLow && !airborne && f.chainStep === 2 ? pose('_kick2') : null;
       const strike = airborne
         ? pose(isKick ? '_jump_kick' : '_jump_punch') || pose(isKick ? '_kick' : '_punch')
-        : chainPose || pose(isLow ? (isKick ? '_low_kick' : '_low_punch') : isKick ? '_kick' : '_punch');
+        : chainPose || kick2 || pose(isLow ? (isKick ? '_low_kick' : '_low_punch') : isKick ? '_kick' : '_punch');
       const rest = airborne ? pose('_jump') || idle : isLow ? pose('_block_low') || idle : idle;
       lowSprite = isLow && !airborne;
       const lunge = isKick ? 14 : 12;
@@ -2010,9 +2084,24 @@ function drawSheetFighter(ctx, f, globalTime) {
 
     case 'knockdown':
     case 'ko': {
-      if (airborne) {
-        // launched: knockback pose tumbling back along the arc, flashing red
-        img = pose('_hit') || idle;
+      const kof = beast && f.data.hoverBeast;   // Falcon: her own fall / impact / bounce / settle / dead frames
+      if (airborne && kof) {
+        const vy = f.vy || 0;
+        img = vy < -2 ? pose('_kof1') : f.y > SHEET_FLOOR_Y - 70 && vy > 0 ? pose('_kof3') : pose('_kof2');
+        img = img || idle;
+        if (Math.floor(globalTime / 4) % 2 === 0) { tint = '#ff2e4c'; tintAlpha = 0.3; }
+        f.__sheetKoLand = 0;
+      } else if (kof) {
+        if (!f.__sheetKoLand) f.__sheetKoLand = now;
+        const s = (now - f.__sheetKoLand) / 1000;
+        img = s < 0.1 ? pose('_koi') : s < 0.26 ? pose('_kob') : s < 0.5 || f.state !== 'ko' ? pose('_kos') : s < 1.1 ? pose('_kod1') : pose('_kod2');
+        img = img || pose('_ko') || idle;
+        lowSprite = true;
+        offsetY = s >= 0.1 && s < 0.26 ? -Math.sin(((s - 0.1) / 0.16) * Math.PI) * 9 : 0;   // the bounce
+        alpha = f.state === 'ko' ? 0.96 : 1;
+      } else if (airborne) {
+        // launched: knockback pose (or a dedicated falling pose) tumbling back along the arc, flashing red
+        img = pose('_fall') || pose('_hit') || idle;
         rot = -(10 + Math.min(32, Math.abs(f.vy || 0) * 3.2)) * deg;
         if (Math.floor(globalTime / 4) % 2 === 0) { tint = '#ff2e4c'; tintAlpha = 0.38; }
         f.__sheetKoLand = 0;
@@ -2532,6 +2621,56 @@ function drawSheetFighter(ctx, f, globalTime) {
         } else {
           img = fr < cfg.su + 2 ? pose('_tornado2') || idle : pose('_tornado4') || idle;
         }
+      } else if (kindF === 'moonflip') {
+        // Moonrise Flip: coil -> two-footed launch -> inverted sweep -> scissor apex -> trailing sweep
+        // (one pose per kick, kept in step with the hits) -> tuck -> descend -> land in guard. The airborne
+        // frames are anchored on her centre of mass so the body rides one smooth arc through the flip
+        const fp = (n) => pose('_mf' + n) || idle;
+        const rel = fr - cfg.su;
+        if (fr < cfg.su) {
+          const p = fr / cfg.su;
+          img = fp(1); sy = 1 - 0.04 * p; offsetX = -3 * p;
+        } else if (airborne || !f.finAir) {
+          // kick n shows pose n: two-footed launch, inverted sweep, scissor apex, trailing-leg sweep (a
+          // whiffed flip still advances one pose per `tick`)
+          const step = Math.max((f.finHits || 0) - 1, Math.floor(rel / (cfg.tick + 2)), 0);
+          const rising = rel < cfg.act && (f.vy || 0) < 1.5;
+          if (rising) img = fp(2 + Math.min(3, step));
+          else if ((f.vy || 0) > 0 && f.y > SHEET_FLOOR_Y - 95) img = fp(7);
+          else img = fp(6);
+          anchorDrop = cfg.anchorDrop;
+          if (rising) wind = { y0: 0.2, y1: 0.85, back: 0.12, k: 0.7 };
+        } else {
+          // landed: the feet-down descend frame touches down, then the guard
+          img = (f.finLand || 0) < 5 ? fp(7) : fp(8);
+          if (img === fp(7)) anchorDrop = cfg.anchorDrop;
+        }
+      } else if (kindF === 'fdive') {
+        // Falcon Dive: crouch -> leap -> diagonal dive -> 9 stomping kicks while sliding down the opponent
+        // (each kick its own impact frame, re-chambering in between) -> ground impact -> crouch -> guard
+        const fd = (n) => pose('_fd_' + n) || idle;
+        if (f.finSeg === 0) {
+          if (!airborne) { const p = Math.min(1, fr / cfg.su); img = fd('low'); sy = 1 - 0.03 * p; }
+          else img = fd('leap');
+        } else if (f.finSeg === 1) {
+          img = fd('dive');
+          ghosts = true;
+          wind = { y0: 0.2, y1: 0.8, back: 0.18, k: 1 };
+        } else if (f.finSeg === 2) {
+          const k = Math.min(1, (fr - (f.finTick || fr)) / cfg.tick);
+          const IMPACT = ['s2', 'c2', 's3', 'c3', 's2', 'c4', 's4', 'c5', 's5'];
+          const n = Math.max(1, f.finHits || 1);
+          const rechamber = k > 0.55 && n < cfg.hits;
+          img = rechamber ? fd('c1') : fd(IMPACT[Math.min(IMPACT.length - 1, n - 1)]);
+          offsetX = rechamber ? -8 * ((k - 0.55) / 0.45) : 6 * (1 - Math.min(1, k * 3));
+          wind = { y0: 0.25, y1: 0.75, back: 0.2, k: 0.55 };
+        } else if (airborne) {
+          img = fd('c1');
+        } else {
+          const l = f.finLand || 0;
+          img = l < 7 && f.finHits >= cfg.hits ? fd('s5') : l < cfg.landT ? fd('low') : fd('guard');
+          lowSprite = l < cfg.landT && img !== fd('s5');
+        }
       } else if (kindF === 'hishou') {
         // Soaring Kick: launch crouch -> flight (straight leg chambered) -> impact (leg locked out) -> recover
         if (fr < cfg.su) {
@@ -2695,8 +2834,8 @@ function drawSheetFighter(ctx, f, globalTime) {
   }
 
   // Bee form: rhythmic wing buzz everywhere but the floor (KO); walking adds a springy stride
-  if (beast && f.data.drillTalon && f.state !== 'ko' && f.state !== 'knockdown') {
-    sx *= 1 + Math.sin(globalTime * 2.7 * wingRate) * 0.006;
+  if (hoverForm && f.state !== 'ko' && f.state !== 'knockdown') {
+    if (f.data.drillTalon) sx *= 1 + Math.sin(globalTime * 2.7 * wingRate) * 0.006;
     // hovering a little off the floor with a slow bob (drawn only: her hitboxes stay put, so her
     // punches and kicks reach exactly as before; the shadow stays on the floor to show the gap)
     if (!/^drill_/.test(f.state)) {
@@ -2737,6 +2876,7 @@ function drawSheetFighter(ctx, f, globalTime) {
   if (wind) fxOpts.wind = wind;
   if (whirl) fxOpts.whirl = whirl;
   if (flipArc) fxOpts.flipArc = flipArc;
+  if (anchorDrop) fxOpts.anchorDrop = anchorDrop;
   if (ghosts && f.__trail) {
     const fin = BEAST_FINISHERS[finKindOf(f)];
     fxOpts.trail = { pts: f.__trail, color: fin && !f.data.drillTalon ? fin.color : '#ffd23f' };

@@ -1069,6 +1069,8 @@
     shoryu: 'Invincible rising uppercut; beats jump-ins.',
     tornado: 'Coiled wind-up into a spinning claw tornado.',
     hishou: 'A soaring flying kick that plants on the chest for 4 kicks.',
+    moonflip: 'Rising somersault anti-air: 4 kicks on the way up.',
+    fdive: 'Leap and dive onto the chest: 9 stomping kicks down to the floor.',
     drill: 'Rockets up, hangs, then a spinning diagonal Drill Talon dive.'
   };
   const pauseList = document.getElementById('pause-list');
@@ -1480,10 +1482,12 @@
   let arcadePreparedFor = null;  // the ladder built at lock-in (its first opponent is the CPU pick)
 
   // where fighter i sits: landscape top row (beast below); portrait rows 1-2 (8 + 6 centred), beasts rows 3-4
-  function csPos(i, beast) {
-    if (csOrient === 'land') return { r: beast ? 1 : 0, c: i };
-    const r0 = beast ? 2 : 0;
-    return i < 8 ? { r: r0, c: i } : { r: r0 + 1, c: i - 7 };
+  function csPos(i) {
+    // the first 14 keep their places; newer fighters fill the bottom placeholder row(s) from the left
+    if (csOrient === 'land') return i < 14 ? { r: 0, c: i } : { r: 1, c: i - 14 };
+    if (i < 8) return { r: 0, c: i };
+    if (i < 14) return { r: 1, c: i - 7 };
+    return i < 22 ? { r: 2, c: i - 14 } : { r: 3, c: i - 21 };
   }
 
   function csFit() {
@@ -1507,7 +1511,7 @@
     const used = new Set();
     csSlots.forEach((s) => {
       if (s.idx < 0) { s.el.style.display = 'none'; return; }
-      const { r, c } = csPos(s.idx, s.beast);
+      const { r, c } = csPos(s.idx);
       used.add(r + ':' + c);
       s.el.style.display = '';
       s.el.style.left = L.cols[c] + '%';
@@ -1762,11 +1766,16 @@
     let next = selectedIndex;
     if (code === 'ArrowRight') next = (selectedIndex + 1) % n;
     else if (code === 'ArrowLeft') next = (selectedIndex - 1 + n) % n;
-    else if (csOrient === 'port' && (code === 'ArrowDown' || code === 'ArrowUp')) {
-      // portrait: two face rows (8 over 6, centred) - up / down hops between them by column
-      const { r, c } = csPos(selectedIndex, false);
-      if (r === 0) next = Math.min(13, 7 + Math.max(1, Math.min(6, c)));
-      else next = c;
+    else if (code === 'ArrowDown' || code === 'ArrowUp') {
+      // up / down hops to the face in the next row nearest this column (wrapping top <-> bottom)
+      const { r, c } = csPos(selectedIndex);
+      const rows = [...new Set(FIGHTERS.map((_, i) => csPos(i).r))].sort((a, b) => a - b);
+      if (rows.length > 1) {
+        const k = rows.indexOf(r), tr = rows[(k + (code === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length];
+        let best = selectedIndex, bd = 1e9;
+        FIGHTERS.forEach((_, i) => { const q = csPos(i); if (q.r === tr && Math.abs(q.c - c) < bd) { bd = Math.abs(q.c - c); best = i; } });
+        next = best;
+      }
     }
     if (next !== selectedIndex) {
       selectedIndex = next;
@@ -3274,7 +3283,84 @@
       else if (fr > 200) endFinisher(f);
       return;
     }
-    if (kind === 'twister') {
+    if (kind === 'fdive') {
+      // Ayasha's Falcon Dive (human chain, 3rd input a kick). finSeg 0: crouch + leap up; 1: diagonal dive
+      // at the opponent's chest (gravity off); 2: planted - 9 stomping kicks (one per `tick`, each holding
+      // both fighters 0.1 s via cfg.freeze, hit or guard) sliding from their chest down to the floor, the
+      // 9th knocking them down; 3: drop, ground impact, crouch, guard. Damage: one budget split over the 9
+      const fr = f.stateFrame;
+      const sA = getFighterScale(f), sD = getFighterScale(opponent);
+      if (f.finSeg === 0) {
+        if (fr < cfg.su) { f.vx = 0; if (fr === 1) { f.finLand = 0; f.finAir = false; } return; }
+        if (fr === cfg.su) {
+          // leap so the apex sits up-and-behind the chest point by the drop: the dive comes in at ~45 deg
+          // (close in, that means springing back a little; far away, bounding forward)
+          const rise = -cfg.leap / STAGE.gravity, apexY = f.y - (cfg.leap * cfg.leap) / (2 * STAGE.gravity);
+          const drop = Math.max(60, opponent.y - cfg.chest * sD - apexY);
+          const apexX = opponent.x - f.facing * (cfg.hold * sA + drop);
+          f.vy = cfg.leap; f.vx = Math.max(-cfg.leapVx, Math.min(cfg.leapVx * 2.4, ((apexX - f.x) * f.facing) / rise)) * f.facing;
+          spawnDust(f.x, STAGE.groundY); spawnDust(f.x - f.facing * 16, STAGE.groundY);
+          SoundFX.playFinisher('spin');
+        }
+        if ((f.vy || 0) >= -1 && fr > cfg.su + 4) { f.finSeg = 1; f.noGravity = true; SoundFX.playFinisher('kickwhoosh'); }
+        return;
+      }
+      if (f.finSeg === 1) {
+        // dive along the line to a point a leg's length short of their chest (never backwards / upwards)
+        const tx = opponent.x - f.facing * cfg.hold * sA, ty = Math.min(STAGE.groundY, opponent.y - cfg.chest * sD);
+        let dx = (tx - f.x) * f.facing, dy = ty - f.y;
+        if (dx < 20) dx = 20;
+        if (dy < 30) dy = 30;
+        const L = Math.hypot(dx, dy);
+        f.vx = f.facing * (cfg.dive * dx) / L; f.vy = (cfg.dive * dy) / L;
+        if (!f.hasHitThisAttack && f.y >= ty - 30) {   // the heel meets them at the chest, not on the way down
+          checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+          if (f.hasHitThisAttack) {
+            f.finHits = 1; f.finTick = fr; f.finSeg = 2; f.vx = 0; f.vy = 0;
+            spawnHitSparks(f.x + f.facing * 110 * sA, f.y - 20, cfg.color, 12);
+            shakeFrames = Math.max(shakeFrames, 4); shakeIntensity = Math.max(shakeIntensity, 2.5);
+          }
+        }
+        if (f.finSeg === 1 && f.y >= STAGE.groundY - 2) { f.finSeg = 3; f.noGravity = false; f.vy = 0; f.vx *= 0.3; }
+        return;
+      }
+      if (f.finSeg === 2) {
+        // planted on them: each kick a little lower, chest -> shins (the 9th lands at their feet)
+        const down = Math.min(1, (f.finHits - 1) / (cfg.hits - 1));
+        const tx = opponent.x - f.facing * cfg.hold * sA;
+        const ty = Math.min(STAGE.groundY, opponent.y - cfg.chest * sD * (1 - down));
+        f.x += (tx - f.x) * 0.45; f.y += (ty - f.y) * 0.45;
+        f.vx = 0; f.vy = 0;
+        const since = fr - f.finTick;
+        if (since >= cfg.tick) {
+          if (f.finHits >= cfg.hits || opponent.state === 'ko' || since > cfg.tick + 10) {
+            f.finSeg = 3; f.noGravity = false; f.vx = -f.facing * 1.2; f.vy = 1;
+          } else {
+            if (since === cfg.tick) { f.hasHitThisAttack = false; SoundFX.playFinisher('whiff'); }
+            if (!f.hasHitThisAttack) {
+              checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+              if (f.hasHitThisAttack) {
+                f.finHits++; f.finTick = fr;
+                spawnHitSparks(f.x + f.facing * 110 * sA, f.y - 20, cfg.color, f.finHits >= cfg.hits ? 18 : 9);
+                shakeFrames = Math.max(shakeFrames, f.finHits >= cfg.hits ? 8 : 4);
+                shakeIntensity = Math.max(shakeIntensity, f.finHits >= cfg.hits ? 5 : 2.5);
+              }
+            }
+          }
+        }
+        return;
+      }
+      // finSeg 3: drop to the floor, impact, crouch, guard
+      if (f.y >= STAGE.groundY) {
+        f.vx *= 0.5;
+        f.finLand = (f.finLand || 0) + 1;
+        if (f.finLand === 1) { spawnDust(f.x, STAGE.groundY); spawnDust(f.x + f.facing * 30, STAGE.groundY); }
+        if (f.finLand >= cfg.landT + cfg.rec) endFinisher(f);
+      } else if (fr > 400) endFinisher(f);
+      return;
+    }
+    if (kind === 'twister' || kind === 'moonflip') {
+      // (also Ayasha's Moonrise Flip: same rising somersault, 4 kicks)
       // Sumit's Twister Rise (human chain, 3rd input a kick): a crouch, then he flips upside down and
       // rockets up spinning (slight forward drift), 3 hits on the way up (one per `tick`, each holding
       // both fighters 0.2 s, hit or block) that carry the opponent up with him; the 3rd knocks them away.
@@ -3299,7 +3385,7 @@
             checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
             if (f.hasHitThisAttack) {
               f.finHits++; f.finTick = fr; f.finSeg = f.finHits;
-              spawnHitSparks(f.x + f.facing * 50, f.y - 160, '#e8fbff', 12);
+              spawnHitSparks(f.x + f.facing * 50, f.y - 160, cfg.color || '#e8fbff', 12);
               shakeFrames = Math.max(shakeFrames, 5); shakeIntensity = Math.max(shakeIntensity, 3);
             }
           }
@@ -4645,6 +4731,9 @@
         return null;                                   // the wave does the hitting, not the body
       } else if (fk === 'zane' || fk === 'mdrill') {
         if (f.zPhase !== 'dash' && f.zPhase !== 'strike') return null;
+      } else if (fk === 'fdive') {
+        // live only through the dive and the planted kicks
+        if (f.finSeg !== 1 && f.finSeg !== 2) return null;
       } else if (fk === 'hishou') {
         // flight + planted chest kicks stay live past `act`; nothing once he pushes off
         if (f.stateFrame < cfg.su || f.finSeg === 2 || (f.finSeg === 0 && f.stateFrame >= cfg.su + cfg.act)) return null;
