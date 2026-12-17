@@ -924,7 +924,7 @@ const SoundFX = (() => {
       if (!muted) {
         const key = beastId || 'munna';
         // per-beast transformation call (null = synthesized only)
-        const TRANSFORM_VOICE = { krishna: 'assets/sfx/rooster_crow.mp3', sumit: 'assets/sfx/mouse_transform.mp3', vickey: 'assets/sfx/cat_transform.mp3', adheesh: 'assets/sfx/elephant_transform.mp3', suwas: 'assets/sfx/monkey_transform.mp3', sunil: 'assets/sfx/sunil_transform.mp3', beemal: 'assets/sfx/beemal_transform.mp3', sarin: 'assets/sfx/sarin_transform.mp3', dinesh: 'assets/sfx/dinesh_mole_transform.mp3', sunmaya: 'assets/sfx/bee_transform.mp3', ibu: 'assets/sfx/hippo_transform.mp3' };
+        const TRANSFORM_VOICE = { krishna: 'assets/sfx/rooster_crow.mp3', sumit: 'assets/sfx/mouse_transform.mp3', vickey: 'assets/sfx/cat_transform.mp3', adheesh: 'assets/sfx/elephant_transform.mp3', suwas: 'assets/sfx/monkey_transform.mp3', sunil: 'assets/sfx/sunil_transform.mp3', beemal: 'assets/sfx/beemal_transform.mp3', sarin: 'assets/sfx/sarin_transform.mp3', dinesh: 'assets/sfx/dinesh_mole_transform.mp3', sunmaya: 'assets/sfx/bee_transform.mp3', ibu: 'assets/sfx/hippo_transform.mp3', ayasha: 'assets/sfx/falcon_transform.mp3', nirbhaya: 'assets/sfx/ant_transform.mp3', munna: 'assets/sfx/tiger_transform.mp3' };
         const src = key in TRANSFORM_VOICE ? TRANSFORM_VOICE[key] : `assets/beast_${key}.wav`;
         if (src && !beastTransformVoices[key]) {
           const v = new Audio(src);
