@@ -806,28 +806,74 @@ function drawBeeWake(ctx, w, h, air, gt) {
   ctx.restore();
 }
 
-// Hurricane Kick whirlwind: a flat ring of wind around the hips traced by the spinning leg. The
-// half behind the body (upper half of the ellipse) is drawn before the sprite, the near half after it,
-// so the streak visibly wraps round him. whirl: { ph: leg angle in turns (0 = leg forward), a, y }
+// Soft wind wisp: a thin streak that tapers to nothing at both ends, drawn as a faint wide glow pass
+// under a fine bright core (no blur filter: cheap on phones). pts: [[x, y], ...]; a: peak opacity
+function drawWisp(ctx, pts, a, wMax) {
+  const n = pts.length - 1;
+  if (n < 1 || a <= 0.01) return;
+  ctx.lineCap = 'butt';   // (round caps would stack up into bright beads at every joint)
+  for (const [glow, wk, ak] of [[1, 3.2, 0.12], [0, 1, 0.75]]) {
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n, env = Math.sin(Math.PI * t);
+      const al = a * ak * Math.pow(env, glow ? 1 : 0.6);
+      if (al < 0.006) continue;
+      ctx.strokeStyle = `rgba(240, 248, 255, ${al.toFixed(3)})`;
+      ctx.lineWidth = Math.max(0.4, wMax * wk * env);
+      ctx.beginPath();
+      ctx.moveTo(pts[i][0], pts[i][1]);
+      ctx.lineTo(pts[i + 1][0], pts[i + 1][1]);
+      ctx.stroke();
+    }
+  }
+}
+
+// Hurricane Kick whirlwind: a few thin soft wisps chasing the spinning foot round a flat ellipse at
+// hip height. The part behind the body (upper half of the ellipse) is drawn before the sprite, the
+// near part after it, so the wisps wrap round him. whirl: { ph: leg angle in turns (0 = leg
+// forward), a: opacity, y: hip height as a fraction of the sprite }
 function drawWhirl(ctx, w, h, whirl, front) {
-  const rx = h * 0.62, ry = rx * 0.2, cy = -h * (whirl.y || 0.5);
-  const th = whirl.ph * Math.PI * 2, len = Math.PI * 1.5, steps = 28;
+  const rx = h * 0.6, ry = rx * 0.17, cy = -h * (whirl.y || 0.5);
+  const th = whirl.ph * Math.PI * 2;
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   ctx.lineCap = 'round';
-  for (let ring = 0; ring < 2; ring++) {
-    const sc = 1 - ring * 0.18;
-    for (let i = 0; i < steps; i++) {
-      const a0 = th - len * (1 - i / steps), a1 = th - len * (1 - (i + 1) / steps);
-      const am = (a0 + a1) / 2;
-      if ((Math.sin(am) >= 0) !== front) continue;
-      const t = (i + 1) / steps;
-      ctx.strokeStyle = `rgba(232, 251, 255, ${(whirl.a * t * t * (ring ? 0.45 : 0.8)).toFixed(3)})`;
-      ctx.lineWidth = (2 + t * 5) * sc;
-      ctx.beginPath();
-      ctx.ellipse(0, cy + ring * 10, rx * sc, ry * sc, 0, a0, a1 + 0.02);
-      ctx.stroke();
+  // 4 wisps of different length / radius / height, each trailing the foot
+  const W = [[0.95, 1, 0, 1], [0.7, 0.9, 7, 0.7], [0.55, 1.07, -6, 0.55], [0.4, 0.8, 12, 0.4]];
+  for (const [len, sc, dy, ak] of W) {
+    const L = Math.PI * len, steps = 16;
+    let seg = [];
+    const flush = () => { if (seg.length > 1) drawWisp(ctx, seg, whirl.a * ak * 0.8, 1.6); seg = []; };
+    for (let i = 0; i <= steps; i++) {
+      const ang = th - L * (1 - i / steps);
+      // keep only this pass's half; split the stroke where it crosses behind / in front of him
+      if ((Math.sin(ang) >= 0) !== front) { flush(); continue; }
+      seg.push([Math.cos(ang) * rx * sc, cy + dy + Math.sin(ang) * ry * sc]);
     }
+    flush();
+  }
+  ctx.restore();
+}
+
+// Soft wind trail (Vickey's Hurricane Kick): a fan of thin tapered streaks sweeping back from the
+// body, curving up and out like air peeled off the spin, flowing backwards and fading
+function drawSoftWind(ctx, w, h, wind, gt) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+  const n = 7, L = w * (1.0 + 0.5 * wind.k);
+  for (let i = 0; i < n; i++) {
+    const fy = wind.y0 + (wind.y1 - wind.y0) * (i / (n - 1));
+    const ph = (gt * 0.06 + i * 0.381) % 1;
+    const x0 = -w * wind.back - ph * L * 0.3, y0 = -h * fy;
+    const len = L * (0.45 + 0.4 * ((i * 0.618) % 1));
+    const lift = (i - (n - 1) / 2) * h * 0.07 - h * 0.1;   // the fan spreads out and sweeps up as it trails
+    const a = (0.35 + 0.35 * wind.k) * Math.sin(Math.PI * Math.min(1, ph * 1.2 + 0.05));
+    const pts = [];
+    for (let k = 0; k <= 12; k++) {
+      const t = k / 12;
+      pts.push([x0 - len * t, y0 + lift * Math.pow(t, 1.6) + Math.sin(gt * 0.2 + i * 1.7 + t * 2) * 2]);
+    }
+    drawWisp(ctx, pts, a, 1.3 + (i % 3) * 0.4);
   }
   ctx.restore();
 }
@@ -1625,7 +1671,7 @@ function drawSpriteFighter(
   ctx.scale(sx, sy);
   if (skewX) ctx.transform(1, 0, skewX, 1, 0, 0);
 
-  if (fx && fx.wind) drawWindTrail(ctx, drawW, drawH, fx.wind, globalTime);
+  if (fx && fx.wind) (fx.wind.soft ? drawSoftWind : drawWindTrail)(ctx, drawW, drawH, fx.wind, globalTime);
   if (fx && fx.whirl) drawWhirl(ctx, drawW, drawH, fx.whirl, false);
   if (fx && fx.beeAir) drawBeeWake(ctx, drawW, drawH, fx.beeAir, globalTime);
 
@@ -1991,7 +2037,7 @@ function drawSheetFighter(ctx, f, globalTime) {
           sx = 1 - Math.abs(Math.sin(k * Math.PI * 2)) * 0.06;
           ghosts = true;
           whirl = { ph: k, a: 1, y: 0.5 };
-          wind = { y0: 0.35, y1: 0.85, back: 0.2, k: 0.7, spiral: true };
+          wind = { y0: 0.3, y1: 0.75, back: 0.18, k: 0.7, soft: true };
         } else if (rel < kickAt) {
           const k = (rel - spinEnd) / (kickAt - spinEnd);          // 0..1 over the slow turn
           img = sp(k < 0.27 ? 2 : k < 0.7 ? 3 : 4);
@@ -2005,7 +2051,7 @@ function drawSheetFighter(ctx, f, globalTime) {
           sx = 1.1 - 0.06 * p; rot = -3 * deg;
           ghosts = true;
           whirl = { ph: 1, a: 1 - p, y: 0.5 };
-          wind = { y0: 0.3, y1: 0.65, back: 0.22, k: 1 - 0.5 * p };
+          wind = { y0: 0.3, y1: 0.65, back: 0.2, k: 1 - 0.5 * p, soft: true };
         } else {
           img = airborne ? pose('_jump') || sp(1) : pose('_tatsu_f4') || idle;
         }

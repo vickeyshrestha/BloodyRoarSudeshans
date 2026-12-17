@@ -3064,7 +3064,6 @@
           f.vy = cfg.climbVy[seg];
           SoundFX.playFinisher('spin');
           if (f.data.id === 'vickey') SoundFX.playClip(seg === 2 ? 'vickey_tatsu_kick3' : 'vickey_tatsu_kick12', 1.1);
-          shockwaves.push({ x: f.x + f.facing * 30, y: f.y - 120, r: 14, maxR: 92, color: '#e8fbff', alpha: 0.7 });
           f.hasHitThisAttack = false;
         }
         if (!f.hasHitThisAttack) {
@@ -3085,7 +3084,7 @@
           f.finSeg = 3; f.vy = 0; f.vx = f.facing * 3;
           SoundFX.playFinisher('spin');
           if (f.data.id === 'vickey') SoundFX.playClip('vickey_tatsu_final', 1.1);
-          shockwaves.push({ x: f.x + f.facing * 80, y: f.y - 130, r: 18, maxR: 130, color: '#e8fbff', alpha: 0.85 });
+          shockwaves.push({ x: f.x + f.facing * 80, y: f.y - 130, r: 18, maxR: 110, color: '#e8fbff', alpha: 0.35 });
           f.hasHitThisAttack = false;
         }
         if (!f.hasHitThisAttack) {
