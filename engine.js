@@ -1019,6 +1019,11 @@
   btnConfirmFighter.addEventListener('click', startMatchFromSelect);
   btnSelectMenu.addEventListener('click', goToMenu);
   btnPause.addEventListener('click', togglePause);
+  // touch HUD pause: only while a fight is running (same rule as the utility-bar button)
+  document.getElementById('btn-hud-pause').addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!isPaused && (gameMode === 'FIGHT' || gameMode === 'ROUND_INTRO' || gameMode === 'ROUND_END')) togglePause();
+  });
   btnPauseResume.addEventListener('click', togglePause);
   if (btnPauseOptions) btnPauseOptions.addEventListener('click', () => openOptions(true));
   btnPauseRestart.addEventListener('click', () => {

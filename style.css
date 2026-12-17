@@ -3386,3 +3386,18 @@ body.desktop-app .mm-btn.desktop-only { display: flex !important; }
   .pm-back { width: 100%; }
 }
 #pause-screen .mm-title-sub { font-size: clamp(10px, min(3.4cqh, 3.5cqw), 20px); letter-spacing: 0.14em; white-space: nowrap; }
+
+/* Touch pause: a small round button under the timer / score, at the top of the screen far from
+   the thumbs on the D-pad and action buttons (the utility-bar PAUSE is hidden on touch layouts) */
+.hud-pause-btn { display: none; }
+@media (hover: none) and (pointer: coarse), (max-width: 900px) {
+  .hud-pause-btn {
+    display: flex; align-items: center; justify-content: center; gap: 4px;
+    pointer-events: auto; margin-top: 5px; width: 30px; height: 30px; padding: 0;
+    border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.55);
+    background: rgba(10, 13, 22, 0.6); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.6);
+    cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  }
+  .hud-pause-btn span { width: 4px; height: 12px; border-radius: 1px; background: #fff; }
+  .hud-pause-btn:active { transform: scale(0.92); background: rgba(184, 29, 44, 0.8); }
+}
