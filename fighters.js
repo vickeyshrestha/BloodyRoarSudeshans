@@ -11,6 +11,7 @@ const FIGHTERS = [
     beastFinisher: 'rise',
     beastExtra: ['_jump_punch', '_jump_kick', '_strike1', '_strike2', '_special'],
     beastScale: 1.12,
+    guardWalk: { beast: true },   // tiger walk keeps the guard up: only the legs stride (no arm-swinging pose swap)
     tail: true,
     beastName: 'Bengal Tiger',
     portraitSrc: 'assets/Munna.jpg',
@@ -1095,13 +1096,14 @@ const BEAST_FINISHERS = {
   //  maxfalcon: Ayasha's Maximum Falcon (Falcon beast chain, 3rd input a punch) - shoots back to the edge,
   //         then ricochets through the opponent on 7 criss-cross rushes (forward, from upper right, two
   //         zig-zag dives, rising, descending), each a 0.1 s hold; the 7th, a heavy punch from the other
-  //         side, holds 0.35 s (freeze + finalHold) and launches a hard knockdown along her approach.
+  //         side, holds 0.45 s (freeze + finalHold) and launches a hard knockdown along her approach.
   //         One damage budget split 10% x 6 + 40% (splitW). rushes: start points around the opponent's
   //         body centre ([x along her first facing, y]); the airborne frames are centre-of-mass anchored
   maxfalcon: { su: 0, act: 999, rec: 0, hits: 7, split: true, splitW: [1, 1, 1, 1, 1, 1, 4],
-               rush: 30, bounce: 34, over: 230, range: 115, height: 250, top: 125, bodyY: 120,
-               starts: [[-380, 0], [320, -230], [-320, -240], [320, -240], [-300, 100], [-300, -250], [360, -10]],
-               freeze: 8, finalHold: 20, holdStun: 45, tickKb: 0.3, dmgFinal: [14, 1.1],
+               rush: 32, bounce: 38, over: 400, range: 115, height: 250, top: 125, bodyY: 120,
+               // (rush 1 starts from the top corner of the screen behind her: see the engine)
+               starts: [[-380, 0], [480, -250], [-480, -260], [480, -260], [-460, 110], [-460, -270], [500, -10]],
+               freeze: 8, finalHold: 28, holdStun: 45, tickKb: 0.3, dmgFinal: [14, 1.1],
                launchVx: 18, launchVy: -9, launch: 60, stop: 8, anchorDrop: 265, recT: 26,
                name: 'MAXIMUM FALCON!', color: '#ffd76a' },
   //  twister: Sumit's Twister Rise (human chain, 3rd input a kick) - crouches `su` frames, then flips

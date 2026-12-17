@@ -3322,8 +3322,15 @@
       if (fr === 1) {
         f.mfDir = f.facing; f.finLand = 0; f.finAir = true;
         f.y -= 150;   // feet line -> body centre (she's a flier: one wingbeat up)
-        const [wx, wy] = startOf(1);
-        setLeg(wx, wy, cfg.bounce * 0.55);
+        // the first flight starts from the top corner of the screen behind her. The corner comes from
+        // the camera's framing rule worked out on the sim state (the live camera differs between
+        // desktop / portrait and must never steer the sim: online peers would drift apart)
+        // (the camera always keeps ~260 px either side of both fighters, so "the corner" is that far
+        // inside the frame: 600 px out, at the height that puts her wings at the top of the view)
+        const wx = clampX(opponent.x - d * 600);
+        const zoom = Math.max(VIEW.minZoom, Math.min(VIEW.maxZoom, STAGE.width / (Math.abs(wx - opponent.x) + 520)));
+        const wy = STAGE.groundY - (STAGE.groundY - 70) / zoom + 150;
+        setLeg(wx, wy, cfg.bounce * 0.6);
         SoundFX.playFinisher('spin');
         spawnDust(f.x, STAGE.groundY);
         return;
@@ -6790,7 +6797,11 @@
       const portraitBand = document.body.classList.contains('in-fight') && window.innerHeight > window.innerWidth;
       const headroom = STAGE.groundY - (portraitBand ? 10 : 70);
       let tallest = 0;
-      for (const f of [p1, p2]) tallest = Math.max(tallest, STAGE.groundY - f.y + 268 * getFighterScale(f));
+      for (const f of [p1, p2]) {
+        // (Maximum Falcon runs with f.y at her body centre: her wings reach ~150 px above it)
+        const topY = f.state === 'finisher' && f.finKind === 'maxfalcon' ? f.y - 150 : f.y - 268 * getFighterScale(f);
+        tallest = Math.max(tallest, STAGE.groundY - topY);
+      }
       if (tallest > 0) tz = Math.max(0.3, Math.min(tz, headroom / tallest));
       tx = (p1.x + p2.x) / 2;
       // Ring-out: once the body is through the fence the camera follows it out to the edge / the water
