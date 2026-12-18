@@ -10,8 +10,6 @@ const SoundFX = (() => {
   let musicOff = false;
   try { musicOff = localStorage.getItem('br_music_off') === '1'; } catch {}
   // Music: see MusicPlayer below
-  let fightVoice = null;
-  let koVoice = null;
   let winVoice = null;
   let loseVoice = null;
   let chooseFighterVoice = null;
@@ -615,10 +613,6 @@ const SoundFX = (() => {
       poolEls().forEach((el) => { if (!el.__priming) el.muted = muted || musicOff; });
       if (muted) { if (cur) cur.el.pause(); }
       else setMusic(wantKey);
-      if (fightVoice) {
-        fightVoice.muted = muted;
-      }
-      if (koVoice) koVoice.muted = muted;
       if (winVoice) winVoice.muted = muted;
       if (loseVoice) loseVoice.muted = muted;
       if (chooseFighterVoice) chooseFighterVoice.muted = muted;
@@ -915,7 +909,7 @@ const SoundFX = (() => {
         const key = beastId || 'munna';
         // per-beast transformation call (null = synthesized only)
         const TRANSFORM_VOICE = { krishna: 'assets/sfx/rooster_crow.mp3', sumit: 'assets/sfx/mouse_transform.mp3', vickey: 'assets/sfx/cat_transform.mp3', adheesh: 'assets/sfx/elephant_transform.mp3', suwas: 'assets/sfx/monkey_transform.mp3', sunil: 'assets/sfx/sunil_transform.mp3', beemal: 'assets/sfx/beemal_transform.mp3', sarin: 'assets/sfx/sarin_transform.mp3', dinesh: 'assets/sfx/dinesh_mole_transform.mp3', sunmaya: 'assets/sfx/bee_transform.mp3', ibu: 'assets/sfx/hippo_transform.mp3', ayasha: 'assets/sfx/falcon_transform.mp3', nirbhaya: 'assets/sfx/ant_transform.mp3', munna: 'assets/sfx/tiger_transform.mp3' };
-        const src = key in TRANSFORM_VOICE ? TRANSFORM_VOICE[key] : `assets/beast_${key}.wav`;
+        const src = key in TRANSFORM_VOICE ? TRANSFORM_VOICE[key] : null;
         if (src && !beastTransformVoices[key]) {
           const v = new Audio(src);
           v.volume = 1.0;
@@ -978,15 +972,6 @@ const SoundFX = (() => {
     },
     playRoundStart() {
       if (!muted && playSample('fight', 1.35)) return;
-      if (!muted) {
-        if (!fightVoice) {
-          fightVoice = new Audio('assets/fight.wav');
-          fightVoice.volume = 0.95;
-        }
-        fightVoice.muted = muted;
-        fightVoice.currentTime = 0;
-        fightVoice.play().catch(() => {});
-      }
       playTone(330, 440, 0.12, 'square', 0.10);
       playTone(440, 660, 0.18, 'square', 0.12, 0.12);
     },
@@ -999,15 +984,6 @@ const SoundFX = (() => {
       if (!muted && (!voice || playSample('ko', 1.25))) {
         playNoiseBurst(0.42, 550, 0.3, 'lowpass');
         return;
-      }
-      if (!muted) {
-        if (!koVoice) {
-          koVoice = new Audio('assets/knockout.wav');
-          koVoice.volume = 0.95;
-        }
-        koVoice.muted = muted;
-        koVoice.currentTime = 0;
-        koVoice.play().catch(() => {});
       }
       playNoiseBurst(0.42, 550, 0.35, 'lowpass');
       playTone(440, 110, 0.45, 'sawtooth', 0.22);
