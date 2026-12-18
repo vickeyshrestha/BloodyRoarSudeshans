@@ -1722,7 +1722,7 @@ kbd {
   flex-direction: column;
   gap: 14px;
   text-align: center;
-  animation: scrollCredits 18s linear 1 forwards;   /* plays once, then the Thanks card */
+  animation: scrollCredits 26s linear 1 forwards;   /* plays once, then the Thanks card */
 }
 
 .credits-thanks {
@@ -1778,6 +1778,9 @@ kbd {
   font-weight: 900;
   color: #fff;
 }
+
+.credit-section { margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(201, 154, 59, 0.35); }
+.credit-section .credit-name { color: var(--accent-gold); letter-spacing: 0.12em; font-size: 14px; }
 
 .credit-footer {
   font-size: 12px;
