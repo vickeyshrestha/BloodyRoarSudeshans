@@ -5,13 +5,12 @@ const FIGHTERS = [
     id: 'munna',
     name: 'Munna Thapa',
     humanSheet: true,
-    walkCycle: { frames: 14, dist: 158 }, // filmed guard-up walk, head-swapped to his own face
     // Bengal Tiger: 14-pose sheet; chain claw slash -> cross slash -> Rising Scrape Up launcher
     beastSheet: true,
     beastFinisher: 'rise',
     beastExtra: ['_jump_punch', '_jump_kick', '_strike1', '_strike2', '_special'],
     beastScale: 1.12,
-    guardWalk: { beast: true },   // tiger walk keeps the guard up: only the legs stride (no arm-swinging pose swap)
+    guardWalk: { human: true, beast: true },   // walk keeps the guard up: only the legs stride (no arm-swinging pose swap)
     tail: true,
     beastName: 'Bengal Tiger',
     portraitSrc: 'assets/Munna.jpg',
@@ -291,7 +290,7 @@ const FIGHTERS = [
   {
     id: 'beemal',
     name: 'Beemal K.C.',
-    guardWalk: { human: true },   // walk keeps the guard up: only the legs stride
+    guardWalk: { human: true, beast: true },   // walk keeps the guard up: only the legs stride
     beastName: 'Saadhu The Monk',
     // Saffron monk beast: 14-pose beast sheet + 8 Kung Fu combo poses. Beast chain (confirmed contact):
     // any 3rd strike, punch or kick, fires the 5-hit Kung Fu Combo - palm thrust, spinning backfist,
@@ -307,7 +306,6 @@ const FIGHTERS = [
     humanExtra: ['_blaze1', '_blaze2', '_blaze3', '_blaze4', '_blaze5', '_blaze6', '_blaze7', '_blaze8'],
     beastSheet: true,
     beastFinisher: 'kungfu',
-    beastWalkCycle: { frames: 14, dist: 152 },   // Saadhu guard-up stride (_walk01.._walk14, beast form)
     beastExtra: ['_jump_punch', '_jump_kick', '_hit', '_kf1', '_kf2', '_kf3', '_kf4', '_kf5', '_kft1', '_kft2', '_kfrec'],
     portraitSrc: 'assets/Beemal.jpg',
     desc: 'Leather-jacketed street fighter: a 3rd-punch chain ignites Blazing Ascent, a 5-hit flaming uppercut. Awakens into Saadhu The Monk.',
@@ -336,9 +334,7 @@ const FIGHTERS = [
     humanSheet: true,
     humanChain: { window: 60, kick: 'tiger', punch: 'tiger' },
     humanExtra: ['_tiger1', '_tiger2', '_tiger3', '_tiger4', '_tiger5', '_tiger6', '_tiger7', '_tiger8'],
-    // human walk: a 14-frame guard-up stride cycle (_walk01.._walk14). dist = world px one full cycle
-    // covers, so the feet stay planted at any speed; walking backwards plays it in reverse
-    walkCycle: { frames: 14, dist: 145 },
+    guardWalk: { human: true },   // walk keeps the guard up: only the legs stride
     // Monkey: 14-pose Muay Thai beast sheet + 8 special poses. Beast branching chain (60-frame window,
     // confirmed contact): 3rd input a KICK -> Tiger Kick (3 flying knees), a PUNCH -> Screw Upper
     // (5-hit spinning uppercut that raises a sky-high tornado). Every hit freezes both fighters 0.2 s
@@ -373,7 +369,7 @@ const FIGHTERS = [
     beastSheet: true,
     drillTalon: true,
     beastExtra: ['_hit', '_drill_up', '_drill_dive'],
-    walkCycle: { frames: 14, dist: 126 },   // human guard-up stride (_walk01.._walk14)
+    guardWalk: { human: true },   // walk keeps the guard up: only the legs stride
     beastName: 'Bee',
     portraitSrc: 'assets/Sunmaya.jpg',
     desc: 'Acrobatic kick-boxer whose Bee form chains strikes into a spinning Drill Talon dive.',
@@ -461,7 +457,7 @@ const FIGHTERS = [
   {
     id: 'anita',
     name: 'Anita Galami',
-    guardWalk: { human: true },   // walk keeps the guard up: only the legs stride
+    guardWalk: { human: true, beast: true },   // walk keeps the guard up: only the legs stride
     beastName: 'Kangaroo',
     // Human: photo-real 14-pose sheet (military tactical kit) + 8 Boot Snare poses. Human chain
     // (confirmed contact; crouching strikes never count): a 3rd strike that is a KICK fires the Boot
@@ -474,7 +470,6 @@ const FIGHTERS = [
     humanSheet: true,
     humanChain: { window: 60, kick: 'snare' },
     humanExtra: ['_snare1', '_snare2', '_snare3', '_snare4', '_snare5', '_snare6', '_snare7', '_snare8'],
-    beastWalkCycle: { frames: 14, dist: 215 },   // Kangaroo guard-up stride (_walk01.._walk14, beast form)
     beastSheet: true,
     beastChain: { window: 60, punch: 'bloom', kick: 'cyclone' },
     beastFinisher: 'bloom',
