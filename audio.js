@@ -172,12 +172,7 @@ const SoundFX = (() => {
     block: 'assets/sfx/block.mp3',
     sunmaya_death: 'assets/sfx/sunmaya_death.mp3',
     fall: 'assets/sfx/fall_impact.mp3',
-    beemal_blaze: 'assets/sfx/beemal_blaze_voice.wav',
     sarin_gun: 'assets/sfx/sarin_gunshot.mp3',
-    vickey_tatsu_kick12: 'assets/sfx/vickey_tatsu_kick12.wav',
-    vickey_tatsu_kick3: 'assets/sfx/vickey_tatsu_kick3.wav',
-    vickey_tatsu_final: 'assets/sfx/vickey_tatsu_final.wav',
-    vickey_shoryu: 'assets/sfx/vickey_shoryu_voice.wav',
     vickey_death: 'assets/sfx/vickey_ko_voice.wav'
   };
   // Fighters whose synthesized kiai / grunts are pitched up to a female register
