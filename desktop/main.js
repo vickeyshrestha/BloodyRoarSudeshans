@@ -8,6 +8,13 @@ const path = require('path');
 
 const { runLaunchUpdate } = require('./updater');
 
+// The app was called "Bloody Roar Sudeshans" up to 1.0.21: its saves (options, name) live in a folder of
+// that name. Keep using it where it exists so the rename never loses them; new installs get the new name.
+try {
+  const legacy = path.join(app.getPath('appData'), 'Bloody Roar Sudeshans');
+  if (fs.existsSync(legacy)) app.setPath('userData', legacy);
+} catch { /* default folder */ }
+
 const PREFERRED_PORT = 47321;
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -114,7 +121,7 @@ async function createWindow() {
     minWidth: 960,
     minHeight: 600,
     backgroundColor: '#07080c',
-    title: 'Bloody Roar: Sudeshans',
+    title: 'Sudeshans Roar',
     icon: path.join(__dirname, 'build', 'icon.png'),
     autoHideMenuBar: true,
     fullscreen: true,          // starts full screen (F11 / Alt+Enter or the in-game button toggle a window)

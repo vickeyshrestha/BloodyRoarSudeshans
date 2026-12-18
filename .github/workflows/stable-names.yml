@@ -2,10 +2,13 @@ name: Stable download names
 
 # After each desktop release, attach copies of the installers without the version in their names, so a
 # fixed link always serves the newest one (used by the official website's download buttons):
-#   https://github.com/<repo>/releases/latest/download/BloodyRoarSudeshans-Windows-Setup.exe
-#   https://github.com/<repo>/releases/latest/download/BloodyRoarSudeshans-Windows-Portable.exe
-#   https://github.com/<repo>/releases/latest/download/BloodyRoarSudeshans-macOS.dmg
+#   https://github.com/<repo>/releases/latest/download/SudeshansRoar-Windows-Setup.exe
+#   https://github.com/<repo>/releases/latest/download/SudeshansRoar-Windows-Portable.exe
+#   https://github.com/<repo>/releases/latest/download/SudeshansRoar-macOS.dmg
 # The versioned files stay as they are: the in-game auto updater asks for those.
+# The game was named "Bloody Roar Sudeshans" up to 1.0.21, and those copies' updaters ask for
+# BloodyRoarSudeshans-<version>-...: each release also carries copies under the old names (versioned for
+# them, version-free for download links saved before the rename).
 on:
   workflow_run:
     workflows: ['Desktop builds']
@@ -32,9 +35,14 @@ jobs:
           set -e
           mkdir work && cd work
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" \
-            -p 'BloodyRoarSudeshans-*.*.*-Windows-Setup.exe' \
-            -p 'BloodyRoarSudeshans-*.*.*-Windows-Portable.exe' \
-            -p 'BloodyRoarSudeshans-*.*.*-macOS.dmg'
-          for f in *; do mv "$f" "$(echo "$f" | sed -E 's/-[0-9]+(\.[0-9]+)+-/-/')"; done
+            -p 'SudeshansRoar-*.*.*-Windows-Setup.exe' \
+            -p 'SudeshansRoar-*.*.*-Windows-Portable.exe' \
+            -p 'SudeshansRoar-*.*.*-macOS.dmg'
+          for f in SudeshansRoar-*; do
+            stable="$(echo "$f" | sed -E 's/-[0-9]+(\.[0-9]+)+-/-/')"
+            cp "$f" "BloodyRoarSudeshans-${f#SudeshansRoar-}"
+            cp "$f" "BloodyRoarSudeshans-${stable#SudeshansRoar-}"
+            mv "$f" "$stable"
+          done
           ls -la
           gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber *

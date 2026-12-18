@@ -6037,7 +6037,7 @@
     if (hitWall && f.launchFrames > 0 && Math.abs(f.vx) > 6) {
       // Slammed into the invisible arena wall
       spawnDust(f.x, Math.min(f.y, STAGE.groundY));
-      // Heavy knockback / beast throw: the fence panels at that wall fracture (Bloody Roar style).
+      // Heavy knockback / beast throw: the fence panels at that wall fracture.
       // Intact panels elsewhere stay solid; everything is rebuilt at the next round.
       if (Math.abs(f.vx) > 8.5) {
         const S3w = stage3d();

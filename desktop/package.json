@@ -1,8 +1,8 @@
 {
   "name": "bloody-roar-sudeshans",
-  "productName": "Bloody Roar Sudeshans",
+  "productName": "Sudeshans Roar",
   "version": "1.0.21",
-  "description": "Bloody Roar: Sudeshans - desktop edition (Windows / macOS) with Xbox and PlayStation controller support",
+  "description": "Sudeshans Roar - desktop edition (Windows / macOS) with Xbox and PlayStation controller support",
   "author": "vickeyshrestha",
   "license": "UNLICENSED",
   "private": true,
@@ -18,8 +18,8 @@
   },
   "build": {
     "appId": "com.vickeyshrestha.bloodyroarsudeshans",
-    "productName": "Bloody Roar Sudeshans",
-    "copyright": "Bloody Roar: Sudeshans",
+    "productName": "Sudeshans Roar",
+    "copyright": "Sudeshans Roar",
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -51,29 +51,30 @@
     "asar": true,
     "win": {
       "icon": "build/icon.ico",
-      "artifactName": "BloodyRoarSudeshans-${version}-Windows-${arch}-${target}.${ext}"
+      "executableName": "Bloody Roar Sudeshans",
+      "artifactName": "SudeshansRoar-${version}-Windows-${arch}-${target}.${ext}"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "include": "build/installer.nsh",
       "createDesktopShortcut": true,
-      "shortcutName": "Bloody Roar Sudeshans",
-      "artifactName": "BloodyRoarSudeshans-${version}-Windows-Setup.${ext}"
+      "shortcutName": "Sudeshans Roar",
+      "artifactName": "SudeshansRoar-${version}-Windows-Setup.${ext}"
     },
     "portable": {
-      "artifactName": "BloodyRoarSudeshans-${version}-Windows-Portable.${ext}"
+      "artifactName": "SudeshansRoar-${version}-Windows-Portable.${ext}"
     },
     "mac": {
       "icon": "build/icon.png",
       "category": "public.app-category.action-games",
       "identity": "-",
       "hardenedRuntime": false,
-      "artifactName": "BloodyRoarSudeshans-${version}-macOS-${arch}.${ext}"
+      "artifactName": "SudeshansRoar-${version}-macOS-${arch}.${ext}"
     },
     "dmg": {
-      "title": "Bloody Roar Sudeshans",
-      "artifactName": "BloodyRoarSudeshans-${version}-macOS.${ext}"
+      "title": "Sudeshans Roar",
+      "artifactName": "SudeshansRoar-${version}-macOS.${ext}"
     }
   }
 }

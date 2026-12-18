@@ -16,12 +16,12 @@ const path = require('path');
 const { spawn } = require('child_process');
 
 const REPO = 'vickeyshrestha/BloodyRoarSudeshans';
-const UA = { 'User-Agent': 'BloodyRoarSudeshans-Updater' };
+const UA = { 'User-Agent': 'SudeshansRoar-Updater' };
 const PORTABLE = process.env.PORTABLE_EXECUTABLE_FILE || '';   // set by electron-builder's portable exe
 
 function assetName(v) {
-  if (process.platform === 'darwin') return `BloodyRoarSudeshans-${v}-macOS.dmg`;
-  if (process.platform === 'win32') return `BloodyRoarSudeshans-${v}-Windows-${PORTABLE ? 'Portable' : 'Setup'}.exe`;
+  if (process.platform === 'darwin') return `SudeshansRoar-${v}-macOS.dmg`;
+  if (process.platform === 'win32') return `SudeshansRoar-${v}-Windows-${PORTABLE ? 'Portable' : 'Setup'}.exe`;
   return null;
 }
 
@@ -96,7 +96,7 @@ function download(url, dest, onProgress, timeoutMs = 30000) {
 function cleanTemp() {
   try {
     for (const f of fs.readdirSync(os.tmpdir())) {
-      if (/^BloodyRoarSudeshans-.*-(Windows-Setup\.exe|macOS\.dmg)(\.part)?$/.test(f)) fs.rmSync(path.join(os.tmpdir(), f), { force: true });
+      if (/^(SudeshansRoar|BloodyRoarSudeshans)-.*-(Windows-Setup\.exe|macOS\.dmg)(\.part)?$/.test(f)) fs.rmSync(path.join(os.tmpdir(), f), { force: true });
     }
   } catch { /* not important */ }
 }
@@ -143,7 +143,7 @@ function windowsInstallSplash(gameRoot, version, installerFile) {
         '[System.Windows.Forms.Application]::EnableVisualStyles()',
         '$f = New-Object System.Windows.Forms.Form',
         "$f.FormBorderStyle = 'None'; $f.WindowState = 'Maximized'; $f.TopMost = $true; $f.ShowInTaskbar = $true",
-        "$f.Text = 'Bloody Roar Sudeshans - updating'",
+        "$f.Text = 'Sudeshans Roar - updating'",
         '$f.BackColor = [System.Drawing.Color]::FromArgb(7, 8, 12)',
         `if (Test-Path '${q(img)}') { $pb = New-Object System.Windows.Forms.PictureBox; $pb.Dock = 'Fill'; $pb.SizeMode = 'Zoom'; $pb.Image = [System.Drawing.Image]::FromFile('${q(img)}'); $f.Controls.Add($pb) }`,
         '$bar = New-Object System.Windows.Forms.ProgressBar',

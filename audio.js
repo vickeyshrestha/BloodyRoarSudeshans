@@ -1,4 +1,4 @@
-// Lightweight Web Audio API Synthesizer for Bloody Roar: Sudeshans
+// Lightweight Web Audio API Synthesizer for Sudeshans Roar
 // Includes Human martial-arts vocalizations and distinct Beast animal calls
 
 const SoundFX = (() => {

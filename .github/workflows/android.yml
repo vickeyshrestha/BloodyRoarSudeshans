@@ -2,8 +2,8 @@ name: Android build
 
 # Builds the signed Android APK for each release (same v* tags as the desktop builds; desktop.yml is not
 # touched) and attaches it to the GitHub release under two names:
-#   BloodyRoarSudeshans-<version>-Android.apk   (the in-app update check looks for "-Android.apk")
-#   BloodyRoarSudeshans-Android.apk             (fixed link for the website download button)
+#   SudeshansRoar-<version>-Android.apk   (the in-app update check looks for "-Android.apk")
+#   SudeshansRoar-Android.apk                   (fixed link for the website download button)
 # The app version comes from desktop/package.json. Signing key: secrets ANDROID_KEYSTORE_BASE64,
 # ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS.
 on:
@@ -50,7 +50,9 @@ jobs:
         run: |
           V=$(node -p "require('./desktop/package.json').version")
           mkdir -p out
-          cp mobile/android/app/build/outputs/apk/release/app-release.apk "out/BloodyRoarSudeshans-$V-Android.apk"
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk "out/SudeshansRoar-$V-Android.apk"
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk out/SudeshansRoar-Android.apk
+          # the old fixed name too, for links saved before the rename
           cp mobile/android/app/build/outputs/apk/release/app-release.apk out/BloodyRoarSudeshans-Android.apk
           ls -la out
       - name: Keep as workflow artifact

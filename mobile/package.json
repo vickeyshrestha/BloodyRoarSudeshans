@@ -1,7 +1,7 @@
 {
   "name": "sudeshans-roar-android",
   "private": true,
-  "description": "Android (APK) wrapper for Bloody Roar: Sudeshans. Self-contained: never touches desktop/ or the web build.",
+  "description": "Android (APK) wrapper for Sudeshans Roar. Self-contained: never touches desktop/ or the web build.",
   "scripts": {
     "sync": "node sync-www.mjs && npx cap sync android",
     "build:debug": "npm run sync && cd android && gradlew assembleDebug",
