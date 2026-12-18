@@ -1722,7 +1722,7 @@ kbd {
   flex-direction: column;
   gap: 14px;
   text-align: center;
-  animation: scrollCredits 26s linear 1 forwards;   /* plays once, then the Thanks card */
+  animation: scrollCredits 30s linear 1 forwards;   /* plays once, then the Thanks card */
 }
 
 .credits-thanks {

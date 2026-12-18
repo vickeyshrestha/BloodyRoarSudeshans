@@ -12,7 +12,7 @@
     window.BR_NATIVE = !!((window.DesktopBridge && window.DesktopBridge.isDesktop) || /Electron/i.test(navigator.userAgent) ||
       (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()));
   </script>
-  <link rel="stylesheet" href="style.css?v=20261218e" />
+  <link rel="stylesheet" href="style.css?v=20261218f" />
 </head>
 <body>
   <!-- Launch sequence (intro.js): presents card -> SUDESHANS ROAR title -> press start -> main menu -->
@@ -324,7 +324,7 @@
 
             <label for="opt-gore">BLOOD &amp; GORE</label>
             <select id="opt-gore" class="online-input">
-              <option value="on" selected>ON (Mortal Kombat Style)</option>
+              <option value="on" selected>ON</option>
               <option value="off">OFF</option>
             </select>
 
@@ -561,6 +561,9 @@
               <div class="credit-block"><span class="credit-role">ADDITIONAL 3D MODELS</span><span class="credit-name">Creators on Fab (fab.com)</span></div>
               <div class="credit-block"><span class="credit-role">SELECTED 3D MODELS</span><span class="credit-name">From Multiple Dragon, shared with permission</span></div>
               <div class="credit-block"><span class="credit-role">3D ENGINE</span><span class="credit-name">three.js (MIT License)</span></div>
+              <div class="credit-block credit-section"><span class="credit-name">MUSIC &amp; SOUND</span></div>
+              <div class="credit-block"><span class="credit-role">MUSIC</span><span class="credit-name">Artists on Pixabay (pixabay.com)</span></div>
+              <div class="credit-block"><span class="credit-role">ANNOUNCER VOICES &amp; SOUND EFFECTS</span><span class="credit-name">Pixabay (pixabay.com)</span></div>
               <div class="credit-footer">No beasts were harmed in the making of this game.<br/>Except the CPU. The CPU definitely cried.</div>
             </div>
             <!-- shown once the roll has finished (the credits play once, then this card stays) -->
