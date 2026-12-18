@@ -156,8 +156,7 @@ const FIGHTERS = [
     humanSheet: true,
     humanChain: { window: 60, kick: 'tatsu', punch: 'shoryu' },
     humanExtra: ['_tatsu_s1', '_tatsu_s2', '_tatsu_s3', '_tatsu_s4', '_tatsu_f4', '_shoryu1', '_shoryu2', '_shoryu3', '_shoryu4'],
-    // human walk: 14-frame guard-up stride cycle (_walk01.._walk14), dist = world px per full cycle
-    walkCycle: { frames: 14, dist: 120 },
+    guardWalk: { human: true },   // walk keeps the guard up: only the legs stride
     // Black Panther guard walk: 7 frames (_walk01.._walk07, beast form) = two steps; steps = how far the
     // planted foot moves from each frame to the next (sets each frame's hold), dist = world px per cycle
     beastWalkCycle: { frames: 7, dist: 260, steps: [86, 50, 85, 34, 86, 47, 94] },
