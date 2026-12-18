@@ -3401,3 +3401,68 @@ body.desktop-app .mm-btn.desktop-only { display: flex !important; }
   .hud-pause-btn span { width: 4px; height: 12px; border-radius: 1px; background: #fff; }
   .hud-pause-btn:active { transform: scale(0.92); background: rgba(184, 29, 44, 0.8); }
 }
+
+/* ---------- Hall of Champions (main menu) ---------- */
+.hall-card { max-width: 980px; width: min(980px, 94vw); }
+.hall-title { font-family: Impact, "Arial Black", sans-serif; font-size: 34px; letter-spacing: 0.1em; background: linear-gradient(180deg, #fff2c0, #e0a83a 55%, #9a6418); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(2px 2px 0 #000); }
+.hall-head, .hall-row { display: grid; grid-template-columns: 42px minmax(0, 2.2fr) 1.1fr 0.8fr 1.3fr 1.1fr; align-items: center; gap: 10px; }
+.hall-head { padding: 0 12px 6px; font-size: 10px; font-weight: 900; letter-spacing: 0.18em; color: #8d97b3; }
+.hall-r, .hall-pts { text-align: right; }
+.hall-list { height: min(52vh, 420px); }
+.hall-row { background: linear-gradient(90deg, #151b2c, #10141f); border: 1px solid #29334d; border-radius: 8px; padding: 8px 12px; font-size: 13px; }
+.hall-rank { font: 22px/1 Impact, "Arial Black", sans-serif; color: #8d97b3; text-align: center; }
+.hall-who { display: flex; flex-direction: column; min-width: 0; }
+.hall-who b { color: #24e5ff; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hall-who small, .hall-diff small, .hall-pts small { color: #8d97b3; font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hall-diff { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.hall-diff i, .champ-meta span[class^="diff-"] { font-style: normal; font-weight: 900; font-size: 11px; letter-spacing: 0.12em; padding: 3px 8px; border-radius: 4px; background: #2a3350; color: #fff; }
+.diff-easy { background: #2f7d4f !important; }
+.diff-medium { background: #2a6fb8 !important; }
+.diff-hard { background: #c0612a !important; }
+.diff-brutal { background: linear-gradient(135deg, #e8432f, #8a0e0e) !important; box-shadow: 0 0 10px rgba(232, 67, 47, 0.5); }
+.hall-diff small.hall-1cc { color: #f2c14e; font-weight: 800; }
+.hall-time { font-family: monospace; font-size: 14px; color: #e9ecf5; }
+.hall-date { color: #aab2c8; font-size: 12px; }
+.hall-pts { font: 20px/1 Impact, "Arial Black", sans-serif; color: var(--accent-gold); letter-spacing: 0.03em; display: flex; flex-direction: column; align-items: flex-end; }
+.hall-top1 { border-color: #e0b44a; background: linear-gradient(90deg, rgba(224, 180, 74, 0.22), #10141f 70%); }
+.hall-top2 { border-color: #b9c2d6; background: linear-gradient(90deg, rgba(185, 194, 214, 0.16), #10141f 70%); }
+.hall-top3 { border-color: #c27a45; background: linear-gradient(90deg, rgba(194, 122, 69, 0.18), #10141f 70%); }
+.hall-top1 .hall-rank { color: #f2c14e; } .hall-top2 .hall-rank { color: #dfe5f2; } .hall-top3 .hall-rank { color: #e0955a; }
+@media (max-width: 760px) {
+  .hall-head { display: none; }
+  .hall-row { grid-template-columns: 34px minmax(0, 1fr) auto; grid-template-areas: "rank who pts" "rank diff time" "rank date date"; row-gap: 4px; }
+  .hall-rank { grid-area: rank; } .hall-who { grid-area: who; } .hall-pts { grid-area: pts; }
+  .hall-diff { grid-area: diff; flex-direction: row; align-items: center; gap: 6px; } .hall-time { grid-area: time; text-align: right; }
+  .hall-date { grid-area: date; font-size: 11px; }
+  .hall-title { font-size: 26px; }
+}
+
+/* ---------- name entry after an Arcade clear (over the credits) ---------- */
+.champ-screen { z-index: 60; background: radial-gradient(ellipse at 50% 30%, rgba(60, 10, 10, 0.8), rgba(0, 0, 0, 0.92)); overflow-y: auto; }
+.champ-card { width: min(900px, 94%); max-height: 96%; overflow-y: auto; margin: auto; padding: 16px 22px 18px; border-radius: 14px; background: linear-gradient(180deg, #171c2b, #0b0e16); border: 2px solid #e0a83a; box-shadow: 0 0 40px rgba(224, 168, 58, 0.25), 0 20px 60px rgba(0, 0, 0, 0.7); text-align: center; }
+.champ-title { font: 30px/1.05 Impact, "Arial Black", sans-serif; letter-spacing: 0.06em; color: #ffe6a0; text-shadow: 2px 2px 0 #000, 0 0 18px rgba(224, 168, 58, 0.45); margin: 2px 0 8px; }
+.champ-meta { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; font-weight: 900; font-size: 12px; letter-spacing: 0.1em; color: #dfe5f2; align-items: center; }
+.champ-body { display: grid; grid-template-columns: 1.15fr 1fr; gap: 18px; align-items: center; text-align: left; }
+.champ-tally { background: #080a10; border: 1px solid #232b40; border-radius: 8px; padding: 6px 12px; }
+.champ-line { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; font-size: 12px; color: #c3cadb; border-bottom: 1px dashed #1e2536; }
+.champ-line b { color: #fff; font-family: monospace; font-size: 12.5px; white-space: nowrap; }
+.champ-total { border-bottom: 0; padding-top: 6px; font-size: 14px; font-weight: 900; color: var(--accent-gold); align-items: center; }
+.champ-total b { font: 24px/1 Impact, "Arial Black", sans-serif; color: var(--accent-gold); letter-spacing: 0.03em; }
+.champ-form { display: flex; flex-direction: column; align-items: stretch; text-align: center; }
+.champ-label { display: block; font-size: 11px; font-weight: 900; letter-spacing: 0.2em; color: #8d97b3; margin-bottom: 6px; }
+.champ-input { width: 100%; box-sizing: border-box; text-align: center; font-size: 22px; font-weight: 900; letter-spacing: 0.06em; text-transform: none; }
+.champ-status { min-height: 18px; margin: 8px 0 4px; font-size: 13px; color: #f2c14e; }
+.champ-btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.champ-note { margin: 10px 0 0; font-size: 11px; color: #7f89a6; line-height: 1.4; }
+@media (max-width: 700px) {
+  .champ-body { grid-template-columns: 1fr; gap: 12px; }
+  .champ-title { font-size: 24px; }
+}
+@media (max-height: 520px) {
+  .champ-card { padding: 10px 14px 12px; }
+  .champ-title { font-size: 22px; margin-bottom: 4px; }
+  .champ-meta { margin-bottom: 8px; }
+  .champ-line { padding: 1px 0; font-size: 11px; }
+  .champ-input { font-size: 18px; padding: 6px; }
+  .champ-note { display: none; }
+}

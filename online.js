@@ -116,6 +116,49 @@ const OnlineManager = (() => {
     return true;
   }
 
+  // Hall of Champions: one row per Arcade clear, in br_high_scores with mode 'champion:<difficulty>:<continues>'
+  // (the older 'arcade' rows were automatic and had no difficulty, so the Hall leaves them out)
+  async function fetchChampions(limit = 100) {
+    const sb = getClient();
+    if (!sb) return [];
+    const { data, error } = await sb
+      .from('br_high_scores')
+      .select('id, player_name, fighter_id, mode, score, location, clear_time, created_at')
+      .like('mode', 'champion:%')
+      .order('score', { ascending: false })
+      .order('created_at', { ascending: true })
+      .limit(limit);
+    if (error) {
+      console.warn('Champions fetch error:', error.message);
+      return null;
+    }
+    return (data || []).map((r) => {
+      const [, difficulty = 'medium', cont = '0'] = String(r.mode).split(':');
+      return { ...r, difficulty, continues: Number(cont) || 0 };
+    });
+  }
+
+  async function submitChampion({ playerName, fighterId, difficulty, continues, score, clearTime }) {
+    const sb = getClient();
+    if (!sb || !playerName) return false;
+    let loc = '';
+    try { loc = (await fetchPlayerLocation()).replace(/\s*·\s*[0-9a-f.:]+\s*$/i, ''); } catch {}
+    const { error } = await sb.from('br_high_scores').insert({
+      player_name: String(playerName).slice(0, 16),
+      fighter_id: fighterId,
+      mode: `champion:${difficulty}:${Math.max(0, continues | 0)}`,
+      score: Math.max(0, Math.round(score)),
+      wins: 10,
+      location: !loc || loc === 'Unknown' || isExcludedGeoLocation(loc) ? null : loc,
+      clear_time: clearTime
+    });
+    if (error) {
+      console.warn('Champion insert error:', error.message);
+      return false;
+    }
+    return true;
+  }
+
   async function listWaitingRooms() {
     const sb = getClient();
     if (!sb) return [];
@@ -519,6 +562,8 @@ const OnlineManager = (() => {
     clearTableAsAdmin,
     fetchHighScores,
     submitHighScore,
+    fetchChampions,
+    submitChampion,
     verifyAdminLogin,
     deleteHighScoreAsAdmin,
     clearAllHighScoresAsAdmin,

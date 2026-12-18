@@ -337,6 +337,32 @@
   let arcadeScore = 0;
   let arcadeStartTime = 0;
   let liveMatchScore = 0;
+  // Arcade scoring, arcade-classic style: damage and combo points during the fight, then per round a
+  // vitality, time, finish and perfect bonus; per match a win and flawless bonus; at the clear a clear,
+  // speed and no-continue bonus, the whole total scaled by the CPU difficulty
+  let arcadeContinues = 0;
+  let arcadeLost = false;
+  let runTally = null;
+  let championPending = null;
+  const DIFF_MULT = { easy: 0.5, medium: 1, hard: 1.5, brutal: 2 };
+  function isArcadeRun() { return !versusMode && !practiceMode && !onlineRole && arcadeStage > 0; }
+  function freshTally() { return { damage: 0, vitality: 0, time: 0, finish: 0, perfect: 0, match: 0, flawless: 0, perfects: 0, supers: 0 }; }
+  function awardRoundBonus(winner, how) {
+    if (simResimulating || winner !== p1 || !isArcadeRun()) return 0;
+    if (!runTally) runTally = freshTally();
+    const vit = Math.round((Math.max(0, p1.health) / p1.maxHealth) * 100) * 30;            // up to 3,000
+    const time = Math.round((Math.max(0, roundTimer) / (gameOptions.matchTime || 99)) * 100) * 40;   // up to 4,000
+    const fin = how === 'super' ? 3000 : how === 'ko' ? 1000 : 0;                           // finisher K.O. / K.O.
+    const perf = p1.health >= p1.maxHealth ? 10000 : 0;                                    // no damage taken
+    runTally.vitality += vit; runTally.time += time; runTally.finish += fin; runTally.perfect += perf;
+    if (perf) runTally.perfects++;
+    if (how === 'super') runTally.supers++;
+    const total = vit + time + fin + perf;
+    liveMatchScore += total;
+    lastRoundBonus = { total, perfect: !!perf, super: how === 'super' };
+    return total;
+  }
+  let lastRoundBonus = null;
   let playerName = localStorage.getItem('br_player_name') || 'Sudeshan';
   let standaloneCredits = false;
   let isPaused = false;
@@ -1121,6 +1147,12 @@
   });
   btnRematch.addEventListener('click', () => {
     SoundFX.playMenuConfirm();
+    if (arcadeLost && isArcadeRun()) {
+      // continue: the lost match's points are dropped, and the run no longer earns the no-continue bonus
+      arcadeContinues++;
+      liveMatchScore = arcadeScore;
+    }
+    arcadeLost = false;
     nextStageIdx = currentStageIdx;
     startMatch(p1.data, p2.data);
   });
@@ -1133,11 +1165,13 @@
   btnCreditsRematch.addEventListener('click', () => {
     SoundFX.playMenuConfirm();
     if (standaloneCredits) goToMenu();
+    else if (championPending) openChampionEntry(() => startArcadeLadder(p1.data));   // the record first
     else startArcadeLadder(p1.data);
   });
   btnCreditsChange.addEventListener('click', () => {
     SoundFX.playMenuSelect();
     if (standaloneCredits) goToMenu();
+    else if (championPending) openChampionEntry(() => goToSelect());
     else goToSelect();
   });
   function exitDesktopApp() {
@@ -1984,7 +2018,9 @@
     creditsRollEl.addEventListener('animationend', () => {
       creditsRollEl.style.visibility = 'hidden';
       if (creditsCutscene.classList.contains('hidden')) return;
-      showEndCard();
+      // an Arcade clear: the score tally and name entry for the Hall of Champions, then the end card
+      if (championPending && !standaloneCredits) openChampionEntry(showEndCard);
+      else showEndCard();
     });
   }
 
@@ -2052,22 +2088,116 @@
   }
 
   async function loadLeaderboard() {
-    leaderboardList.innerHTML = '<div class="empty-msg">Loading high scores...</div>';
-    const rows = await OnlineManager.fetchHighScores(15);
-    if (!rows.length) {
-      leaderboardList.innerHTML = '<div class="empty-msg">No high scores yet. Play Arcade to set one!</div>';
+    leaderboardList.innerHTML = '<div class="empty-msg">Loading champions...</div>';
+    const rows = await OnlineManager.fetchChampions(100);
+    if (rows === null) {
+      leaderboardList.innerHTML = '<div class="empty-msg">Couldn\'t reach the Hall right now. Check your connection and press REFRESH.</div>';
       return;
     }
+    if (!rows.length) {
+      leaderboardList.innerHTML = '<div class="empty-msg">No champions yet. Beat Arcade mode to carve your name here!</div>';
+      return;
+    }
+    const fmtDate = (iso) => {
+      const d = new Date(iso);
+      if (isNaN(d)) return '';
+      return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) +
+        ' ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    };
     leaderboardList.innerHTML = rows
-      .map(
-        (r, i) => `
-        <div class="score-row">
-          <span><strong>#${i + 1}</strong> <span class="score-player-name">${escapeHtml(r.player_name)}</span> (<span class="score-char-name">${escapeHtml(getFighterById(r.fighter_id).name)}</span>) <span class="score-loc">&bull; ${escapeHtml(r.location || 'Unknown')}${r.clear_time ? ` &bull; ${escapeHtml(r.clear_time)}` : ''}</span></span>
-          <span><strong>${r.score} PTS</strong> &bull; ${r.mode.toUpperCase()}</span>
-        </div>`
-      )
+      .map((r, i) => {
+        const f = getFighterById(r.fighter_id);
+        const medal = i < 3 ? ` hall-top hall-top${i + 1}` : '';
+        return `
+        <div class="hall-row${medal}">
+          <span class="hall-rank">${i + 1}</span>
+          <span class="hall-who"><b>${escapeHtml(r.player_name)}</b><small>${escapeHtml(f ? f.name : r.fighter_id)}${r.location ? ` &bull; ${escapeHtml(r.location)}` : ''}</small></span>
+          <span class="hall-diff"><i class="diff-${escapeHtml(r.difficulty)}">${escapeHtml(r.difficulty.toUpperCase())}</i>${r.continues ? `<small>${r.continues} CONT.</small>` : '<small class="hall-1cc">NO CONTINUE</small>'}</span>
+          <span class="hall-time">${escapeHtml(r.clear_time || '--:--')}</span>
+          <span class="hall-date">${escapeHtml(fmtDate(r.created_at))}</span>
+          <span class="hall-pts">${Number(r.score).toLocaleString()}<small>PTS</small></span>
+        </div>`;
+      })
       .join('');
   }
+
+  // After an Arcade clear (once the credits have rolled): the score tally, then the name for the record.
+  // SAVE posts it to the Hall of Champions; SKIP leaves without a record. `after` runs either way.
+  const champEntry = document.getElementById('champion-entry');
+  const champName = document.getElementById('champ-name');
+  const champStatus = document.getElementById('champ-status');
+  const btnChampSave = document.getElementById('btn-champ-save');
+  const btnChampSkip = document.getElementById('btn-champ-skip');
+  let champAfter = null;
+  let champSaving = false;
+  function openChampionEntry(after) {
+    const c = championPending;
+    if (!c || !champEntry) { if (after) after(); return; }
+    champAfter = after;
+    champSaving = false;
+    gameMode = 'CHAMPION_ENTRY';
+    document.getElementById('champ-meta').innerHTML =
+      `<span>${escapeHtml(c.fighterName)}</span><span class="diff-${c.difficulty}">${c.difficulty.toUpperCase()}</span><span>CLEAR ${escapeHtml(c.clearTime)}</span>`;
+    document.getElementById('champ-tally').innerHTML =
+      c.lines.map(([k, v]) => `<div class="champ-line"><span>${escapeHtml(k)}</span><b>${typeof v === 'number' ? v.toLocaleString() : escapeHtml(v)}</b></div>`).join('') +
+      `<div class="champ-line champ-total"><span>TOTAL POINTS</span><b>${c.score.toLocaleString()}</b></div>`;
+    champName.value = (localStorage.getItem('br_player_name') || '').slice(0, 16);
+    champStatus.textContent = '';
+    btnChampSave.disabled = false;
+    btnChampSkip.disabled = false;
+    champEntry.classList.remove('hidden');
+    // a keyboard can type at once; on touch screens the on-screen keyboard waits for a tap on the box
+    if (!document.body.classList.contains('touch-device') && !('ontouchstart' in window)) {
+      setTimeout(() => { try { champName.focus({ preventScroll: true }); } catch {} }, 60);
+    }
+  }
+  function closeChampionEntry() {
+    championPending = null;
+    champEntry.classList.add('hidden');
+    try { champName.blur(); } catch {}
+    const a = champAfter;
+    champAfter = null;
+    if (a) a();
+  }
+  async function saveChampion() {
+    if (champSaving || !championPending) return;
+    const nm = champName.value.replace(/[<>]/g, '').trim().slice(0, 16);
+    if (!nm) {
+      champStatus.textContent = 'Type a name first (or SKIP).';
+      champName.focus();
+      return;
+    }
+    champSaving = true;
+    btnChampSave.disabled = true;
+    btnChampSkip.disabled = true;
+    champStatus.textContent = 'Saving your record...';
+    SoundFX.playMenuConfirm();
+    localStorage.setItem('br_player_name', nm);
+    playerName = nm;
+    const c = championPending;
+    let ok = false;
+    try {
+      ok = await OnlineManager.submitChampion({ playerName: nm, fighterId: c.fighterId, difficulty: c.difficulty, continues: c.continues, score: c.score, clearTime: c.clearTime });
+    } catch { ok = false; }
+    if (!ok) {
+      champSaving = false;
+      btnChampSave.disabled = false;
+      btnChampSkip.disabled = false;
+      champStatus.textContent = 'Couldn\'t save (no connection?). Try again, or SKIP.';
+      return;
+    }
+    champStatus.textContent = 'Saved! Your name is in the Hall of Champions.';
+    setTimeout(closeChampionEntry, 1400);
+  }
+  if (btnChampSave) btnChampSave.addEventListener('click', saveChampion);
+  if (btnChampSkip) btnChampSkip.addEventListener('click', () => {
+    if (champSaving) return;
+    SoundFX.playMenuSelect();
+    closeChampionEntry();
+  });
+  if (champName) champName.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); saveChampion(); }
+  });
 
   function escapeHtml(str) {
     return String(str || '')
@@ -2654,6 +2784,10 @@
     arcadeScore = 0;
     liveMatchScore = 0;
     arcadeStartTime = Date.now();
+    arcadeContinues = 0;
+    arcadeLost = false;
+    runTally = freshTally();
+    championPending = null;
     OnlineManager.logPlayerVisit({ playerName, mode: 'arcade', fighterId: playerFighter.id });
     // the select screen already drew this run's ladder (its first fight is the CPU pick shown there)
     if (arcadePreparedFor !== playerFighter) buildArcadeLadder(playerFighter);
@@ -5485,6 +5619,7 @@
   }
 
   function handleKO(winner, loser) {
+    const koHow = winner.state === 'finisher' ? 'super' : 'ko';   // read before the K.O. changes states
     rumbleFor(loser, 'koLose');
     rumbleFor(winner, 'koWin');
     if (!simResimulating) {
@@ -5520,6 +5655,8 @@
       winner.koFree = true;
     }
     winner.roundsWon++;
+    lastRoundBonus = null;
+    awardRoundBonus(winner, koHow);
 
     lastRoundWinner = winner;
     loser.noGravity = false;
@@ -5559,6 +5696,8 @@
       winner = p2;
     }
     lastRoundWinner = winner;
+    lastRoundBonus = null;
+    if (winner) awardRoundBonus(winner, 'time');
     SoundFX.playKO(false); // time over: thud only, no KO call
     showBanner('TIME OVER!', winner ? `${winner.data.name.toUpperCase()} WINS ROUND` : 'DRAW ROUND', 180); // 3 seconds
     updateHUD();
@@ -5666,7 +5805,11 @@
       const p1Won = p1.roundsWon >= 2;
 
       if (p1Won) {
-        arcadeScore = Math.max(arcadeScore, liveMatchScore) + 500 + Math.round(p1.health * 5);
+        if (!runTally) runTally = freshTally();
+        const matchBonus = 2000 + (p2.roundsWon === 0 ? 5000 : 0);   // match win, + flawless (no round lost)
+        runTally.match += 2000;
+        if (p2.roundsWon === 0) runTally.flawless += 5000;
+        arcadeScore = Math.max(arcadeScore, liveMatchScore) + matchBonus;
         liveMatchScore = arcadeScore;
         if (arcadeStage < ARCADE_FINAL) {
           gameMode = 'POST_MATCH_BANNER';
@@ -5685,14 +5828,35 @@
         const mins = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
         const secs = String(elapsedSec % 60).padStart(2, '0');
         const clearTime = `${mins}:${secs}`;
-        OnlineManager.submitHighScore({
-          playerName,
-          fighterId: p1.data.id,
-          mode: 'arcade',
-          score: arcadeScore + 1000,
-          wins: 5,
-          clearTime
-        });
+        {
+          const t = runTally || freshTally();
+          const roundBonus = t.vitality + t.time + t.finish + t.perfect;
+          const fightPts = Math.max(0, arcadeScore - roundBonus - t.match - t.flawless);   // damage and combos
+          const clearBonus = 50000;
+          const speedBonus = Math.max(0, 1800 - elapsedSec) * 20;           // under 30 minutes: 20 per second saved
+          const oneCredit = arcadeContinues === 0 ? 30000 : 0;              // beaten without a continue
+          const difficulty = DIFF_MULT[gameOptions.difficulty] ? gameOptions.difficulty : 'medium';
+          const mult = DIFF_MULT[difficulty];
+          const subtotal = arcadeScore + clearBonus + speedBonus + oneCredit;
+          const score = Math.round(subtotal * mult);
+          championPending = {
+            fighterId: p1.data.id, fighterName: p1.data.name, difficulty, continues: arcadeContinues, clearTime, score,
+            lines: [
+              ['FIGHT POINTS (DAMAGE & COMBOS)', fightPts],
+              ['VITALITY BONUS', t.vitality],
+              ['TIME BONUS', t.time],
+              [`K.O. BONUS${t.supers ? ` (${t.supers} FINISHER K.O.)` : ''}`, t.finish],
+              [`PERFECT BONUS${t.perfects ? ` (x${t.perfects})` : ''}`, t.perfect],
+              ['MATCH WINS', t.match],
+              ['FLAWLESS MATCHES', t.flawless],
+              ['CHAMPION CLEAR BONUS', clearBonus],
+              [`SPEED BONUS (${clearTime})`, speedBonus],
+              [arcadeContinues ? `NO-CONTINUE BONUS (${arcadeContinues} CONTINUE${arcadeContinues > 1 ? 'S' : ''} USED)` : 'NO-CONTINUE BONUS', oneCredit],
+              [`DIFFICULTY: ${difficulty.toUpperCase()}`, 'x' + mult]
+            ]
+          };
+          liveMatchScore = score;
+        }
         gameMode = 'POST_MATCH_BANNER';
         showBanner('YOU WIN!', 'TOURNAMENT CHAMPION!', 240);
         SoundFX.playWin();
@@ -5713,7 +5877,8 @@
           showOnlyScreen(creditsCutscene);
         };
       } else {
-        // Arcade loss: do not store unfinished run on scoreboard
+        // Arcade loss: do not store unfinished run on scoreboard; REMATCH from here is a continue
+        arcadeLost = true;
         gameMode = 'POST_MATCH_BANNER';
         showBanner('YOU LOSE!', `${p2.data.name.toUpperCase()} TAKES THE MATCH`, 240);
         SoundFX.playLose();
@@ -7186,8 +7351,13 @@
     ) {
       ctx.save();
       applyWorldTransform(ctx);
-      drawClippedFighter(ctx, p1, globalTime);
-      drawClippedFighter(ctx, p2, globalTime);
+      // the fighter taking the hit (or blocking it) is drawn in front of the attacker: otherwise a
+      // broad attacker pressed in close covers a slim fighter whole for the hit (P1 always went
+      // under P2, so the player vanished behind the CPU on every hit taken)
+      const recv = (f) => f.state === 'hitstun' || f.state === 'knockdown' || f.state === 'ko' || f.state === 'block';
+      const p1Front = recv(p1) && !recv(p2);
+      drawClippedFighter(ctx, p1Front ? p2 : p1, globalTime);
+      drawClippedFighter(ctx, p1Front ? p1 : p2, globalTime);
       drawGroundWave(ctx, p1);
       drawGroundWave(ctx, p2);
       drawDebugBoxes();

@@ -12,7 +12,7 @@
     window.BR_NATIVE = !!((window.DesktopBridge && window.DesktopBridge.isDesktop) || /Electron/i.test(navigator.userAgent) ||
       (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()));
   </script>
-  <link rel="stylesheet" href="style.css?v=20261216c" />
+  <link rel="stylesheet" href="style.css?v=20261218b" />
 </head>
 <body>
   <!-- Launch sequence (intro.js): presents card -> SUDESHANS ROAR title -> press start -> main menu -->
@@ -229,7 +229,7 @@
              btn-mode-practice -> practice select
              btn-mode-options  -> openOptions(false)
              btn-mode-credits  -> credits roll
-             btn-mode-scores   -> online high scores
+             btn-mode-scores   -> Hall of Champions (everyone who beat Arcade)
              btn-mode-exit     -> desktop app only
            Keyboard / gamepad move the highlight (padNavigateDom); hover moves it too. -->
       <div id="menu-screen" class="screen-overlay hidden mm-screen">
@@ -256,7 +256,7 @@
             <button id="btn-mode-practice" class="mm-btn mm-hot"><span class="mm-plate"></span><span class="mm-label">PRACTICE MODE</span></button>
             <button id="btn-mode-options" class="mm-btn mm-steel"><span class="mm-plate"></span><span class="mm-label">OPTIONS</span></button>
             <button id="btn-mode-credits" class="mm-btn mm-steel"><span class="mm-plate"></span><span class="mm-label">CREDITS</span></button>
-            <button id="btn-mode-scores" class="mm-btn mm-steel"><span class="mm-plate"></span><span class="mm-label">ONLINE HIGH SCORES</span></button>
+            <button id="btn-mode-scores" class="mm-btn mm-steel"><span class="mm-plate"></span><span class="mm-label">HALL OF CHAMPIONS</span></button>
             <button id="btn-mode-exit" class="mm-btn mm-steel desktop-only"><span class="mm-plate"></span><span class="mm-label">EXIT GAME</span></button>
           </nav>
           <footer class="mm-foot">
@@ -355,17 +355,42 @@
         </div>
       </div>
 
-      <!-- Online High Scores Leaderboard -->
+      <!-- Hall of Champions: every player who has beaten Arcade mode (online, all platforms) -->
       <div id="leaderboard-screen" class="screen-overlay hidden">
-        <div class="leaderboard-card">
-          <div class="arcade-kicker">SUPABASE LEADERBOARD</div>
-          <h2 class="online-title">ONLINE HIGH SCORES</h2>
-          <div id="leaderboard-list" class="leaderboard-list">
-            <div class="empty-msg">Loading high scores...</div>
+        <div class="leaderboard-card hall-card">
+          <div class="arcade-kicker">LEGENDS WHO BEAT THE GAME</div>
+          <h2 class="online-title hall-title">HALL OF CHAMPIONS</h2>
+          <div class="hall-head" aria-hidden="true">
+            <span>#</span><span>CHAMPION</span><span>DIFFICULTY</span><span>CLEAR TIME</span><span>DATE</span><span class="hall-r">POINTS</span>
+          </div>
+          <div id="leaderboard-list" class="leaderboard-list hall-list">
+            <div class="empty-msg">Loading champions...</div>
           </div>
           <div class="online-footer">
             <button id="btn-scores-refresh" class="arcade-btn secondary">REFRESH</button>
             <button id="btn-scores-back" class="arcade-btn primary">BACK TO MENU</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- After the credits of an Arcade clear: the score tally and the name for the Hall of Champions -->
+      <div id="champion-entry" class="screen-overlay hidden champ-screen">
+        <div class="champ-card">
+          <div class="arcade-kicker">YOU BEAT THE GAME!</div>
+          <h2 class="champ-title">ENTER THE HALL OF CHAMPIONS</h2>
+          <div id="champ-meta" class="champ-meta"></div>
+          <div class="champ-body">
+            <div id="champ-tally" class="champ-tally"></div>
+            <div class="champ-form">
+              <label class="champ-label" for="champ-name">YOUR NAME FOR THE RECORD</label>
+              <input id="champ-name" class="online-input champ-input" maxlength="16" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="TYPE YOUR NAME" />
+              <div id="champ-status" class="champ-status"></div>
+              <div class="champ-btns">
+                <button id="btn-champ-save" class="arcade-btn primary">SAVE MY RECORD</button>
+                <button id="btn-champ-skip" class="arcade-btn secondary">SKIP</button>
+              </div>
+              <p class="champ-note">Your name, fighter, difficulty, points and clear time go on the online Hall of Champions.</p>
+            </div>
           </div>
         </div>
       </div>
@@ -594,13 +619,13 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="audio.js?v=20261217t"></script>
-  <script src="online.js?v=20261220d"></script>
+  <script src="online.js?v=20261218b"></script>
   <script src="fighters.js?v=20261217q"></script>
   <script src="weather.js?v=20261209"></script>
   <script src="intro.js?v=20261224a"></script>
   <script src="ai.js?v=20261216i"></script>
   <script src="gamepad.js?v=20261221a"></script>
-  <script src="engine.js?v=20261218a"></script>
+  <script src="engine.js?v=20261218c"></script>
   <script type="importmap">{ "imports": { "three": "./lib/three/three.module.min.js" } }</script>
   <script type="module" src="stage3d.js?v=20261217t"></script>
 </body>
