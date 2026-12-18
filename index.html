@@ -231,7 +231,6 @@
              btn-mode-credits  -> credits roll
              btn-mode-scores   -> online high scores
              btn-mode-exit     -> desktop app only
-             link-admin        -> admin login
            Keyboard / gamepad move the highlight (padNavigateDom); hover moves it too. -->
       <div id="menu-screen" class="screen-overlay hidden mm-screen">
         <div class="mm-bg" aria-hidden="true">
@@ -263,7 +262,7 @@
           <footer class="mm-foot">
             <span class="mm-hint"><span class="kb-only">&uarr; &darr; SELECT &nbsp;&bull;&nbsp; ENTER CONFIRM</span></span>
             <span class="mm-attract">PRESS START</span>
-            <a href="#" id="link-admin" class="mm-admin">Admin</a>
+            <span class="mm-admin" aria-hidden="true"></span>
           </footer>
         </div>
       </div>
@@ -297,68 +296,6 @@
           </div>
           <div class="online-footer">
             <button id="btn-online-back" class="arcade-btn secondary">BACK TO MENU</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Admin Login Overlay -->
-      <div id="admin-login-screen" class="screen-overlay hidden">
-        <div class="menu-card">
-          <div class="arcade-kicker">RESTRICTED ACCESS</div>
-          <h2 class="menu-title">ADMIN LOGIN</h2>
-          <div style="display:flex; flex-direction:column; gap:10px; text-align:left;">
-            <input id="admin-username" type="text" placeholder="Username" class="online-input" autocomplete="off" />
-            <input id="admin-password" type="password" placeholder="Password" class="online-input" autocomplete="off" />
-          </div>
-          <div id="admin-login-error" class="online-status" style="margin-top:8px; color:#ff4d6d;"></div>
-          <div class="online-footer">
-            <button id="btn-admin-login-back" class="arcade-btn secondary">BACK</button>
-            <button id="btn-admin-login-submit" class="arcade-btn primary">LOGIN</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Admin Panel Overlay (High Scores Removal + Traffic Geo Log) -->
-      <div id="admin-panel-screen" class="screen-overlay hidden">
-        <div class="leaderboard-card">
-          <div class="arcade-kicker">ADMIN PANEL</div>
-          <h2 class="online-title" style="margin-bottom:10px;">ADMINISTRATION</h2>
-          <div class="admin-tabs">
-            <button id="btn-admin-tab-scores" class="arcade-btn primary" style="padding:7px 16px; font-size:12px;">REMOVE HIGH SCORES</button>
-            <button id="btn-admin-tab-traffic" class="arcade-btn secondary" style="padding:7px 16px; font-size:12px;">PLAYER TRAFFIC &amp; GEO</button>
-            <button id="btn-admin-tab-downloads" class="arcade-btn secondary" style="padding:7px 16px; font-size:12px;">DOWNLOADS &amp; UPDATES</button>
-          </div>
-          <div id="admin-scores-pane">
-            <div id="admin-scores-list" class="leaderboard-list">
-              <div class="empty-msg">Loading high scores...</div>
-            </div>
-            <div class="online-footer">
-              <button id="btn-admin-del-scores" class="arcade-btn secondary">DELETE SELECTED</button>
-              <button id="btn-admin-clear-all" class="arcade-btn secondary">CLEAR ALL SCORES</button>
-              <button id="btn-admin-logout" class="arcade-btn primary">LOGOUT / MAIN MENU</button>
-            </div>
-          </div>
-          <div id="admin-traffic-pane" class="hidden">
-            <div id="admin-traffic-summary" class="online-status" style="margin-bottom:6px;"></div>
-            <div id="admin-traffic-list" class="leaderboard-list">
-              <div class="empty-msg">Loading player traffic...</div>
-            </div>
-            <div class="online-footer">
-              <button id="btn-admin-refresh-traffic" class="arcade-btn secondary">REFRESH TRAFFIC</button>
-              <button id="btn-admin-del-traffic" class="arcade-btn secondary">DELETE SELECTED</button>
-              <button id="btn-admin-clear-traffic" class="arcade-btn secondary">CLEAR ALL TRAFFIC</button>
-              <button id="btn-admin-logout-2" class="arcade-btn primary">LOGOUT / MAIN MENU</button>
-            </div>
-          </div>
-          <div id="admin-downloads-pane" class="hidden">
-            <div id="admin-downloads-summary" class="online-status" style="margin-bottom:6px;"></div>
-            <div id="admin-downloads-list" class="leaderboard-list">
-              <div class="empty-msg">Loading downloads...</div>
-            </div>
-            <div class="online-footer">
-              <button id="btn-admin-refresh-downloads" class="arcade-btn secondary">REFRESH DOWNLOADS</button>
-              <button id="btn-admin-logout-3" class="arcade-btn primary">LOGOUT / MAIN MENU</button>
-            </div>
           </div>
         </div>
       </div>
@@ -663,7 +600,7 @@
   <script src="intro.js?v=20261224a"></script>
   <script src="ai.js?v=20261216i"></script>
   <script src="gamepad.js?v=20261221a"></script>
-  <script src="engine.js?v=20261217m"></script>
+  <script src="engine.js?v=20261218a"></script>
   <script type="importmap">{ "imports": { "three": "./lib/three/three.module.min.js" } }</script>
   <script type="module" src="stage3d.js?v=20261217t"></script>
 </body>

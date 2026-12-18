@@ -228,8 +228,6 @@
   const menuScreen = document.getElementById('menu-screen');
   const onlineScreen = document.getElementById('online-screen');
   const optionsScreen = document.getElementById('options-screen');
-  const adminLoginScreen = document.getElementById('admin-login-screen');
-  const adminPanelScreen = document.getElementById('admin-panel-screen');
   const leaderboardScreen = document.getElementById('leaderboard-screen');
   const storyScreen = document.getElementById('story-screen');
   const selectScreen = document.getElementById('select-screen');
@@ -302,27 +300,6 @@
   const btnOptSfx = document.getElementById('btn-opt-sfx');
   const btnOptMusic = document.getElementById('btn-opt-music');
   const btnOptFullscreen = document.getElementById('btn-opt-fullscreen');
-  const linkAdmin = document.getElementById('link-admin');
-  const adminUsernameInput = document.getElementById('admin-username');
-  const adminPasswordInput = document.getElementById('admin-password');
-  const adminLoginError = document.getElementById('admin-login-error');
-  const btnAdminLoginSubmit = document.getElementById('btn-admin-login-submit');
-  const btnAdminLoginBack = document.getElementById('btn-admin-login-back');
-  const adminScoresList = document.getElementById('admin-scores-list');
-  const btnAdminClearAll = document.getElementById('btn-admin-clear-all');
-  const btnAdminLogout = document.getElementById('btn-admin-logout');
-  const btnAdminLogout2 = document.getElementById('btn-admin-logout-2');
-  const btnAdminTabScores = document.getElementById('btn-admin-tab-scores');
-  const btnAdminTabTraffic = document.getElementById('btn-admin-tab-traffic');
-  const adminScoresPane = document.getElementById('admin-scores-pane');
-  const adminTrafficPane = document.getElementById('admin-traffic-pane');
-  const adminTrafficSummary = document.getElementById('admin-traffic-summary');
-  const adminTrafficList = document.getElementById('admin-traffic-list');
-  const btnAdminRefreshTraffic = document.getElementById('btn-admin-refresh-traffic');
-  const btnAdminTabDownloads = document.getElementById('btn-admin-tab-downloads');
-  const adminDownloadsPane = document.getElementById('admin-downloads-pane');
-  const adminDownloadsSummary = document.getElementById('admin-downloads-summary');
-  const adminDownloadsList = document.getElementById('admin-downloads-list');
   const btnScoresRefresh = document.getElementById('btn-scores-refresh');
   const btnScoresBack = document.getElementById('btn-scores-back');
   const btnStoryContinue = document.getElementById('btn-story-continue');
@@ -605,7 +582,6 @@
       }
     }
   }
-  let adminSession = null; // { username, password } kept only in memory while logged in
   let roundTimer = 99;
   let timerTicks = 0;
   let bannerTimer = 0;
@@ -978,46 +954,6 @@
   if (btnModeExit) btnModeExit.addEventListener('click', exitDesktopApp);
   btnModeCredits.addEventListener('click', openStandaloneCredits);
   btnModeScores.addEventListener('click', openLeaderboard);
-  linkAdmin.addEventListener('click', (e) => {
-    e.preventDefault();
-    openAdminLogin();
-  });
-  btnAdminLoginBack.addEventListener('click', goToMenu);
-  btnAdminLoginSubmit.addEventListener('click', handleAdminLogin);
-  btnAdminClearAll.addEventListener('click', handleAdminClearAll);
-  btnAdminLogout.addEventListener('click', () => {
-    adminSession = null;
-    goToMenu();
-  });
-  btnAdminLogout2.addEventListener('click', () => {
-    adminSession = null;
-    goToMenu();
-  });
-  btnAdminTabScores.addEventListener('click', () => switchAdminTab('scores'));
-  btnAdminTabTraffic.addEventListener('click', () => switchAdminTab('traffic'));
-  btnAdminRefreshTraffic.addEventListener('click', loadAdminTraffic);
-  if (btnAdminTabDownloads) btnAdminTabDownloads.addEventListener('click', () => switchAdminTab('downloads'));
-  const btnAdminRefreshDownloads = document.getElementById('btn-admin-refresh-downloads');
-  if (btnAdminRefreshDownloads) btnAdminRefreshDownloads.addEventListener('click', loadAdminDownloads);
-  const btnAdminLogout3 = document.getElementById('btn-admin-logout-3');
-  if (btnAdminLogout3) btnAdminLogout3.addEventListener('click', () => { adminSession = null; goToMenu(); });
-  // batch delete (ticked rows) and clear-all, both permanent
-  const selectedIds = (list) => [...list.querySelectorAll('input.admin-sel:checked')].map((c) => (/^\d+$/.test(c.dataset.id) ? +c.dataset.id : c.dataset.id));
-  const adminBatch = async (list, table, reload) => {
-    if (!adminSession) return;
-    const ids = selectedIds(list);
-    if (!ids.length) { alert('Tick the rows to delete first.'); return; }
-    if (!confirm(`Permanently delete ${ids.length} selected row(s)?`)) return;
-    await OnlineManager.deleteRowsAsAdmin(adminSession.username, adminSession.password, table, ids);
-    await reload();
-  };
-  document.getElementById('btn-admin-del-scores').addEventListener('click', () => adminBatch(adminScoresList, 'br_high_scores', loadAdminScores));
-  document.getElementById('btn-admin-del-traffic').addEventListener('click', () => adminBatch(adminTrafficList, 'br_traffic_logs', loadAdminTraffic));
-  document.getElementById('btn-admin-clear-traffic').addEventListener('click', async () => {
-    if (!adminSession || !confirm('Permanently delete ALL traffic rows?')) return;
-    await OnlineManager.clearTableAsAdmin(adminSession.username, adminSession.password, 'br_traffic_logs');
-    await loadAdminTraffic();
-  });
   // one 'visit' row per game launch (the owner's own IP is never logged)
   setTimeout(() => { try { OnlineManager.logPlayerVisit({ playerName, mode: 'visit' }); } catch {} }, 1500);
   btnScoresRefresh.addEventListener('click', loadLeaderboard);
@@ -1865,8 +1801,6 @@
       menuScreen,
       onlineScreen,
       optionsScreen,
-      adminLoginScreen,
-      adminPanelScreen,
       leaderboardScreen,
       storyScreen,
       document.getElementById('arcade-intro-screen'),
@@ -1993,212 +1927,6 @@
 
   function continueFromStory() {
     goToSelect();
-  }
-
-  function openAdminLogin() {
-    SoundFX.playMenuConfirm();
-    gameMode = 'ADMIN_LOGIN';
-    adminUsernameInput.value = '';
-    adminPasswordInput.value = '';
-    adminLoginError.textContent = '';
-    hudEl.classList.add('hidden');
-    showOnlyScreen(adminLoginScreen);
-  }
-
-  async function handleAdminLogin() {
-    const user = (adminUsernameInput.value || '').trim();
-    const pass = adminPasswordInput.value || '';
-    adminLoginError.textContent = 'Verifying...';
-    const ok = await OnlineManager.verifyAdminLogin(user, pass);
-    if (!ok) {
-      adminLoginError.textContent = 'Invalid username or password.';
-      return;
-    }
-    adminSession = { username: user, password: pass };
-    adminLoginError.textContent = '';
-    gameMode = 'ADMIN_PANEL';
-    showOnlyScreen(adminPanelScreen);
-    switchAdminTab('scores');
-  }
-
-  function switchAdminTab(tab) {
-    const tabs = [['scores', adminScoresPane, btnAdminTabScores], ['traffic', adminTrafficPane, btnAdminTabTraffic],
-      ['downloads', adminDownloadsPane, btnAdminTabDownloads]];
-    for (const [id, pane, btn] of tabs) {
-      if (pane) pane.classList.toggle('hidden', id !== tab);
-      if (btn) btn.className = `arcade-btn ${id === tab ? 'primary' : 'secondary'}`;
-    }
-    if (tab === 'scores') loadAdminScores();
-    else if (tab === 'traffic') loadAdminTraffic();
-    else loadAdminDownloads();
-  }
-
-  // Downloads & updates, per platform, from GitHub's own download counters on each release file:
-  //  - website buttons use the version-free copies (BloodyRoarSudeshans-Android.apk ...) = new downloads
-  //  - the in-game updaters fetch the versioned files (BloodyRoarSudeshans-1.0.18-Android.apk ...) = updates
-  // The "Stable download names" workflow downloads each versioned Windows / Mac file once to make the
-  // copies: that one robot download per file is taken off.
-  async function loadAdminDownloads() {
-    if (!adminSession || !adminDownloadsList) return;
-    adminDownloadsList.innerHTML = '<div class="empty-msg">Loading downloads from GitHub...</div>';
-    adminDownloadsSummary.textContent = '';
-    let releases = [];
-    try {
-      for (let page = 1; page <= 3; page++) {
-        const r = await fetch(`https://api.github.com/repos/vickeyshrestha/BloodyRoarSudeshans/releases?per_page=100&page=${page}`, { cache: 'no-store' });
-        if (!r.ok) throw new Error(r.status === 403 ? 'GitHub rate limit reached, try again in a few minutes' : 'GitHub error ' + r.status);
-        const batch = await r.json();
-        releases = releases.concat(batch);
-        if (batch.length < 100) break;
-      }
-    } catch (e) {
-      adminDownloadsList.innerHTML = `<div class="empty-msg">Could not load downloads: ${escapeHtml(e.message || String(e))}</div>`;
-      return;
-    }
-    const PLAT = [['win', 'WINDOWS'], ['mac', 'MACOS'], ['android', 'ANDROID']];
-    const platOf = (n) => /\.apk$/i.test(n) ? 'android' : /\.dmg$/i.test(n) ? 'mac' : /\.exe$/i.test(n) ? 'win' : null;
-    const zero = () => ({ win: { fresh: 0, upd: 0, setup: 0, portable: 0 }, mac: { fresh: 0, upd: 0 }, android: { fresh: 0, upd: 0 } });
-    const total = zero();
-    const rows = [];
-    for (const rel of releases) {
-      if (rel.draft) continue;
-      const t = zero();
-      const names = new Set((rel.assets || []).map((a) => a.name));
-      for (const a of rel.assets || []) {
-        const p = platOf(a.name);
-        if (!p) continue;
-        const versioned = /-\d+\.\d+\.\d+-/.test(a.name);
-        let n = a.download_count || 0;
-        if (versioned && p !== 'android' && names.has(a.name.replace(/-\d+\.\d+\.\d+-/, '-'))) n = Math.max(0, n - 1);
-        t[p][versioned ? 'upd' : 'fresh'] += n;
-        if (p === 'win') t.win[/portable/i.test(a.name) ? 'portable' : 'setup'] += n;
-      }
-      for (const [p] of PLAT) for (const k of Object.keys(t[p])) total[p][k] += t[p][k];
-      rows.push({ tag: rel.tag_name, date: rel.published_at || rel.created_at, t });
-    }
-    const sum = (o) => o.fresh + o.upd;
-    const grand = PLAT.reduce((s, [p]) => s + sum(total[p]), 0);
-    adminDownloadsSummary.innerHTML =
-      `All releases: <strong>${grand}</strong> downloads &bull; ` +
-      PLAT.map(([p, label]) => `${label} <strong>${sum(total[p])}</strong> (${total[p].fresh} new, ${total[p].upd} updates)`).join(' &bull; ');
-    adminDownloadsList.innerHTML = '<div class="empty-msg" style="text-align:left;">TOTALS BY PLATFORM</div>';
-    const addRow = (left, right) => {
-      const row = document.createElement('div');
-      row.className = 'score-row';
-      row.innerHTML = `<span>${left}</span><span class="score-loc">${right}</span>`;
-      adminDownloadsList.appendChild(row);
-    };
-    for (const [p, label] of PLAT) {
-      const o = total[p];
-      const extra = p === 'win' ? ` &bull; installer ${o.setup} &bull; portable ${o.portable}` : '';
-      addRow(`<span class="score-player-name">${label}</span> &bull; <strong>${sum(o)}</strong> total`,
-        `<strong>${o.fresh}</strong> new downloads (website) &bull; <strong>${o.upd}</strong> updates (in-game)${extra}`);
-    }
-    const hdr = document.createElement('div');
-    hdr.className = 'empty-msg'; hdr.style.textAlign = 'left'; hdr.textContent = 'BY RELEASE (NEW + UPDATES)';
-    adminDownloadsList.appendChild(hdr);
-    for (const r of rows) {
-      const cell = (p) => `${PLAT.find((x) => x[0] === p)[1]} <strong>${sum(r.t[p])}</strong> (${r.t[p].fresh}+${r.t[p].upd})`;
-      addRow(`<span class="score-player-name">${escapeHtml(r.tag)}</span> &bull; ${escapeHtml(r.date ? new Date(r.date).toLocaleDateString() : '')}`,
-        PLAT.map(([p]) => cell(p)).join(' &bull; '));
-    }
-    const note = document.createElement('div');
-    note.className = 'empty-msg'; note.style.textAlign = 'left'; note.style.fontSize = '11px';
-    note.textContent = 'Counted by GitHub for every file download. New = website download buttons; updates = the game updating itself (plus anyone downloading a versioned file from the GitHub releases page). Android in-game updates start from 1.0.18.';
-    adminDownloadsList.appendChild(note);
-  }
-
-  async function loadAdminTraffic() {
-    if (!adminSession) return;
-    adminTrafficList.innerHTML = '<div class="empty-msg">Loading player traffic...</div>';
-    const logs = await OnlineManager.fetchTrafficLogsAsAdmin(adminSession.username, adminSession.password, 1000);
-    if (!logs.length) {
-      adminTrafficSummary.textContent = '0 recorded visits yet.';
-      adminTrafficList.innerHTML = '<div class="empty-msg">No traffic logs yet.</div>';
-      return;
-    }
-    // a person = an IP address (older rows from before IPs were recorded fall back to name + city)
-    const who = (l) => l.ip || `${(l.player_name || '').toLowerCase()}|${l.place || ''}`;
-    const people = new Set(logs.map(who));
-    const online = logs.filter((l) => l.mode === 'online');
-    const onlinePeople = new Set(online.map(who));
-    const cities = new Set(logs.map((l) => l.place || 'Unknown'));
-    const since = new Date(logs[logs.length - 1].created_at).toLocaleDateString();
-    adminTrafficSummary.innerHTML =
-      `Since ${escapeHtml(since)}: <strong>${people.size}</strong> unique people &bull; <strong>${onlinePeople.size}</strong> played online (${online.length} online matches) &bull; ` +
-      `${logs.length} visits &bull; ${cities.size} cities`;
-    // per-person summary first (most recent first), then the raw log
-    const byPerson = new Map();
-    for (const l of logs) {
-      const k = who(l);
-      const e = byPerson.get(k) || { names: new Set(), place: l.place, ip: l.ip, last: l.created_at, visits: 0, online: 0, arcade: 0 };
-      if (l.player_name) e.names.add(l.player_name);
-      e.visits++; if (l.mode === 'online') e.online++; if (l.mode === 'arcade') e.arcade++;
-      byPerson.set(k, e);
-    }
-    adminTrafficList.innerHTML = '<div class="empty-msg" style="text-align:left;">PEOPLE</div>';
-    for (const e of byPerson.values()) {
-      const row = document.createElement('div');
-      row.className = 'score-row';
-      row.innerHTML = `
-        <span><span class="score-player-name">${escapeHtml([...e.names].join(', ') || 'Guest')}</span> &bull; ${escapeHtml(e.place || 'Unknown')}</span>
-        <span class="score-loc">IP <strong>${escapeHtml(e.ip || '?')}</strong> &bull; ${e.visits} visits &bull; ${e.arcade} arcade &bull; ${e.online} online &bull; last ${escapeHtml(new Date(e.last).toLocaleString())}</span>`;
-      adminTrafficList.appendChild(row);
-    }
-    const hdr = document.createElement('div');
-    hdr.className = 'empty-msg'; hdr.style.textAlign = 'left'; hdr.textContent = 'ALL VISITS';
-    adminTrafficList.appendChild(hdr);
-    logs.slice(0, 200).forEach((l) => {
-      const dt = l.created_at ? new Date(l.created_at).toLocaleString() : '';
-      const fighterName = l.fighter_id ? getFighterById(l.fighter_id).name : '-';
-      const row = document.createElement('div');
-      row.className = 'score-row';
-      row.innerHTML = `
-        <span><input type="checkbox" class="admin-sel" data-id="${escapeHtml(String(l.id))}" style="margin-right:8px;"><span class="score-player-name">${escapeHtml(l.player_name)}</span> (<span class="score-char-name">${escapeHtml(fighterName)}</span>) &bull; ${escapeHtml((l.mode || '').toUpperCase())}</span>
-        <span style="display:flex; align-items:center; gap:8px;">
-          <span class="score-loc"><strong>${escapeHtml(l.place || 'Unknown')}</strong> &bull; ${escapeHtml(l.ip || '?')} &bull; ${escapeHtml(dt)}</span>
-          <button class="mini-btn" style="background:#7a1622; border-color:#ff4d6d;">DELETE</button>
-        </span>
-      `;
-      row.querySelector('button').addEventListener('click', async () => {
-        if (!adminSession) return;
-        if (!confirm('Permanently delete this row?')) return;
-        const deleted = await OnlineManager.deleteTrafficLogAsAdmin(adminSession.username, adminSession.password, l.id);
-        if (deleted) await loadAdminTraffic();
-      });
-      adminTrafficList.appendChild(row);
-    });
-  }
-
-  async function loadAdminScores() {
-    adminScoresList.innerHTML = '<div class="empty-msg">Loading high scores...</div>';
-    const rows = await OnlineManager.fetchHighScores(30);
-    if (!rows.length) {
-      adminScoresList.innerHTML = '<div class="empty-msg">No high scores in database.</div>';
-      return;
-    }
-    adminScoresList.innerHTML = '';
-    rows.forEach((r) => {
-      const row = document.createElement('div');
-      row.className = 'score-row';
-      row.innerHTML = `
-        <span><input type="checkbox" class="admin-sel" data-id="${escapeHtml(String(r.id))}" style="margin-right:8px;"><strong>${escapeHtml(r.player_name)}</strong> (${escapeHtml(getFighterById(r.fighter_id).name)}) &bull; ${r.score} PTS (${r.mode.toUpperCase()})</span>
-        <button class="mini-btn" style="background:#7a1622; border-color:#ff4d6d;">DELETE</button>
-      `;
-      row.querySelector('button').addEventListener('click', async () => {
-        if (!adminSession) return;
-        if (!confirm('Permanently delete this row?')) return;
-        const deleted = await OnlineManager.deleteHighScoreAsAdmin(adminSession.username, adminSession.password, r.id);
-        if (deleted) await loadAdminScores();
-      });
-      adminScoresList.appendChild(row);
-    });
-  }
-
-  async function handleAdminClearAll() {
-    if (!adminSession || !confirm('Permanently delete ALL high scores?')) return;
-    await OnlineManager.clearAllHighScoresAsAdmin(adminSession.username, adminSession.password);
-    await loadAdminScores();
   }
 
   let optionsReturnToPause = false;
