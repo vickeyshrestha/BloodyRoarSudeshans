@@ -10,7 +10,6 @@ const SoundFX = (() => {
   let musicOff = false;
   try { musicOff = localStorage.getItem('br_music_off') === '1'; } catch {}
   // Music: see MusicPlayer below
-  const roundSounds = {};
   let fightVoice = null;
   let koVoice = null;
   let winVoice = null;
@@ -26,7 +25,7 @@ const SoundFX = (() => {
   // loop point is never a gap or a hard cut. A small pool of reusable <audio> elements is unlocked on the
   // first tap / key (iOS only lets an element play programmatically once it has played from a gesture).
   // Where .volume is read-only (iOS) fades can't run: those loop natively (loop = true) and switch cleanly.
-  const MUSIC_V = '20261216a';
+  const MUSIC_V = '20261218a';
   const MUSIC_VOL = 0.42;
   const LOOP_XFADE = 3.2;      // s of overlap where the end of a pass melts into the next
   const SWITCH_OUT = 0.9;      // s fade-out of the old track on a screen / stage change
@@ -172,8 +171,7 @@ const SoundFX = (() => {
     block: 'assets/sfx/block.mp3',
     sunmaya_death: 'assets/sfx/sunmaya_death.mp3',
     fall: 'assets/sfx/fall_impact.mp3',
-    sarin_gun: 'assets/sfx/sarin_gunshot.mp3',
-    vickey_death: 'assets/sfx/vickey_ko_voice.wav'
+    sarin_gun: 'assets/sfx/sarin_gunshot.mp3'
   };
   // Fighters whose synthesized kiai / grunts are pitched up to a female register
   const FEMALE_VOICES = new Set(['sunmaya', 'anita', 'ayasha']);   // (their KO also plays the female death cry)
@@ -617,9 +615,6 @@ const SoundFX = (() => {
       poolEls().forEach((el) => { if (!el.__priming) el.muted = muted || musicOff; });
       if (muted) { if (cur) cur.el.pause(); }
       else setMusic(wantKey);
-      Object.values(roundSounds).forEach((s) => {
-        s.muted = muted;
-      });
       if (fightVoice) {
         fightVoice.muted = muted;
       }
@@ -979,23 +974,7 @@ const SoundFX = (() => {
     },
     playRoundAnnounce(roundNum = 1) {
       if (muted) return;
-      if (playSample(roundNum === 1 ? 'round1' : roundNum === 2 ? 'round2' : 'round3', 1.2)) return;
-      const key = roundNum === 1 ? '1' : roundNum === 2 ? '2' : 'final';
-      const src =
-        key === '1'
-          ? 'assets/round1.wav'
-          : key === '2'
-            ? 'assets/round2.wav'
-            : 'assets/round_final.wav';
-      let snd = roundSounds[key];
-      if (!snd) {
-        snd = new Audio(src);
-        snd.volume = 0.85;
-        roundSounds[key] = snd;
-      }
-      snd.muted = muted;
-      snd.currentTime = 0;
-      snd.play().catch(() => {});
+      playSample(roundNum === 1 ? 'round1' : roundNum === 2 ? 'round2' : 'round3', 1.2);
     },
     playRoundStart() {
       if (!muted && playSample('fight', 1.35)) return;
@@ -1014,7 +993,7 @@ const SoundFX = (() => {
     // KO call only on a real knockout; a time-over just gets the low impact thud
     playKO(voice = true, loserId = '') {
       // the knocked-out fighter's death cry: her own for Sunmaya, otherwise one of two at random
-      if (!muted && voice && !(FEMALE_VOICES.has(loserId) && playSample('sunmaya_death', 1.15)) && !(loserId === 'vickey' && playSample('vickey_death', 1.15))) {
+      if (!muted && voice && !(FEMALE_VOICES.has(loserId) && playSample('sunmaya_death', 1.15))) {
         playSample(Math.random() < 0.5 ? 'death' : 'death2', 1.1);
       }
       if (!muted && (!voice || playSample('ko', 1.25))) {
