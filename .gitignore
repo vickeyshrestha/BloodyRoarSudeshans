@@ -6,6 +6,7 @@ assets/sprites/raw_jpg/
 .vercel
 desktop/node_modules/
 desktop/dist/
-tools/firebake/tex/
+# third-party Fire VFX shaders: their license forbids a public repo (copy kept in Documents/SudeshansRoar-firebake-tool)
+tools/firebake/
 .wrangler/
 .cfpages/
