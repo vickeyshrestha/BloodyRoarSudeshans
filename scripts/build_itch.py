@@ -54,12 +54,14 @@ def main():
     with open(os.path.join(ROOT, 'assets', 'sprites', 'packs', 'index.json'), encoding='utf-8') as fh:
         packed = set(json.load(fh)['keys'])
 
+    out_dir = os.path.abspath(sys.argv[sys.argv.index('--out') + 1] if '--out' in sys.argv else OUT_DIR)
     pats = load_ignore()
     files = []
     for dirpath, dirnames, filenames in os.walk(ROOT):
         rel_dir = os.path.relpath(dirpath, ROOT).replace(os.sep, '/')
         rel_dir = '' if rel_dir == '.' else rel_dir
-        dirnames[:] = sorted(d for d in dirnames if not skipped((rel_dir + '/' + d).lstrip('/'), pats))
+        dirnames[:] = sorted(d for d in dirnames if not skipped((rel_dir + '/' + d).lstrip('/'), pats)
+                             and os.path.abspath(os.path.join(dirpath, d)) != out_dir)
         for name in sorted(filenames):
             rel = (rel_dir + '/' + name).lstrip('/')
             if skipped(rel, pats):
@@ -73,7 +75,6 @@ def main():
 
     total = sum(os.path.getsize(os.path.join(ROOT, f)) for f in files)
     biggest = max(files, key=lambda f: os.path.getsize(os.path.join(ROOT, f)))
-    out_dir = sys.argv[sys.argv.index('--out') + 1] if '--out' in sys.argv else OUT_DIR
     os.makedirs(out_dir, exist_ok=True)
     out = os.path.join(out_dir, f'SudeshansRoar-web-{version}.zip')
     with zipfile.ZipFile(out, 'w') as z:

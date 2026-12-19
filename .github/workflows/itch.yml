@@ -63,24 +63,26 @@ jobs:
         run: |
           set -e
           V="${TAG#v}"
-          mkdir -p itch/win-setup itch/win-portable itch/mac itch/web
-          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D itch/win-setup -p "SudeshansRoar-$V-Windows-Setup.exe"
-          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D itch/win-portable -p "SudeshansRoar-$V-Windows-Portable.exe"
-          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D itch/mac -p "SudeshansRoar-$V-macOS.dmg"
+          I="$RUNNER_TEMP/itch"   # outside the checkout, so the browser zip never packs the downloads
+          mkdir -p "$I/win-setup" "$I/win-portable" "$I/mac" "$I/web"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D "$I/win-setup" -p "SudeshansRoar-$V-Windows-Setup.exe"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D "$I/win-portable" -p "SudeshansRoar-$V-Windows-Portable.exe"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D "$I/mac" -p "SudeshansRoar-$V-macOS.dmg"
           # the game files come from the release; the build script always from main (older tags predate it)
           git fetch -q --depth 1 origin main
           mkdir -p scripts && git show FETCH_HEAD:scripts/build_itch.py > scripts/build_itch.py
-          python3 scripts/build_itch.py --out itch/web
-          butler push itch/win-setup "$ITCH_GAME:windows-installer" --userversion "$V"
-          butler push itch/win-portable "$ITCH_GAME:windows-portable" --userversion "$V"
-          butler push itch/mac "$ITCH_GAME:mac" --userversion "$V"
-          butler push "itch/web/SudeshansRoar-web-$V.zip" "$ITCH_GAME:html" --userversion "$V"
+          python3 scripts/build_itch.py --out "$I/web"
+          butler push "$I/win-setup" "$ITCH_GAME:windows-installer" --userversion "$V"
+          butler push "$I/win-portable" "$ITCH_GAME:windows-portable" --userversion "$V"
+          butler push "$I/mac" "$ITCH_GAME:mac" --userversion "$V"
+          butler push "$I/web/SudeshansRoar-web-$V.zip" "$ITCH_GAME:html" --userversion "$V"
 
       - name: Push the Android app
         if: steps.cfg.outputs.on == 'true' && (env.FROM == 'all' || env.FROM == 'Android build')
         run: |
           set -e
           V="${TAG#v}"
-          mkdir -p itch/android
-          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D itch/android -p "SudeshansRoar-$V-Android.apk"
-          butler push itch/android "$ITCH_GAME:android" --userversion "$V"
+          I="$RUNNER_TEMP/itch"
+          mkdir -p "$I/android"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D "$I/android" -p "SudeshansRoar-$V-Android.apk"
+          butler push "$I/android" "$ITCH_GAME:android" --userversion "$V"
