@@ -67,6 +67,9 @@ jobs:
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D itch/win-setup -p "SudeshansRoar-$V-Windows-Setup.exe"
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D itch/win-portable -p "SudeshansRoar-$V-Windows-Portable.exe"
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D itch/mac -p "SudeshansRoar-$V-macOS.dmg"
+          # the game files come from the release; the build script always from main (older tags predate it)
+          git fetch -q --depth 1 origin main
+          mkdir -p scripts && git show FETCH_HEAD:scripts/build_itch.py > scripts/build_itch.py
           python3 scripts/build_itch.py --out itch/web
           butler push itch/win-setup "$ITCH_GAME:windows-installer" --userversion "$V"
           butler push itch/win-portable "$ITCH_GAME:windows-portable" --userversion "$V"
