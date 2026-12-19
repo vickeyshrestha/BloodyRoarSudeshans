@@ -13,9 +13,9 @@
       (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()));
     // Game version shown on the press-start screen and the main menu (raised with every release, together
     // with desktop/package.json)
-    window.BR_VERSION = '1.0.26';
+    window.BR_VERSION = '1.0.27';
   </script>
-  <link rel="stylesheet" href="style.css?v=20261218h" />
+  <link rel="stylesheet" href="style.css?v=20261219a" />
 </head>
 <body>
   <!-- Launch sequence (intro.js): presents card -> SUDESHANS ROAR title -> press start -> main menu -->
@@ -41,6 +41,7 @@
       <button id="btn-press-start" class="press-start-btn" type="button">PRESS START / TOUCH HERE</button>
       <div class="roar-copy">&copy; 2026 A GAME BY VICKEY SHRESTHA &bull; ALL RIGHTS RESERVED</div>
       <div class="game-version" aria-label="Game version"></div>
+      <div id="dev-toast" class="dev-toast hidden" aria-live="polite"></div>
     </div>
   </div>
   <!-- End card: after the credits roll, shown 5 s, fades out, then the game loops back to the launch intro -->
@@ -52,7 +53,7 @@
   <div id="boss-video-screen" class="boss-video-screen hidden">
     <video id="boss-video" class="intro-prologue-video" playsinline webkit-playsinline preload="none"></video>
     <div id="boss-video-hint" class="prologue-sound-hint hidden" aria-live="polite"></div>
-    <button id="btn-skip-boss-video" class="skip-prologue-btn" type="button">SKIP &raquo;</button>
+    <button id="btn-skip-boss-video" class="skip-prologue-btn hidden" type="button">SKIP &raquo;</button>
   </div>
   <div id="game-shell">
     <div id="arcade-frame" class="filter-trinitron">
@@ -259,9 +260,11 @@
             <button id="btn-mode-versus" class="mm-btn mm-hot pc-only"><span class="mm-plate"></span><span class="mm-label">VERSUS (2 PLAYERS)</span><span class="mm-lock">LOCKED</span></button>
             <div id="versus-note" class="versus-note mm-note pc-only"></div>
             <button id="btn-mode-practice" class="mm-btn mm-hot"><span class="mm-plate"></span><span class="mm-label">PRACTICE MODE</span></button>
+            <button id="btn-mode-gallery" class="mm-btn mm-hot"><span class="mm-plate"></span><span class="mm-label">GALLERY</span></button>
             <button id="btn-mode-options" class="mm-btn mm-steel"><span class="mm-plate"></span><span class="mm-label">OPTIONS</span></button>
             <button id="btn-mode-credits" class="mm-btn mm-steel"><span class="mm-plate"></span><span class="mm-label">CREDITS</span></button>
             <button id="btn-mode-scores" class="mm-btn mm-steel"><span class="mm-plate"></span><span class="mm-label">HALL OF CHAMPIONS</span></button>
+            <button id="btn-mode-dev" class="mm-btn mm-dev hidden"><span class="mm-plate"></span><span class="mm-label">DEV MODE</span></button>
             <button id="btn-mode-exit" class="mm-btn mm-steel desktop-only"><span class="mm-plate"></span><span class="mm-label">EXIT GAME</span></button>
           </nav>
           <footer class="mm-foot">
@@ -361,20 +364,96 @@
       </div>
 
       <!-- Hall of Champions: every player who has beaten Arcade mode (online, all platforms) -->
-      <div id="leaderboard-screen" class="screen-overlay hidden">
-        <div class="leaderboard-card hall-card">
-          <div class="arcade-kicker">LEGENDS WHO BEAT THE GAME</div>
-          <h2 class="online-title hall-title">HALL OF CHAMPIONS</h2>
+      <div id="leaderboard-screen" class="screen-overlay hidden mm-screen hc-screen">
+        <div class="mm-bg" aria-hidden="true">
+          <div class="mm-bg-glow"></div>
+          <div class="mm-bg-grid"></div>
+          <div class="mm-bg-sweep"></div>
+          <div class="mm-embers"></div>
+          <div class="mm-bg-vignette"></div>
+        </div>
+        <div class="hc-wrap">
+          <header class="mm-head hc-headline">
+            <div class="mm-kicker">LEGENDS WHO BEAT THE GAME</div>
+            <h2 class="mm-title"><span class="mm-title-main">HALL OF CHAMPIONS</span></h2>
+          </header>
           <div class="hall-head" aria-hidden="true">
-            <span>#</span><span>CHAMPION</span><span>DIFFICULTY</span><span>CLEAR TIME</span><span>DATE</span><span class="hall-r">POINTS</span>
+            <span>RANK</span><span>CHAMPION</span><span>DIFFICULTY</span><span>CLEAR TIME</span><span>DATE</span><span class="hall-r">POINTS</span>
           </div>
-          <div id="leaderboard-list" class="leaderboard-list hall-list">
+          <div id="leaderboard-list" class="hall-list">
             <div class="empty-msg">Loading champions...</div>
           </div>
-          <div class="online-footer">
-            <button id="btn-scores-refresh" class="arcade-btn secondary">REFRESH</button>
-            <button id="btn-scores-back" class="arcade-btn primary">BACK TO MENU</button>
+          <footer class="hc-foot">
+            <span class="mm-hint hc-hint"><span class="kb-only">&uarr; &darr; SCROLL &nbsp;&bull;&nbsp; R REFRESH &nbsp;&bull;&nbsp; ESC BACK</span></span>
+            <div class="hc-btns">
+              <button id="btn-scores-refresh" class="mm-btn mm-steel hc-btn"><span class="mm-plate"></span><span class="mm-label">REFRESH</span></button>
+              <button id="btn-scores-back" class="mm-btn mm-hot hc-btn"><span class="mm-plate"></span><span class="mm-label">BACK</span></button>
+            </div>
+          </footer>
+        </div>
+      </div>
+
+      <!-- Gallery (gallery.js): concept art, the fighters and the movies; a category bar, a big
+           showcase and a thumbnail strip, driven by arrows / pad / touch -->
+      <div id="gallery-screen" class="screen-overlay hidden gx-screen">
+        <div class="mm-bg" aria-hidden="true">
+          <div class="mm-bg-glow"></div>
+          <div class="mm-bg-grid"></div>
+          <div class="mm-bg-sweep"></div>
+          <div class="mm-embers"></div>
+          <div class="mm-bg-vignette"></div>
+        </div>
+        <div class="gx-wrap">
+          <header class="gx-top">
+            <div class="mm-head gx-headline">
+              <div class="mm-kicker">EXTRAS</div>
+              <h2 class="mm-title"><span class="mm-title-main">GALLERY</span></h2>
+            </div>
+            <nav class="gx-tabs" id="gx-tabs" aria-label="Gallery categories">
+              <button type="button" class="gx-tab" data-tab="art">CONCEPT ART</button>
+              <button type="button" class="gx-tab" data-tab="fighters">FIGHTERS</button>
+              <button type="button" class="gx-tab" data-tab="movies">MOVIES</button>
+            </nav>
+          </header>
+          <div class="gx-stage" id="gx-stage"></div>
+          <div class="gx-strip-row">
+            <button type="button" class="gx-arrow gx-prev" id="gx-prev" aria-label="Previous">&#9664;</button>
+            <div class="gx-strip" id="gx-strip"></div>
+            <button type="button" class="gx-arrow gx-next" id="gx-next" aria-label="Next">&#9654;</button>
           </div>
+          <footer class="gx-foot">
+            <span class="mm-hint"><span class="kb-only">&larr; &rarr; BROWSE &nbsp;&bull;&nbsp; &uarr; &darr; CATEGORY &nbsp;&bull;&nbsp; ENTER VIEW &nbsp;&bull;&nbsp; ESC BACK</span></span>
+            <span class="gx-count" id="gx-count"></span>
+            <button type="button" id="btn-gallery-back" class="mm-btn mm-steel gx-back"><span class="mm-plate"></span><span class="mm-label">BACK</span></button>
+          </footer>
+        </div>
+        <div class="gx-viewer hidden" id="gx-viewer">
+          <img class="gx-view-img hidden" id="gx-view-img" alt="" />
+          <video class="gx-view-video hidden" id="gx-view-video" playsinline webkit-playsinline preload="none"></video>
+          <div class="gx-view-cap" id="gx-view-cap"></div>
+          <button type="button" class="skip-prologue-btn gx-view-close" id="gx-view-close">CLOSE &times;</button>
+        </div>
+      </div>
+
+      <!-- Dev Mode (unlocked by typing the code on the PRESS START screen): test switches -->
+      <div id="dev-screen" class="screen-overlay hidden mm-screen dev-screen">
+        <div class="mm-bg" aria-hidden="true">
+          <div class="mm-bg-glow"></div>
+          <div class="mm-bg-grid"></div>
+          <div class="mm-bg-sweep"></div>
+          <div class="mm-embers"></div>
+          <div class="mm-bg-vignette"></div>
+        </div>
+        <div class="mm-wrap dev-wrap">
+          <header class="mm-head">
+            <div class="mm-kicker">DEVELOPER TOOLS</div>
+            <h2 class="mm-title"><span class="mm-title-main">DEV MODE</span></h2>
+          </header>
+          <nav class="mm-list dev-list" id="dev-list" aria-label="Dev mode switches"></nav>
+          <footer class="mm-foot">
+            <span class="mm-hint"><span class="kb-only">&uarr; &darr; SELECT &nbsp;&bull;&nbsp; &larr; &rarr; CHANGE &nbsp;&bull;&nbsp; ESC BACK</span></span>
+            <span class="dev-note">DEV RUNS DON'T POST TO THE HALL OF CHAMPIONS</span>
+          </footer>
         </div>
       </div>
 
@@ -578,8 +657,7 @@
             </div>
           </div>
           <div class="credits-actions">
-            <button id="btn-credits-rematch" class="arcade-btn primary">REMATCH</button>
-            <button id="btn-credits-change" class="arcade-btn secondary">CHANGE FIGHTER</button>
+            <button id="btn-credits-change" class="arcade-btn secondary">BACK</button>
           </div>
         </div>
       </div>
@@ -632,15 +710,16 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="audio.js?v=20261219a"></script>
+  <script src="audio.js?v=20261219b"></script>
   <script src="online.js?v=20261218b"></script>
   <script src="fighters.js?v=20261218d"></script>
   <script src="weather.js?v=20261209"></script>
-  <script src="intro.js?v=20261224a"></script>
+  <script src="intro.js?v=20261219a"></script>
   <script src="ai.js?v=20261216i"></script>
   <script src="gamepad.js?v=20261221a"></script>
   <script>document.querySelectorAll('.game-version').forEach((el) => { el.textContent = 'v' + window.BR_VERSION; });</script>
-  <script src="engine.js?v=20261219a"></script>
+  <script src="engine.js?v=20261219b"></script>
+  <script src="gallery.js?v=20261219a"></script>
   <script type="importmap">{ "imports": { "three": "./lib/three/three.module.min.js" } }</script>
   <script type="module" src="stage3d.js?v=20261217t"></script>
 </body>

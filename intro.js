@@ -97,10 +97,32 @@
     window.removeEventListener('keydown', music, true);
   }
 
+  // Dev Mode: typing the code on the PRESS START screen unlocks it (a DEV MODE plate on the main menu)
+  const DEV_CODE = 'vickeyshrestha';
+  let typed = '';
+  const devToast = document.getElementById('dev-toast');
+  function devLetter(k) {
+    if (phase !== 'title' || !/^[a-z]$/i.test(k)) return;
+    typed = (typed + k.toLowerCase()).slice(-DEV_CODE.length);
+    if (typed !== DEV_CODE) return;
+    typed = '';
+    const already = localStorage.getItem('br_dev') === '1';
+    try { localStorage.setItem('br_dev', '1'); } catch {}
+    window.dispatchEvent(new Event('br-dev-unlocked'));
+    if (hasFx && SoundFX.playMenuConfirm) SoundFX.playMenuConfirm();
+    if (devToast) {
+      devToast.textContent = already ? 'DEV MODE IS ON' : 'DEV MODE UNLOCKED';
+      devToast.classList.remove('hidden', 'show');
+      void devToast.offsetWidth;
+      devToast.classList.add('show');
+    }
+  }
+
   // While the intro is up it owns the keyboard (the engine must not see Enter/Space)
   function onKey(e) {
     if (phase === 'done') return;
     e.stopPropagation();
+    devLetter(e.key || '');
     if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
       e.preventDefault();
       if (phase === 'presents') showPrologue();

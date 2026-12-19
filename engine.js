@@ -235,6 +235,8 @@
   const victoryScreen = document.getElementById('victory-screen');
   const creditsCutscene = document.getElementById('credits-cutscene');
   const pauseScreen = document.getElementById('pause-screen');
+  const galleryScreen = document.getElementById('gallery-screen');
+  const devScreen = document.getElementById('dev-screen');
 
   const leaderboardList = document.getElementById('leaderboard-list');
 
@@ -286,6 +288,8 @@
   const btnModeCredits = document.getElementById('btn-mode-credits');
   const btnModeScores = document.getElementById('btn-mode-scores');
   const btnModeExit = document.getElementById('btn-mode-exit');
+  const btnModeGallery = document.getElementById('btn-mode-gallery');
+  const btnModeDev = document.getElementById('btn-mode-dev');
   const btnOptionsBack = document.getElementById('btn-options-back');
   const optDifficulty = document.getElementById('opt-difficulty');
   const optTime = document.getElementById('opt-time');
@@ -315,7 +319,6 @@
   const btnRematch = document.getElementById('btn-rematch');
   const btnChangeFighter = document.getElementById('btn-change-fighter');
   const victoryActionsDefault = document.getElementById('victory-actions-default');
-  const btnCreditsRematch = document.getElementById('btn-credits-rematch');
   const btnCreditsChange = document.getElementById('btn-credits-change');
   const btnFullscreen = document.getElementById('btn-fullscreen');
   const btnMute = document.getElementById('btn-mute');
@@ -332,6 +335,31 @@
   let shakeIntensity = 0;
   let roundNumber = 1;
   let arcadeStage = 1;
+  // ---- Dev Mode (typed on the PRESS START screen, see intro.js): test switches, kept on this device ----
+  const DEV_DEFAULTS = { oneHit: false, god: false, beastFull: false, rounds: 3, stage: 1, hitboxes: false, unlockAll: false };
+  let devOn = false;
+  let devOpts = Object.assign({}, DEV_DEFAULTS);
+  try {
+    devOn = localStorage.getItem('br_dev') === '1';
+    devOpts = Object.assign({}, DEV_DEFAULTS, JSON.parse(localStorage.getItem('br_dev_opts') || '{}'));
+  } catch {}
+  let arcadeDevRun = false;   // this Arcade run started with a dev switch on (no Hall of Champions record)
+  // never online: both players must run the same rules
+  function devLive() { return devOn && !onlineRole; }
+  function devCheats() {
+    return devLive() && (devOpts.oneHit || devOpts.god || devOpts.beastFull || devOpts.rounds !== 3 || devOpts.stage !== 1);
+  }
+  // rounds to win a match: best of 3 (dev: best of 1 / 3 / 5)
+  function winsNeeded() { return devLive() ? Math.ceil(devOpts.rounds / 2) : 2; }
+  // every hit's damage goes through here: one-hit K.O. for P1's hits, an invincible P1 (chip too)
+  function devHit(def, dmg, chip = false) {
+    if (devLive()) {
+      if (devOpts.god && def === p1) return def.health;
+      if (devOpts.oneHit && !chip && def === p2) return 0;
+    }
+    return Math.max(0, def.health - dmg);
+  }
+  window.BRDev = { get on() { return devOn; }, get unlockAll() { return devOn && devOpts.unlockAll; } };
   const ARCADE_FINAL = 10;   // 10-stage ladder: Stage 10 is the Final Boss (Vickey)
   let arcadeOpponents = [];
   let arcadeScore = 0;
@@ -742,7 +770,7 @@
       return;
     }
     if (PAD_FIGHT_MODES.includes(gameMode) || gameMode === 'POST_MATCH_BANNER') return;
-    if (['TITLE', 'ARCADE_INTRO', 'STORY', 'SELECT', 'STAGE_SELECT', 'VS', 'BOSS_VIDEO'].includes(gameMode)) {
+    if (['TITLE', 'ARCADE_INTRO', 'STORY', 'SELECT', 'STAGE_SELECT', 'VS', 'BOSS_VIDEO', 'GALLERY', 'DEV', 'SCORES'].includes(gameMode)) {
       handleMenuKey(code);
       return;
     }
@@ -824,7 +852,7 @@
     }
     // main menu: the arrows / Enter drive the highlighted plate (not the browser's own button focus,
     // which would fire a focused button a second time)
-    if (gameMode === 'MENU' && ['Enter', 'NumpadEnter', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) e.preventDefault();
+    if (['MENU', 'GALLERY', 'DEV', 'SCORES'].includes(gameMode) && ['Enter', 'NumpadEnter', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) e.preventDefault();
     keysHeld.add(code);
     handleMenuKey(code);
   });
@@ -850,6 +878,12 @@
       if (['Enter', 'ArrowUp', 'ArrowDown'].includes(k)) padNavigateDom(k, menuScreen);
     } else if (gameMode === 'BOSS_VIDEO' && bossVideoCanSkip && (code === 'Enter' || code === 'Space' || code === 'Escape')) {
       finishBossVideo();
+    } else if (gameMode === 'GALLERY' && window.Gallery) {
+      window.Gallery.key(code === 'Space' || code === 'NumpadEnter' ? 'Enter' : code);
+    } else if (gameMode === 'DEV') {
+      devKey(code === 'Space' || code === 'NumpadEnter' ? 'Enter' : code);
+    } else if (gameMode === 'SCORES') {
+      scoresKey(code === 'Space' || code === 'NumpadEnter' ? 'Enter' : code);
     }
   }
 
@@ -984,6 +1018,108 @@
   setTimeout(() => { try { OnlineManager.logPlayerVisit({ playerName, mode: 'visit' }); } catch {} }, 1500);
   btnScoresRefresh.addEventListener('click', loadLeaderboard);
   btnScoresBack.addEventListener('click', goToMenu);
+  // Hall of Champions: arrows scroll the list, left / right / Enter work the two plates, R refreshes
+  const hallList = document.getElementById('leaderboard-list');
+  function scoresKey(code) {
+    if (code === 'Escape') { goToMenu(); return; }
+    if (code === 'KeyR') { SoundFX.playMenuSelect(); loadLeaderboard(); return; }
+    if (code === 'ArrowUp' || code === 'ArrowDown') { hallList.scrollBy({ top: code === 'ArrowUp' ? -70 : 70, behavior: 'smooth' }); return; }
+    if (['Enter', 'ArrowLeft', 'ArrowRight'].includes(code)) padNavigateDom(code === 'ArrowLeft' ? 'ArrowUp' : code === 'ArrowRight' ? 'ArrowDown' : code, leaderboardScreen.querySelector('.hc-btns'));
+  }
+
+  // ---- Gallery (gallery.js draws and drives it; the engine only opens it and passes keys on) ----
+  if (btnModeGallery) btnModeGallery.addEventListener('click', () => {
+    if (!window.Gallery) return;
+    SoundFX.playMenuConfirm();
+    gameMode = 'GALLERY';
+    hudEl.classList.add('hidden');
+    showOnlyScreen(galleryScreen);
+    window.Gallery.open({
+      onBack: goToMenu,
+      musicOff: () => SoundFX.stopBGM(),
+      musicOn: () => { SoundFX.startBGM(); SoundFX.resumeCurrentBGM(); }
+    });
+  });
+
+  // ---- Dev Mode screen ----
+  const devList = document.getElementById('dev-list');
+  const DEV_ITEMS = [
+    { key: 'oneHit', label: 'ONE-HIT K.O. (YOUR HITS)', vals: [false, true] },
+    { key: 'god', label: 'INVINCIBLE PLAYER 1', vals: [false, true] },
+    { key: 'beastFull', label: 'BEAST GAUGE ALWAYS FULL', vals: [false, true] },
+    { key: 'rounds', label: 'ROUNDS PER MATCH', vals: [1, 3, 5], fmt: (v) => `BEST OF ${v}` },
+    { key: 'stage', label: 'ARCADE STARTS AT', vals: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], fmt: (v) => (v === ARCADE_FINAL ? 'FINAL BOSS' : `STAGE ${v}`) },
+    { key: 'hitboxes', label: 'SHOW HITBOXES', vals: [false, true] },
+    { key: 'unlockAll', label: 'UNLOCK ALL GALLERY', vals: [false, true] },
+    { act: 'arcade', label: 'START ARCADE NOW' },
+    { act: 'reset', label: 'RESET SWITCHES' },
+    { act: 'off', label: 'TURN OFF DEV MODE' },
+    { act: 'back', label: 'BACK' }
+  ];
+  function devValText(it) {
+    const v = devOpts[it.key];
+    return it.fmt ? it.fmt(v) : v ? 'ON' : 'OFF';
+  }
+  function saveDevOpts() {
+    try { localStorage.setItem('br_dev_opts', JSON.stringify(devOpts)); } catch {}
+  }
+  function renderDevList() {
+    devList.innerHTML = DEV_ITEMS.map((it, i) => it.key
+      ? `<button type="button" class="mm-btn mm-steel dv-item" data-i="${i}"><span class="mm-plate"></span><span class="mm-label">${it.label}</span><span class="dv-val${devOpts[it.key] !== DEV_DEFAULTS[it.key] ? ' dv-on' : ''}">&#9664; ${devValText(it)} &#9654;</span></button>`
+      : `<button type="button" class="mm-btn ${it.act === 'arcade' ? 'mm-hot' : 'mm-steel'} dv-item" data-i="${i}"><span class="mm-plate"></span><span class="mm-label">${it.label}</span></button>`).join('');
+    devList.querySelectorAll('.mm-btn').forEach((el) => el.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse' || padFocusEl === el) return;
+      padFocus(el);
+      SoundFX.playMenuSelect();
+    }));
+  }
+  function devChange(btn, d) {
+    const it = DEV_ITEMS[+btn.dataset.i];
+    if (!it || !it.key) return false;
+    const k = it.vals.indexOf(devOpts[it.key]);
+    devOpts[it.key] = it.vals[(k + d + it.vals.length) % it.vals.length];
+    saveDevOpts();
+    SoundFX.playMenuSelect();
+    const i = btn.dataset.i;
+    renderDevList();
+    padFocus(devList.querySelector(`[data-i="${i}"]`));
+    return true;
+  }
+  devList.addEventListener('click', (e) => {
+    const btn = e.target.closest('.dv-item');
+    if (!btn) return;
+    const it = DEV_ITEMS[+btn.dataset.i];
+    if (it.key) { devChange(btn, 1); return; }
+    if (it.act === 'arcade') btnModeArcade.click();
+    else if (it.act === 'reset') { devOpts = Object.assign({}, DEV_DEFAULTS); saveDevOpts(); SoundFX.playMenuConfirm(); renderDevList(); padFocus(devList.querySelector('.mm-btn')); }
+    else if (it.act === 'off') {
+      devOn = false;
+      try { localStorage.removeItem('br_dev'); } catch {}
+      refreshDevMenu();
+      goToMenu();
+    } else goToMenu();
+  });
+  function devKey(code) {
+    if (code === 'Escape') { goToMenu(); return; }
+    if ((code === 'ArrowLeft' || code === 'ArrowRight') && padFocusEl && devList.contains(padFocusEl)) { devChange(padFocusEl, code === 'ArrowRight' ? 1 : -1); return; }
+    if (['Enter', 'ArrowUp', 'ArrowDown'].includes(code)) padNavigateDom(code, devList);
+  }
+  function refreshDevMenu() {
+    if (btnModeDev) btnModeDev.classList.toggle('hidden', !devOn);
+  }
+  refreshDevMenu();
+  window.addEventListener('br-dev-unlocked', () => {
+    devOn = true;
+    refreshDevMenu();
+  });
+  if (btnModeDev) btnModeDev.addEventListener('click', () => {
+    SoundFX.playMenuConfirm();
+    gameMode = 'DEV';
+    hudEl.classList.add('hidden');
+    renderDevList();
+    showOnlyScreen(devScreen);
+    padFocus(devList.querySelector('.mm-btn'));
+  });
 
   btnStoryContinue.addEventListener('click', continueFromStory);
   btnStoryMenu.addEventListener('click', goToMenu);
@@ -1162,17 +1298,10 @@
     else if (practiceMode) startPracticeSelect();
     else goToMenu();
   });
-  btnCreditsRematch.addEventListener('click', () => {
-    SoundFX.playMenuConfirm();
-    if (standaloneCredits) goToMenu();
-    else if (championPending) openChampionEntry(() => startArcadeLadder(p1.data));   // the record first
-    else startArcadeLadder(p1.data);
-  });
+  // (only the Credits from the main menu have a BACK button: an Arcade clear rolls them to the end card)
   btnCreditsChange.addEventListener('click', () => {
     SoundFX.playMenuSelect();
-    if (standaloneCredits) goToMenu();
-    else if (championPending) openChampionEntry(() => goToSelect());
-    else goToSelect();
+    goToMenu();
   });
   function exitDesktopApp() {
     SoundFX.playMenuConfirm();
@@ -1843,8 +1972,10 @@
       stageSelectScreen,
       victoryScreen,
       creditsCutscene,
-      pauseScreen
-    ].forEach((el) => el.classList.add('hidden'));
+      pauseScreen,
+      galleryScreen,
+      devScreen
+    ].forEach((el) => el && el.classList.add('hidden'));
     if (screen) screen.classList.remove('hidden');
     if (creditsEndingVideo) {
       if (screen === creditsCutscene) {
@@ -2005,6 +2136,7 @@
   // Credits roll once; when it ends, the "Thanks for playing" card fades in and stays
   const creditsRollEl = document.getElementById('credits-roll');
   const creditsThanksEl = document.getElementById('credits-thanks');
+  const creditsActions = creditsCutscene.querySelector('.credits-actions');
   function restartCreditsRoll() {
     preloadEndCard();
     if (creditsThanksEl) creditsThanksEl.classList.add('hidden');
@@ -2018,9 +2150,8 @@
     creditsRollEl.addEventListener('animationend', () => {
       creditsRollEl.style.visibility = 'hidden';
       if (creditsCutscene.classList.contains('hidden')) return;
-      // an Arcade clear: the score tally and name entry for the Hall of Champions, then the end card
-      if (championPending && !standaloneCredits) openChampionEntry(showEndCard);
-      else showEndCard();
+      // (an Arcade clear already took the name for the Hall of Champions before the roll)
+      showEndCard();
     });
   }
 
@@ -2072,8 +2203,7 @@
     standaloneCredits = true;
     gameMode = 'CREDITS';
     document.getElementById('credits-winner-title').textContent = 'CREDITS';
-    btnCreditsRematch.textContent = 'MAIN MENU';
-    btnCreditsChange.textContent = 'BACK';
+    creditsActions.classList.remove('hidden');
     restartCreditsRoll();
     hudEl.classList.add('hidden');
     showOnlyScreen(creditsCutscene);
@@ -2084,6 +2214,7 @@
     gameMode = 'SCORES';
     hudEl.classList.add('hidden');
     showOnlyScreen(leaderboardScreen);
+    padFocus(btnScoresBack);
     await loadLeaderboard();
   }
 
@@ -2135,7 +2266,7 @@
     if (!c || !champEntry) { if (after) after(); return; }
     champAfter = after;
     champSaving = false;
-    gameMode = 'CHAMPION_ENTRY';
+    if (gameMode !== 'VICTORY_CUTSCENE') gameMode = 'CHAMPION_ENTRY';
     document.getElementById('champ-meta').innerHTML =
       `<span>${escapeHtml(c.fighterName)}</span><span class="diff-${c.difficulty}">${c.difficulty.toUpperCase()}</span><span>CLEAR ${escapeHtml(c.clearTime)}</span>`;
     document.getElementById('champ-tally').innerHTML =
@@ -2228,7 +2359,10 @@
     gameMode = 'BOSS_VIDEO';
     bossVideoDone = onDone;
     bossVideoCanSkip = false;
-    setTimeout(() => { bossVideoCanSkip = true; }, 1000);   // a mashed attack button can't skip it at once
+    // the Final Boss reveal always plays to the end (Dev Mode can skip it, after a short guard)
+    const skippable = devLive();
+    if (btnSkipBossVideo) btnSkipBossVideo.classList.toggle('hidden', !skippable);
+    if (skippable) setTimeout(() => { bossVideoCanSkip = true; }, 1000);
     hudEl.classList.add('hidden');
     SoundFX.stopBGM();   // silence the music under the video (the boss theme starts with the fight)
     bossVideoScreen.classList.remove('hidden');
@@ -2258,7 +2392,7 @@
     bossVideo.addEventListener('ended', finishBossVideo);
     bossVideo.addEventListener('error', finishBossVideo);
   }
-  if (btnSkipBossVideo) btnSkipBossVideo.addEventListener('click', (e) => { e.stopPropagation(); finishBossVideo(); });
+  if (btnSkipBossVideo) btnSkipBossVideo.addEventListener('click', (e) => { e.stopPropagation(); if (bossVideoCanSkip) finishBossVideo(); });
   if (bossVideoScreen) {
     // taps on the video only wake sound / playback; the SKIP button skips
     bossVideoScreen.addEventListener('pointerdown', (e) => {
@@ -2793,11 +2927,15 @@
     if (arcadePreparedFor !== playerFighter) buildArcadeLadder(playerFighter);
     arcadePreparedFor = null;
     arcadeStage = 1;
+    arcadeDevRun = devCheats();
+    if (devLive() && devOpts.stage > 1) arcadeStage = Math.min(ARCADE_FINAL, devOpts.stage);
     const totalStages = stageCount();
     const exclude = typeof firstStageIdx === 'number' ? firstStageIdx : -1;
     stageDeck = shuffleArray(Array.from({ length: totalStages }, (_, i) => i).filter((i) => i !== exclude));
     nextStageIdx = typeof firstStageIdx === 'number' ? firstStageIdx : null;
-    startMatch(playerFighter, arcadeOpponents[0]);
+    const go = () => startMatch(playerFighter, arcadeOpponents[arcadeStage - 1]);
+    if (arcadeStage === ARCADE_FINAL) playBossVideo(go);
+    else go();
   }
 
   function buildArcadeLadder(playerFighter) {
@@ -4413,7 +4551,7 @@
 
   function applyTransformKnockback(fighter, opponent) {
     const dir = opponent.x >= fighter.x ? 1 : -1;
-    opponent.health = Math.max(0, opponent.health - 6);
+    opponent.health = devHit(opponent, 6, true);
     // Beast eruption: ~10x the old shove - the victim is launched clear across the arena
     // (low air drag while launched; the camera zooms out to keep both fighters framed)
     opponent.vx = dir * 52;
@@ -4935,7 +5073,7 @@
       defender.vx = 0;
       defender.blockRecoil = 10;
       defender.guardSlide = dir * 5;
-      defender.health = Math.max(0, defender.health - chip);
+      defender.health = devHit(defender, chip, true);
       defender.beastGauge = Math.min(100, defender.beastGauge + 4.5);
       if (!simResimulating) {
         SoundFX.playBlock();
@@ -4947,7 +5085,7 @@
       dmg = comboScaled(owner, defender, dmg);
       rumbleFor(defender, 'launch');
       rumbleFor(owner, 'landHeavy');
-      defender.health = Math.max(0, defender.health - dmg);
+      defender.health = devHit(defender, dmg);
       defender.noGravity = false;
       defender.state = 'knockdown';
       defender.knockdownFrames = 70;
@@ -5067,7 +5205,7 @@
       defender.vx = 0;
       defender.blockRecoil = 12;
       defender.guardSlide = dir * 9;
-      defender.health = Math.max(0, defender.health - chip);
+      defender.health = devHit(defender, chip, true);
       defender.beastGauge = Math.min(100, defender.beastGauge + 4.5);
       if (!simResimulating) {
         SoundFX.playBlock();
@@ -5079,7 +5217,7 @@
       dmg = comboScaled(owner, defender, dmg);
       rumbleFor(defender, 'launch');
       rumbleFor(owner, 'landHeavy');
-      defender.health = Math.max(0, defender.health - dmg);
+      defender.health = devHit(defender, dmg);
       defender.noGravity = false;
       defender.state = 'knockdown';
       defender.knockdownFrames = 78;
@@ -5259,7 +5397,7 @@
       defender.state = 'block';
       defender.vx = 0;
       const chipDmg = Math.max(1, Math.round(spec.damage * 0.25));
-      defender.health = Math.max(0, defender.health - chipDmg);
+      defender.health = devHit(defender, chipDmg, true);
       defender.beastGauge = Math.min(100, defender.beastGauge + 4.5);
       defender.blockRecoil = 8;
       attacker.beastGauge = Math.min(100, attacker.beastGauge + 0.5);
@@ -5301,7 +5439,7 @@
       }
     } else {
       spec = Object.assign({}, spec, { damage: comboScaled(attacker, defender, spec.damage) });
-      defender.health = Math.max(0, defender.health - spec.damage);
+      defender.health = devHit(defender, spec.damage);
       defender.noGravity = false;
       defender.state = 'hitstun';
       defender.hitstunFrames = spec.hitstun;
@@ -5705,8 +5843,8 @@
 
   function finishVersusRound() {
     gameMode = 'POST_MATCH_BANNER';
-    if (p1.roundsWon >= 2 || p2.roundsWon >= 2) {
-      const w = p1.roundsWon >= 2 ? p1 : p2;
+    if (p1.roundsWon >= winsNeeded() || p2.roundsWon >= winsNeeded()) {
+      const w = p1.roundsWon >= winsNeeded() ? p1 : p2;
       const l = w === p1 ? p2 : p1;
       const tag = w === p1 ? 'PLAYER 1' : 'PLAYER 2';
       showBanner(`${tag} WINS!`, `${w.data.name.toUpperCase()} TAKES THE MATCH`, 240);
@@ -5731,8 +5869,8 @@
 
   function finishOnlineRound() {
     gameMode = 'POST_MATCH_BANNER';
-    if (p1.roundsWon >= 2 || p2.roundsWon >= 2) {
-      const w = p1.roundsWon >= 2 ? p1 : p2;
+    if (p1.roundsWon >= winsNeeded() || p2.roundsWon >= winsNeeded()) {
+      const w = p1.roundsWon >= winsNeeded() ? p1 : p2;
       const l = w === p1 ? p2 : p1;
       const iWon = (onlineRole === 'host' && w === p1) || (onlineRole === 'guest' && w === p2);
       showBanner(iWon ? 'YOU WIN!' : 'YOU LOSE!', `${w.data.name.toUpperCase()} TAKES THE MATCH`, 240);
@@ -5801,8 +5939,8 @@
       };
       return;
     }
-    if (p1.roundsWon >= 2 || p2.roundsWon >= 2) {
-      const p1Won = p1.roundsWon >= 2;
+    if (p1.roundsWon >= winsNeeded() || p2.roundsWon >= winsNeeded()) {
+      const p1Won = p1.roundsWon >= winsNeeded();
 
       if (p1Won) {
         if (!runTally) runTally = freshTally();
@@ -5857,6 +5995,10 @@
           };
           liveMatchScore = score;
         }
+        // the story is beaten: unlocks the Final Boss movie in the Gallery
+        try { localStorage.setItem('br_story_cleared', '1'); } catch {}
+        // a run with dev switches on is not a real clear: no Hall of Champions record
+        if (arcadeDevRun) championPending = null;
         gameMode = 'POST_MATCH_BANNER';
         showBanner('YOU WIN!', 'TOURNAMENT CHAMPION!', 240);
         SoundFX.playWin();
@@ -5864,8 +6006,7 @@
           SoundFX.stopBossBGM();
           hudEl.classList.add('hidden');
           standaloneCredits = false;
-          btnCreditsRematch.textContent = 'REMATCH';
-          btnCreditsChange.textContent = 'CHANGE FIGHTER';
+          creditsActions.classList.add('hidden');
           gameMode = 'VICTORY_CUTSCENE';
           p1.x = 265;
           p1.y = STAGE.groundY;
@@ -5873,8 +6014,15 @@
           p1.state = 'victory';
           document.getElementById('credits-winner-title').textContent =
             `${p1.data.name.toUpperCase()} WINS!`;
-          restartCreditsRoll();
-          showOnlyScreen(creditsCutscene);
+          const rollCredits = () => {
+            restartCreditsRoll();
+            showOnlyScreen(creditsCutscene);
+          };
+          // the name for the Hall of Champions comes first, over the victory scene; then the credits roll
+          if (championPending) {
+            showOnlyScreen(null);
+            openChampionEntry(rollCredits);
+          } else rollCredits();
         };
       } else {
         // Arcade loss: do not store unfinished run on scoreboard; REMATCH from here is a continue
@@ -6113,7 +6261,7 @@
   }
 
   function drawDebugBoxes() {
-    if (!debugBoxes || !p1 || !p2) return;
+    if ((!debugBoxes && !(devLive() && devOpts.hitboxes)) || !p1 || !p2) return;
     [p1, p2].forEach((f) => {
       const push = getPushbox(f);
       const hurt = getHurtbox(f);
@@ -6386,7 +6534,10 @@
 
     if (cache.roundsWon !== f.roundsWon) {
       cache.roundsWon = f.roundsWon;
-      const pips = document.getElementById(`${prefix}-rounds`).children;
+      const pipBox = document.getElementById(`${prefix}-rounds`);
+      while (pipBox.children.length < winsNeeded()) pipBox.appendChild(Object.assign(document.createElement('span'), { className: 'pip' }));
+      while (pipBox.children.length > winsNeeded()) pipBox.lastElementChild.remove();
+      const pips = pipBox.children;
       for (let i = 0; i < pips.length; i++) {
         pips[i].classList.toggle('won', i < f.roundsWon);
       }
@@ -6994,7 +7145,7 @@
         else if (f.state === 'ko' && pv.state !== 'ko') {
           S3.react('ko', f.x);
           // the final blow of the match (a fighter has just reached 2 rounds): stage animals roar
-          if (!practiceMode && (p1.roundsWon >= 2 || p2.roundsWon >= 2)) S3.react('matchKO', f.x);
+          if (!practiceMode && (p1.roundsWon >= winsNeeded() || p2.roundsWon >= winsNeeded())) S3.react('matchKO', f.x);
         }
         if ((f.state === 'transform' && pv.state !== 'transform') || (f.isBeast && !pv.beast && pv.state !== 'transform')) S3.react('beast', f.x);
         f.s3Prev = { state: f.state, beast: !!f.isBeast };
@@ -7055,6 +7206,8 @@
               if (roundTimer === 0) handleTimeOver();
             }
           }
+          // Dev Mode: P1's Beast gauge never runs dry
+          if (gameMode === 'FIGHT' && p1 && devLive() && devOpts.beastFull) p1.beastGauge = 100;
           updateGroundWave(p1, p2);
           updateGroundWave(p2, p1);
           if (fighterFreeze > 0) {
