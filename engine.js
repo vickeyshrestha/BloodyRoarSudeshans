@@ -3134,8 +3134,8 @@
       f.finDash = f.facing * Math.max(0, Math.min(18, (Math.abs(opponent.x - f.x) - cfg.reachDash) / cfg.su));
       f.drillInvuln = cfg.su + 4;
       f.finLand = 0;
-      // explosive shout
-      SoundFX.playAttackVoice(f.data.id, false, true);
+      // explosive shout (Vickey: his own Rising Dragon cry)
+      if (!(f.data.id === 'vickey' && SoundFX.playClip('vickey_shoryu', 1.1))) SoundFX.playAttackVoice(f.data.id, false, true);
       SoundFX.playFinisher('impact');
       spawnFloatingText(f.x, f.y - 210, cfg.name, cfg.color);
       return;
@@ -3525,6 +3525,7 @@
           // one rotation: a diagonal spring up-and-forward, whoosh, kiai, ring of wind; re-arm
           f.vy = cfg.climbVy[seg];
           SoundFX.playFinisher('spin');
+          if (f.data.id === 'vickey') SoundFX.playClip(seg === 2 ? 'vickey_tatsu_kick3' : 'vickey_tatsu_kick12', 1.1);
           f.hasHitThisAttack = false;
         }
         if (!f.hasHitThisAttack) {
@@ -3544,6 +3545,7 @@
         if (rel === cfg.kickAt) {
           f.finSeg = 3; f.vy = 0; f.vx = f.facing * 3;
           SoundFX.playFinisher('spin');
+          if (f.data.id === 'vickey') SoundFX.playClip('vickey_tatsu_final', 1.1);
           shockwaves.push({ x: f.x + f.facing * 80, y: f.y - 130, r: 18, maxR: 110, color: '#e8fbff', alpha: 0.35 });
           f.hasHitThisAttack = false;
         }
@@ -3931,8 +3933,9 @@
       const S3 = window.Stage3D;
       const fi = f === p1 ? 0 : 1;
       if (blaze && fr === 1) {
-        // the fist ignites: flame roar, fire coiling round him
+        // the fist ignites: flame roar + his battle cry, fire coiling round him
         SoundFX.playFinisher('ignite');
+        SoundFX.playClip('beemal_blaze', 1);
         if (S3 && S3.isActive() && S3.fireFx && !simResimulating) S3.fireFx('pillar', fi, 0, 0, (cfg.su + cfg.act + 10) / 80);
       }
       if (fr < cfg.su) {

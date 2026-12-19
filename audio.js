@@ -23,7 +23,7 @@ const SoundFX = (() => {
   // loop point is never a gap or a hard cut. A small pool of reusable <audio> elements is unlocked on the
   // first tap / key (iOS only lets an element play programmatically once it has played from a gesture).
   // Where .volume is read-only (iOS) fades can't run: those loop natively (loop = true) and switch cleanly.
-  const MUSIC_V = '20261218a';
+  const MUSIC_V = '20261219a';
   const MUSIC_VOL = 0.42;
   const LOOP_XFADE = 3.2;      // s of overlap where the end of a pass melts into the next
   const SWITCH_OUT = 0.9;      // s fade-out of the old track on a screen / stage change
@@ -169,7 +169,13 @@ const SoundFX = (() => {
     block: 'assets/sfx/block.mp3',
     sunmaya_death: 'assets/sfx/sunmaya_death.mp3',
     fall: 'assets/sfx/fall_impact.mp3',
-    sarin_gun: 'assets/sfx/sarin_gunshot.mp3'
+    beemal_blaze: 'assets/sfx/beemal_blaze_voice.wav',
+    sarin_gun: 'assets/sfx/sarin_gunshot.mp3',
+    vickey_tatsu_kick12: 'assets/sfx/vickey_tatsu_kick12.wav',
+    vickey_tatsu_kick3: 'assets/sfx/vickey_tatsu_kick3.wav',
+    vickey_tatsu_final: 'assets/sfx/vickey_tatsu_final.wav',
+    vickey_shoryu: 'assets/sfx/vickey_shoryu_voice.wav',
+    vickey_death: 'assets/sfx/vickey_ko_voice.wav'
   };
   // Fighters whose synthesized kiai / grunts are pitched up to a female register
   const FEMALE_VOICES = new Set(['sunmaya', 'anita', 'ayasha']);   // (their KO also plays the female death cry)
@@ -978,7 +984,7 @@ const SoundFX = (() => {
     // KO call only on a real knockout; a time-over just gets the low impact thud
     playKO(voice = true, loserId = '') {
       // the knocked-out fighter's death cry: her own for Sunmaya, otherwise one of two at random
-      if (!muted && voice && !(FEMALE_VOICES.has(loserId) && playSample('sunmaya_death', 1.15))) {
+      if (!muted && voice && !(FEMALE_VOICES.has(loserId) && playSample('sunmaya_death', 1.15)) && !(loserId === 'vickey' && playSample('vickey_death', 1.15))) {
         playSample(Math.random() < 0.5 ? 'death' : 'death2', 1.1);
       }
       if (!muted && (!voice || playSample('ko', 1.25))) {
