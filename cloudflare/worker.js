@@ -10,7 +10,7 @@ import SIZES from './sizes.json';   // replaced with the real video sizes by dep
 // everyone a "temporarily at capacity" page instead. Every other file stays a plain (free) static asset.
 // ---------------------------------------------------------------------------------------------------
 const COOKIE = 'sr_invite';
-const SITE = 'https://sudeshans-roar-official.pages.dev';
+const SITE = 'https://vickey-entertainment.pages.dev';
 
 async function tokenFor(code) {
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('sudeshans-roar:' + code.trim().toLowerCase()));
@@ -57,7 +57,7 @@ background:linear-gradient(135deg,#e8432f,#d4301f 45%,#7a0f12);box-shadow:0 8px 
 .err{color:#ff8a73}
 </style></head><body><main class="card">
 <p class="k">Sudeshans Roar · Browser edition</p><h1>${title}</h1>${body}
-<a class="btn" href="${SITE}/#download">Download the game</a>
+<a class="btn" href="${SITE}/sudeshans-roar/#download">Download the game</a>
 </main></body></html>`;
   const h = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' };
   if (busy) h['Retry-After'] = '1800';
