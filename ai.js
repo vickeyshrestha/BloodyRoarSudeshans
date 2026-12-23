@@ -238,7 +238,23 @@
     // ---- Beast Mode: save the gauge for a strategic moment ----
     // Urges are per second and add up; transforming point-blank launches the opponent across
     // the arena, so it doubles as a combo breaker when the player is pressing in close.
-    if (!cpu.isBeast && cpu.beastGauge >= 50 && grounded && !busy) {
+    // ---- no beast form (Morvayne): the gauge buys the Crimson Bite (close) or the Mist Step ----
+    if (cpu.data.noBeast && grounded && !busy && typeof BEAST_FINISHERS !== 'undefined') {
+      const B = BEAST_FINISHERS.bite, M = BEAST_FINISHERS.mist;
+      const pressed = isAttack(player.state) || cpu.state === 'block' || m.streak >= 1;
+      const biteable = player.state !== 'knockdown' && player.state !== 'ko' && player.y >= STAGE.groundY - 2;
+      let urge = 0, act = null;
+      if (cpu.beastGauge >= B.cost && dist < B.reach && biteable) {
+        urge = 0.8 + (pressed ? 1.6 : 0) + (hpFrac < 0.5 ? 0.8 : 0); act = 'bite';
+      } else if (cpu.beastGauge >= M.cost) {
+        if (player.pwActive) urge = 3.0;                       // vanish through a projectile
+        else if (dist < 140 && pressed && hpFrac < 0.6) urge = 1.2;
+        else if (dist > 320) urge = 0.25;                       // close the gap from behind
+        act = 'mist';
+      }
+      if (act && Math.random() < (urge * T.beastIQ) / (window.GAME_SIM_HZ || SIM_HZ)) { out.transform = true; return out; }
+    }
+    if (!cpu.data.noBeast && !cpu.isBeast && cpu.beastGauge >= 50 && grounded && !busy) {
       const pHp = player.health / Math.max(1, player.maxHealth || 100);
       const close = dist < 160;
       const pressed = isAttack(player.state) || cpu.state === 'block' || m.streak >= 1;

@@ -1179,7 +1179,11 @@
     moonflip: 'Rising somersault anti-air: 4 kicks on the way up.',
     fdive: 'Leap and dive onto the chest: 9 stomping kicks down to the floor.',
     maxfalcon: 'Ricochet across the screen through them: 7 rushes, the last a heavy punch.',
-    drill: 'Rockets up, hangs, then a spinning diagonal Drill Talon dive.'
+    drill: 'Rockets up, hangs, then a spinning diagonal Drill Talon dive.',
+    bbolt: 'Steps back, gathers his blood and hurls a crimson bolt.',
+    ndive: 'Flies cape-first across the stage at chest height: one heavy hit.',
+    mist: 'Dissolves into mist and re-forms behind the opponent. Untouchable while it lasts.',
+    bite: 'Up close: an unblockable grab that bites 3 times, draining their health into his.'
   };
   const pauseList = document.getElementById('pause-list');
   const pauseMoves = document.getElementById('pause-moves');
@@ -1230,9 +1234,19 @@
     const humanRows = chainRows(d.humanChain, null) ||
       '<div class="pm-desc">No special chain in human form. Transform with X to unleash the beast finishers.</div>';
     const beastRows = d.drillTalon ? chainRows(null, 'drill') : chainRows(d.beastChain, d.beastChain ? null : d.beastFinisher);
+    if (d.noBeast) {
+      // no beast form: X spends the gauge on his blood arts instead
+      basics[6] = moveRow(d.gaugeName || 'Gauge', K('X'), 'Spends the gauge: Mist Step (a quarter), or the Crimson Bite up close (half).', true);
+    }
+    const artsRows = d.noBeast
+      ? moveRow(moveName('mist'), `${K('X')} <span class="pm-chip">1/4 GAUGE</span>`, MOVE_INFO.mist) +
+        moveRow(moveName('bite'), `${K('X')} <span class="pm-chip">CLOSE &bull; 1/2 GAUGE</span>`, MOVE_INFO.bite)
+      : null;
     pmBody.innerHTML =
-      `<section class="pm-sec"><h3>HUMAN &mdash; ${esc(d.name.toUpperCase())}</h3>${humanRows}</section>` +
-      `<section class="pm-sec"><h3>BEAST &mdash; ${esc((d.beastName || 'BEAST').toUpperCase())}</h3>${beastRows || '<div class="pm-desc">No beast finisher.</div>'}</section>` +
+      `<section class="pm-sec"><h3>${d.noBeast ? esc(d.beastName.toUpperCase()) : 'HUMAN'} &mdash; ${esc(d.name.toUpperCase())}</h3>${humanRows}</section>` +
+      (d.noBeast
+        ? `<section class="pm-sec"><h3>${esc((d.gaugeName || '').toUpperCase())} &mdash; NO BEAST FORM</h3>${artsRows}</section>`
+        : `<section class="pm-sec"><h3>BEAST &mdash; ${esc((d.beastName || 'BEAST').toUpperCase())}</h3>${beastRows || '<div class="pm-desc">No beast finisher.</div>'}</section>`) +
       `<div class="pm-note">COMBO RULES: the first two strikes must connect (hit or blocked) while standing &mdash; crouching strikes and whiffs do not count. Press the third within 2 seconds. ${K('A')} = punch, ${K('S')} = kick.</div>` +
       `<section class="pm-sec wide"><h3 class="steel">CONTROLS</h3></section>` +
       `<section class="pm-sec">${basics.slice(0, 4).join('')}</section>` +
@@ -1739,12 +1753,13 @@
     R.ring.classList.toggle('empty', !f);
     if (!f) { R.name.textContent = ''; R.beast.textContent = ''; return; }
     csRingBg(ctx, W, H, f);
-    const img = getFighterSprite(f.id, true, '') || getFighterSprite(f.id, true, '_walk');
-    if (img && f.beastSheet) {
+    // (a fighter without a beast form shows his own idle)
+    const img = f.noBeast ? getFighterSprite(f.id, false, '') : getFighterSprite(f.id, true, '') || getFighterSprite(f.id, true, '_walk');
+    if (img && (f.beastSheet || f.noBeast)) {
       // live idle: fit the drawn body (plus the hover and the wingspan of the fliers) in the circle
       const a = createFighterState(f, 0, side === 2 ? -1 : 1, false);
-      a.isBeast = true; a.state = 'idle'; a.stateFrame = 0; a.animOffset = side;
-      const hgt = 260 * (f.stats.scale || 1) * (f.beastScale || 1.06);
+      a.isBeast = !f.noBeast; a.state = 'idle'; a.stateFrame = 0; a.animOffset = side;
+      const hgt = 260 * (f.stats.scale || 1) * (f.noBeast ? 1 : f.beastScale || 1.06);
       const flier = !!(f.drillTalon || f.hoverBeast);
       const aspect = (img.naturalWidth || 1) / (img.naturalHeight || 1);
       R.animK = Math.min((H * 0.74) / (hgt + (flier ? 55 : 0)), (W * 0.84) / (hgt * aspect));
@@ -1761,14 +1776,14 @@
       ctx.drawImage(img, (W - dw) / 2, H * 0.9 - dh, dw, dh);
       ctx.restore();
     } else {
-      drawPortrait(R.cv, f, true);
-      redrawOnLoad(`${f.id}_beast`, () => { if (R.shown === f) { R.shown = null; csDrawRing(side, f); } });
+      drawPortrait(R.cv, f, !f.noBeast);
+      redrawOnLoad(`${f.id}_${f.noBeast ? 'human' : 'beast'}`, () => { if (R.shown === f) { R.shown = null; csDrawRing(side, f); } });
     }
     R.cv.classList.remove('cs-swap');
     void R.cv.offsetWidth;
     R.cv.classList.add('cs-swap');
     R.name.textContent = f.name;
-    R.beast.textContent = f.beastName;
+    R.beast.textContent = f.noBeast ? (f.gaugeName || '') : f.beastName;
   }
 
   function csSetLock(side, on) {
@@ -1811,7 +1826,7 @@
     });
     const f = FIGHTERS[selectedIndex];
     selName.textContent = f.name;
-    selBeast.textContent = `Beast: ${f.beastName}`;
+    selBeast.textContent = beastTag(f);
     selDesc.textContent = f.desc;
     // rings: left = 1P (cursor, or the locked pick), right = 2P / CPU
     if (p2Phase) {
@@ -3031,12 +3046,12 @@
       if (practiceMode) vsStageBadge.textContent = `PRACTICE • ${stageName(currentStageIdx)}`;
     }
     document.getElementById('vs-p1-name').textContent = (versusMode ? 'P1 ' : '') + f1Data.name.toUpperCase();
-    document.getElementById('vs-p1-beast').textContent = `BEAST: ${f1Data.beastName.toUpperCase()}`;
+    document.getElementById('vs-p1-beast').textContent = beastTag(f1Data).toUpperCase();
     document.getElementById('vs-p2-name').textContent =
       versusMode ? `P2 ${f2Data.name.toUpperCase()}`
       : practiceMode ? `CPU DUMMY: ${f2Data.name.toUpperCase()}`
       : arcadeStage === ARCADE_FINAL ? `BOSS: ${f2Data.name.toUpperCase()}` : f2Data.name.toUpperCase();
-    document.getElementById('vs-p2-beast').textContent = `BEAST: ${f2Data.beastName.toUpperCase()}`;
+    document.getElementById('vs-p2-beast').textContent = beastTag(f2Data).toUpperCase();
     const vsP1Canvas = document.getElementById('vs-p1-canvas');
     const vsP2Canvas = document.getElementById('vs-p2-canvas');
     drawPortrait(vsP1Canvas, f1Data, false);
@@ -3276,6 +3291,25 @@
       if (!(f.data.id === 'vickey' && SoundFX.playClip('vickey_shoryu', 1.1))) SoundFX.playAttackVoice(f.data.id, false, true);
       SoundFX.playFinisher('impact');
       spawnFloatingText(f.x, f.y - 210, cfg.name, cfg.color);
+      return;
+    }
+    if (kind === 'bbolt' || kind === 'ndive' || kind === 'mist' || kind === 'bite') {
+      // Morvayne's blood arts: phase-driven in updateFinisher (zPhase / zT)
+      f.vx = 0;
+      f.finDash = 0;
+      f.zPhase = kind === 'ndive' ? 'coil' : kind === 'mist' ? 'vanish' : kind === 'bite' ? 'lunge' : 'cast';
+      f.zT = 0;
+      if (kind === 'mist') f.drillInvuln = cfg.vanish + cfg.gone + cfg.form;
+      if (!simResimulating) {
+        if (kind === 'mist') {
+          SoundFX.playFinisher('whiff');
+          shockwaves.push({ x: f.x, y: f.y - 120, r: 10, maxR: 90, color: cfg.color, alpha: 0.7 });
+        } else {
+          SoundFX.playFinisher(kind === 'bite' ? 'whiff' : 'spin');
+          SoundFX.playAttackVoice(f.data.id, true, true);
+        }
+        spawnFloatingText(f.x, f.y - 210, cfg.name, cfg.color);
+      }
       return;
     }
     if (kind === 'slam') {
@@ -3826,6 +3860,152 @@
         }
       }
       if (fr > 220) endFinisher(f);
+      return;
+    }
+    if (kind === 'bbolt') {
+      // Blood Bolt (Morvayne): step back, gather blood between the palms, thrust - the bolt flies
+      const fr = f.stateFrame;
+      const live = !simResimulating;
+      if (fr === 1) f.facing = opponent.x >= f.x ? 1 : -1;
+      if (!projectileStepBack(f, cfg, fr)) f.vx *= 0.5;
+      const s = getFighterScale(f);
+      if (fr >= cfg.prep && fr < cfg.thrust && fr % 4 === 0 && live) {
+        spawnHitSparks(f.x + f.facing * 30 * s, f.y - 150 * s, fr % 8 ? '#ff2e4c' : '#5a0010', 3);
+      }
+      if (fr === cfg.thrust && live) {
+        SoundFX.playFinisher('fireblast');
+        shakeFrames = Math.max(shakeFrames, 6);
+        shakeIntensity = Math.max(shakeIntensity, 3);
+      }
+      if (fr === cfg.fireAt) {
+        f.pwActive = 1;
+        f.pwKind = 'bbolt';
+        f.pwPhase = 0;
+        f.pwT = 0;
+        f.pwDir = f.facing;
+        f.pwX = f.x + f.facing * cfg.ballX * s;
+      }
+      if (fr > cfg.fireAt && fr < cfg.recoil) f.vx = -f.facing * 1.2;
+      if (fr >= cfg.total) endFinisher(f);
+      return;
+    }
+    if (kind === 'ndive') {
+      // Night Dive (Morvayne): coil -> fly flat out at chest height -> one heavy hit -> land
+      f.zT++;
+      const ph = f.zPhase;
+      if (ph === 'coil') {
+        f.vx = 0;
+        if (f.zT >= cfg.su) {
+          f.zPhase = 'fly'; f.zT = 0;
+          f.facing = opponent.x >= f.x ? 1 : -1;
+          if (!simResimulating) { spawnDust(f.x, STAGE.groundY); spawnDust(f.x - f.facing * 26, STAGE.groundY); SoundFX.playFinisher('spin'); }
+        }
+      } else if (ph === 'fly') {
+        f.vx = f.facing * cfg.dash;
+        if (!simResimulating && f.zT % 4 === 0) spawnHitSparks(f.x - f.facing * 50, f.y - 150, '#5a0010', 2);
+        checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+        const atWall = f.x <= STAGE.leftBound + 30 || f.x >= STAGE.rightBound - 30;
+        if (f.hasHitThisAttack) { f.finHits++; f.zPhase = 'hit'; f.zT = 0; f.vx = f.facing * 4; }
+        else if (f.zT >= cfg.act || atWall) { f.zPhase = 'land'; f.zT = 0; }
+      } else if (ph === 'hit') {
+        f.vx *= 0.8;
+        if (f.zT >= 8) { f.zPhase = 'land'; f.zT = 0; }
+      } else {
+        f.vx *= 0.8;
+        if (f.zT === 1 && !simResimulating) spawnDust(f.x + f.facing * 20, STAGE.groundY);
+        if (f.zT >= cfg.rec) endFinisher(f);
+      }
+      if (f.stateFrame > 120) endFinisher(f);
+      return;
+    }
+    if (kind === 'mist') {
+      // Mist Step (Morvayne): dissolve -> gone (re-placed behind the opponent) -> re-form
+      f.zT++;
+      f.vx = 0;
+      const ph = f.zPhase;
+      if (!simResimulating && ph !== 'gone' && f.zT % 3 === 0) spawnHitSparks(f.x, f.y - 60 - (f.zT * 7) % 140, '#cdbdf0', 2);
+      if (ph === 'vanish' && f.zT >= cfg.vanish) {
+        f.zPhase = 'gone'; f.zT = 0;
+        // behind them: the side away from where he stood (clamped inside the arena)
+        const side = f.x <= opponent.x ? 1 : -1;
+        let nx = opponent.x + side * cfg.behind;
+        if (nx < STAGE.leftBound + 40 || nx > STAGE.rightBound - 40) nx = opponent.x - side * cfg.behind;   // no room behind: in front
+        f.x = Math.max(STAGE.leftBound + 40, Math.min(STAGE.rightBound - 40, nx));
+      } else if (ph === 'gone' && f.zT >= cfg.gone) {
+        f.zPhase = 'form'; f.zT = 0;
+        f.facing = opponent.x >= f.x ? 1 : -1;
+        if (!simResimulating) shockwaves.push({ x: f.x, y: f.y - 120, r: 10, maxR: 90, color: cfg.color, alpha: 0.7 });
+      } else if (ph === 'form' && f.zT >= cfg.form) endFinisher(f);
+      if (f.stateFrame > 80) endFinisher(f);
+      return;
+    }
+    if (kind === 'bite') {
+      // Crimson Bite (Morvayne): lunge -> grab within reach (unblockable) -> bite x ticks, draining
+      // health back -> shove them away. A miss whiffs
+      f.zT++;
+      const ph = f.zPhase;
+      const s = getFighterScale(f);
+      if (ph === 'lunge') {
+        f.vx = f.facing * cfg.lunge;
+        if (f.zT >= cfg.su) {
+          const gap = Math.abs(opponent.x - f.x);
+          const grabbable = gameMode === 'FIGHT' && gap < cfg.reach * s && Math.abs(opponent.y - f.y) < 40 &&
+            opponent.state !== 'ko' && opponent.state !== 'knockdown' && opponent.state !== 'transform' &&
+            !(opponent.sideEvade > 0) && !(opponent.drillInvuln > 0) && !(pendingKO && pendingKO.loser === opponent);
+          f.vx = 0;
+          if (grabbable) {
+            f.zPhase = 'hold'; f.zT = 0;
+            opponent.state = 'hitstun'; opponent.hitstunFrames = 6; opponent.vx = 0; opponent.vy = 0;
+            if (!simResimulating) SoundFX.playImpact('punch', false);
+          } else { f.zPhase = 'whiff'; f.zT = 0; }
+        }
+      } else if (ph === 'hold') {
+        f.vx = 0;
+        // keep them clamped in his hands
+        opponent.state = 'hitstun';
+        opponent.hitstunFrames = Math.max(opponent.hitstunFrames || 0, 6);
+        opponent.x += (f.x + f.facing * 70 * s - opponent.x) * 0.5;
+        opponent.vx = 0;
+        const every = Math.floor(cfg.hold / cfg.ticks);
+        if (f.zT % every === Math.floor(every / 2)) {
+          const pwr = f.data.stats.power;
+          let dmg = Math.max(2, Math.round((cfg.dmgTick[0] + pwr * cfg.dmgTick[1]) * formMultOf(f)));
+          dmg = comboScaled(f, opponent, dmg);
+          opponent.health = devHit(opponent, dmg);
+          f.health = Math.min(f.maxHealth, f.health + Math.max(1, Math.round(dmg * cfg.heal)));
+          opponent.hitFlash = 8;
+          f.comboCount++;
+          f.comboDisplayTimer = 75;
+          if (f === p1) liveMatchScore += dmg * 10;
+          fighterFreeze = Math.max(fighterFreeze, 8);
+          if (!simResimulating) {
+            const ix = opponent.x - f.facing * 6, iy = opponent.y - 205 * getFighterScale(opponent);
+            SoundFX.playImpact('punch', false);
+            SoundFX.playHitVoice(opponent.data.id, opponent.isBeast);
+            spawnHitSparks(ix, iy, '#ff2e4c', 10);
+            if (gameOptions.bloodGore) spawnBloodSpray(ix, iy, f.facing, 8);
+            spawnFloatingText(opponent.x, opponent.y - 150, `-${dmg}`, '#e04f5f');
+            spawnFloatingText(f.x, f.y - 175, `+${Math.max(1, Math.round(dmg * cfg.heal))}`, '#6fe08a');
+          }
+          if (opponent.health <= 0 && !pendingKO) { handleKO(f, opponent); f.zPhase = 'shove'; f.zT = 0; return; }
+        }
+        if (f.zT >= cfg.hold) {
+          f.zPhase = 'shove'; f.zT = 0;
+          opponent.state = 'knockdown';
+          opponent.knockdownFrames = 70;
+          opponent.launchFrames = 30;
+          opponent.vx = f.facing * cfg.launchVx;
+          opponent.vy = cfg.launchVy;
+          if (!simResimulating) { SoundFX.playKick(); spawnDust(opponent.x, STAGE.groundY); }
+        }
+      } else if (ph === 'shove') {
+        f.vx = 0;
+        if (f.zT >= 16) endFinisher(f);
+      } else {
+        f.vx *= 0.7;
+        if (f.zT >= cfg.whiff) endFinisher(f);
+      }
+      if (f.stateFrame > 140) endFinisher(f);
       return;
     }
     if (kind === 'sblaze') {
@@ -4419,11 +4599,18 @@
     return Math.max(base, v[idx] - 20 * getFighterScale(fighter));
   }
 
+  // damage multiplier of a fighter's current form (a fighter without a beast form - Morvayne - hits
+  // at his own constant multiplier)
+  function formMultOf(f) {
+    if (f.data.noBeast) return f.data.formMult || 0.6;
+    return f.isBeast ? 1.45 : 0.3;
+  }
+
   function getAttackSpec(fighter, type) {
     const pwr = fighter.data.stats.power;
     const rng = fighter.data.stats.range;
     // Human form deals 30% damage; Beast form unleashes full 1.45x power
-    const formMult = fighter.isBeast ? 1.45 : 0.3;
+    const formMult = formMultOf(fighter);
 
     if (type === 'finisher') {
       const kind = fighter.finKind || fighter.data.beastFinisher;
@@ -4789,7 +4976,14 @@
     f.holdingBack = holdingBack;
     f.holdingDown = !!down;   // block_high vs block_low pose
 
-    if (transform && f.beastGauge >= 50 && !f.isBeast && grounded) {
+    if (transform && f.data.noBeast && grounded) {
+      // no beast to awaken: X spends the gauge on his blood arts - the Crimson Bite up close (half
+      // the gauge), else the Mist Step (a quarter)
+      const near = Math.abs(opponent.x - f.x) < BEAST_FINISHERS.bite.reach * getFighterScale(f) + 30;
+      if (near && f.beastGauge >= BEAST_FINISHERS.bite.cost) { f.beastGauge -= BEAST_FINISHERS.bite.cost; startFinisher(f, opponent, 'bite'); return; }
+      if (f.beastGauge >= BEAST_FINISHERS.mist.cost) { f.beastGauge -= BEAST_FINISHERS.mist.cost; startFinisher(f, opponent, 'mist'); return; }
+    }
+    if (transform && f.beastGauge >= 50 && !f.isBeast && grounded && !f.data.noBeast) {
       triggerTransform(f, opponent);
       return;
     }
@@ -4964,8 +5158,10 @@
         if (!f.slamLanded || f.slamFrame > cfg.act) return null;
       } else if (fk === 'beak') {
         if (f.beakPhase !== 'dive' && f.beakPhase !== 'peck') return null;
-      } else if (fk === 'gsurge' || fk === 'sblaze') {
+      } else if (fk === 'gsurge' || fk === 'sblaze' || fk === 'bbolt' || fk === 'mist' || fk === 'bite') {
         return null;                                   // the wave does the hitting, not the body
+      } else if (fk === 'ndive') {
+        if (f.zPhase !== 'fly') return null;           // only while flying
       } else if (fk === 'zane' || fk === 'mdrill') {
         if (f.zPhase !== 'dash' && f.zPhase !== 'strike') return null;
       } else if (fk === 'maxfalcon') {
@@ -5029,6 +5225,7 @@
   function updateGroundWave(owner, defender) {
     if (!owner || !owner.pwActive) return;
     if (owner.pwKind === 'sblaze') { updateBlazeBall(owner, defender); return; }
+    if (owner.pwKind === 'bbolt') { updateBloodBolt(owner, defender); return; }
     const cfg = BEAST_FINISHERS.gsurge;
     owner.pwT++;
     if (owner.pwPhase === 1) {
@@ -5063,7 +5260,7 @@
     // only a LOW guard stops it: holding crouch + back while standing free
     const lowGuard = grounded && defender.holdingBack && defender.holdingDown && !(pendingKO && pendingKO.loser === defender) &&
       (defender.state === 'idle' || defender.state === 'walk' || defender.state === 'crouch' || defender.state === 'block');
-    const formMult = owner.isBeast ? 1.45 : 0.3;
+    const formMult = formMultOf(owner);
     let dmg = Math.max(3, Math.round((cfg.dmg[0] + owner.data.stats.power * cfg.dmg[1]) * formMult));
     const ix = defender.x - dir * 20, iy = STAGE.groundY - 60;
     owner.pwX = defender.x - dir * 30;             // the blast goes off at their feet
@@ -5113,6 +5310,8 @@
   function drawGroundWave(c, f) {
     if (f && f.state === 'finisher' && f.finKind === 'sblaze') drawBlazeCharge(c, f);
     if (f && f.pwActive && f.pwKind === 'sblaze') { drawBlazeBall(c, f); return; }
+    if (f && f.state === 'finisher' && f.finKind === 'bbolt') drawBloodCharge(c, f);
+    if (f && f.pwActive && f.pwKind === 'bbolt') { drawBloodBolt(c, f); return; }
     if (!f || !f.pwActive || typeof getFighterSprite !== 'function') return;
     let suf;
     if (f.pwPhase === 0) {
@@ -5149,6 +5348,7 @@
   function projectileBox(f) {
     const cfg = BEAST_FINISHERS[f.pwKind];
     if (f.pwKind === 'sblaze') return blazeBallBox(f);
+    if (f.pwKind === 'bbolt') return bloodBoltBox(f);
     if (cfg && cfg.boxW && cfg.boxH) {
       const cy = STAGE.groundY - (cfg.ballY || cfg.boxH / 2) * getFighterScale(f);
       return { x: f.pwX - cfg.boxW / 2, y: cy - cfg.boxH / 2, w: cfg.boxW, h: cfg.boxH };
@@ -5195,7 +5395,7 @@
     const grounded = defender.y >= STAGE.groundY - 1;
     const guard = grounded && defender.holdingBack && !(pendingKO && pendingKO.loser === defender) &&
       (defender.state === 'idle' || defender.state === 'walk' || defender.state === 'crouch' || defender.state === 'block');
-    const formMult = owner.isBeast ? 1.45 : 0.3;
+    const formMult = formMultOf(owner);
     let dmg = Math.max(4, Math.round((cfg.dmg[0] + owner.data.stats.power * cfg.dmg[1]) * formMult));
     const ix = defender.x - dir * 24, iy = STAGE.groundY - cfg.ballY * getFighterScale(owner);
     owner.pwX = defender.x - dir * 40;             // bursts against their body
@@ -5284,6 +5484,174 @@
         c.drawImage(img, -w / 2, -h / 2, w, h);
       }
     }
+    c.restore();
+  }
+  // ---- Blood Bolt (Morvayne) ------------------------------------------------------------------------
+  // A crimson bolt at chest height, drawn procedurally (a hot core, a dark-red glow and a whipping
+  // tail of blood streaks). Guard (back held) takes chip; a hit knocks them down. Bursts on contact,
+  // at the arena edge or at the end of its run.
+  const BB_BLAST_FRAMES = 24;
+  function bloodBoltBox(f) {
+    const cfg = BEAST_FINISHERS.bbolt, s = getFighterScale(f);
+    const cy = STAGE.groundY - cfg.ballY * s;
+    return { x: f.pwX - cfg.boxW / 2, y: cy - cfg.boxH / 2, w: cfg.boxW, h: cfg.boxH };
+  }
+  function updateBloodBolt(owner, defender) {
+    const cfg = BEAST_FINISHERS.bbolt;
+    owner.pwT++;
+    if (owner.pwPhase === 1) {
+      if (owner.pwT >= BB_BLAST_FRAMES) { owner.pwActive = 0; owner.pwKind = null; }
+      return;
+    }
+    if (fighterFreeze > 0) { owner.pwT--; return; }
+    owner.pwX += owner.pwDir * Math.min(cfg.speed, cfg.speed0 + cfg.accel * owner.pwT);
+    const atEdge = owner.pwX < STAGE.leftBound + 30 || owner.pwX > STAGE.rightBound - 30;
+    if (owner.pwT >= cfg.life || atEdge) { bloodBoltBurst(owner, 0.6); return; }
+    if (gameMode !== 'FIGHT') return;
+    const juggling = defender.state === 'knockdown' && defender.juggle > 0;
+    if (defender.state === 'ko' || defender.state === 'transform' || (defender.state === 'knockdown' && !juggling)) return;
+    if (defender.sideEvade > 0 || defender.drillInvuln > 0) return;
+    if (!boxesIntersect(bloodBoltBox(owner), getHurtbox(defender))) return;
+    bloodBoltHit(owner, defender, cfg);
+  }
+  function bloodBoltBurst(owner, power) {
+    owner.pwPhase = 1;
+    owner.pwT = 0;
+    if (simResimulating) return;
+    const y = STAGE.groundY - BEAST_FINISHERS.bbolt.ballY * getFighterScale(owner);
+    SoundFX.playFinisher('fireblast');
+    shockwaves.push({ x: owner.pwX, y, r: 10, maxR: 150 * power, color: '#c8102e', alpha: 0.9 });
+    shockwaves.push({ x: owner.pwX, y, r: 6, maxR: 90 * power, color: '#ffd0d8', alpha: 0.7 });
+    spawnHitSparks(owner.pwX, y, '#ff2e4c', 14);
+    shakeFrames = Math.max(shakeFrames, Math.round(12 * power));
+    shakeIntensity = Math.max(shakeIntensity, 6 * power);
+    const S3 = window.Stage3D;
+    if (S3 && S3.isActive() && S3.flash) S3.flash(owner.pwX, y, '#c8102e', 1.1 * power);
+  }
+  function bloodBoltHit(owner, defender, cfg) {
+    const dir = owner.pwDir;
+    const grounded = defender.y >= STAGE.groundY - 1;
+    const guard = grounded && defender.holdingBack && !(pendingKO && pendingKO.loser === defender) &&
+      (defender.state === 'idle' || defender.state === 'walk' || defender.state === 'crouch' || defender.state === 'block');
+    let dmg = Math.max(4, Math.round((cfg.dmg[0] + owner.data.stats.power * cfg.dmg[1]) * formMultOf(owner)));
+    const ix = defender.x - dir * 24, iy = STAGE.groundY - cfg.ballY * getFighterScale(owner);
+    owner.pwX = defender.x - dir * 34;
+    if (guard) {
+      const chip = Math.max(1, Math.round(dmg * cfg.chip));
+      defender.state = 'block';
+      defender.vx = 0;
+      defender.blockRecoil = 10;
+      defender.guardSlide = dir * 7;
+      defender.health = devHit(defender, chip, true);
+      defender.beastGauge = Math.min(100, defender.beastGauge + 4.5);
+      if (!simResimulating) {
+        SoundFX.playBlock();
+        spawnBlockDust(ix, iy, dir);
+        spawnFloatingText(defender.x, defender.y - 150, 'BLOCK!', '#d9dee6');
+        spawnFloatingText(defender.x, defender.y - 125, `-${chip}`, '#c8ccd6');
+      }
+    } else {
+      dmg = comboScaled(owner, defender, dmg);
+      rumbleFor(defender, 'launch');
+      defender.health = devHit(defender, dmg);
+      defender.noGravity = false;
+      defender.state = 'knockdown';
+      defender.knockdownFrames = 70;
+      defender.launchFrames = 34;
+      defender.vx = dir * cfg.launchVx;
+      defender.vy = cfg.launchVy;
+      defender.hitFlash = 10;
+      owner.comboCount++;
+      owner.comboDisplayTimer = 75;
+      if (owner === p1) liveMatchScore += dmg * 10;
+      if (!defender.isBeast) defender.beastGauge = Math.min(100, defender.beastGauge + 5);
+      if (!simResimulating) {
+        SoundFX.playImpact('punch', true);
+        SoundFX.playHitVoice(defender.data.id, defender.isBeast);
+        spawnHitSparks(ix, iy, '#ff2e4c', 18);
+        spawnHitSparks(ix, iy, '#ffd0d8', 6);
+        if (gameOptions.bloodGore) spawnBloodSpray(ix, iy, dir, 10);
+        spawnFloatingText(defender.x, defender.y - 160, cfg.name, cfg.color);
+        spawnFloatingText(defender.x, defender.y - 132, `-${dmg}`, '#e04f5f');
+      }
+    }
+    fighterFreeze = Math.max(fighterFreeze, cfg.freeze);
+    bloodBoltBurst(owner, guard ? 0.7 : 1);
+    if (defender.health <= 0 && !pendingKO) handleKO(owner, defender);
+  }
+  function drawBloodBolt(c, f) {
+    const cfg = BEAST_FINISHERS.bbolt, s = getFighterScale(f);
+    const y = STAGE.groundY - cfg.ballY * s;
+    c.save();
+    c.translate(f.pwX, y);
+    c.scale(f.pwDir, 1);
+    if (f.pwPhase === 0) {
+      const t = f.pwT, grow = Math.min(1, 0.5 + t * 0.06), R = 34 * grow;
+      // tail: blood streaks whipping behind it
+      c.globalCompositeOperation = 'lighter';
+      for (let k = 0; k < 5; k++) {
+        const ph = t * 0.55 + k * 1.3, len = (110 + k * 22) * grow, amp = (8 + k * 3) * grow;
+        c.strokeStyle = `rgba(${200 - k * 25},${16 + k * 4},${40 + k * 6},${0.55 - k * 0.08})`;
+        c.lineWidth = (12 - k * 2) * grow;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(0, 0);
+        for (let j = 1; j <= 8; j++) {
+          const u = j / 8;
+          c.lineTo(-len * u, Math.sin(ph + u * 5) * amp * u * (k % 2 ? 1 : -1));
+        }
+        c.stroke();
+      }
+      // glow + core
+      const g = c.createRadialGradient(0, 0, 0, 0, 0, R * 2.4);
+      g.addColorStop(0, 'rgba(255,220,226,0.95)');
+      g.addColorStop(0.25, 'rgba(255,46,76,0.9)');
+      g.addColorStop(0.6, 'rgba(120,0,24,0.45)');
+      g.addColorStop(1, 'rgba(60,0,10,0)');
+      c.fillStyle = g;
+      c.beginPath();
+      c.ellipse(0, 0, R * 2.6, R * 2.0, 0, 0, Math.PI * 2);
+      c.fill();
+      c.globalCompositeOperation = 'source-over';
+      c.fillStyle = 'rgba(255,240,242,0.9)';
+      c.beginPath();
+      c.ellipse(R * 0.25, 0, R * 0.55 * (1 + 0.1 * Math.sin(t * 1.1)), R * 0.42, 0, 0, Math.PI * 2);
+      c.fill();
+    } else {
+      const k = f.pwT / BB_BLAST_FRAMES;
+      c.globalCompositeOperation = 'lighter';
+      const R = 40 + k * 110;
+      const g = c.createRadialGradient(0, 0, 0, 0, 0, R);
+      g.addColorStop(0, `rgba(255,200,210,${0.8 * (1 - k)})`);
+      g.addColorStop(0.4, `rgba(220,20,50,${0.6 * (1 - k)})`);
+      g.addColorStop(1, 'rgba(80,0,16,0)');
+      c.fillStyle = g;
+      c.beginPath();
+      c.arc(0, 0, R, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.restore();
+  }
+  // blood gathering between his palms while he charges the bolt
+  function drawBloodCharge(c, f) {
+    const cfg = BEAST_FINISHERS.bbolt, fr = f.stateFrame || 0;
+    if (fr < cfg.prep || fr >= cfg.fireAt) return;
+    const s = getFighterScale(f);
+    const charging = fr < cfg.thrust;
+    const x = charging ? f.x + f.facing * 30 * s : f.x + f.facing * cfg.ballX * s;
+    const y = charging ? f.y - 150 * s : f.y - cfg.ballY * s;
+    const p = charging ? Math.min(1, (fr - cfg.prep) / (cfg.thrust - cfg.prep)) : 1;
+    const r = (16 + 26 * p) * s * (1 + 0.1 * Math.sin(fr * 1.4));
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    const g = c.createRadialGradient(x, y, 0, x, y, r * 1.8);
+    g.addColorStop(0, `rgba(255,210,218,${0.5 * p + 0.2})`);
+    g.addColorStop(0.4, `rgba(220,20,50,${0.45 * p + 0.1})`);
+    g.addColorStop(1, 'rgba(90,0,16,0)');
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(x, y, r * 1.8, 0, Math.PI * 2);
+    c.fill();
     c.restore();
   }
   // the fire orb gathering between his palms (a pulsing glow over the painted orb)
@@ -5851,7 +6219,7 @@
       SoundFX.playWin();
       postMatchCallback = () => {
         hudEl.classList.add('hidden');
-        showMatchEndScreen(`${tag} WINS`, `${w.data.name} (Beast: ${w.data.beastName}) defeated ${l.data.name}!`);
+        showMatchEndScreen(`${tag} WINS`, `${w.data.name} (${beastTag(w.data)}) defeated ${l.data.name}!`);
       };
       return;
     }
@@ -5878,7 +6246,7 @@
       else SoundFX.playLose();
       postMatchCallback = () => {
         hudEl.classList.add('hidden');
-        showMatchEndScreen(iWon ? 'YOU WIN!' : 'YOU LOSE!', `${w.data.name} (Beast: ${w.data.beastName}) defeated ${l.data.name}!`);
+        showMatchEndScreen(iWon ? 'YOU WIN!' : 'YOU LOSE!', `${w.data.name} (${beastTag(w.data)}) defeated ${l.data.name}!`);
       };
       return;
     }
@@ -6035,7 +6403,7 @@
           hudEl.classList.add('hidden');
           showMatchEndScreen(
             'GAME OVER',
-            `${p2.data.name} (Beast: ${p2.data.beastName}) defeated you on ${arcadeStage === ARCADE_FINAL ? 'Final Stage' : `Stage ${arcadeStage}`}!`
+            `${p2.data.name} (${beastTag(p2.data)}) defeated you on ${arcadeStage === ARCADE_FINAL ? 'Final Stage' : `Stage ${arcadeStage}`}!`
           );
         };
       }
@@ -6492,12 +6860,26 @@
       cache.beastName = f.data.beastName;
       const beastLabel = document.getElementById(`${prefix}-beast-label`);
       if (beastLabel) {
-        beastLabel.textContent = `BEAST: ${f.data.beastName.toUpperCase()}`;
+        beastLabel.textContent = beastTag(f.data).toUpperCase();
+      }
+      // a fighter without a beast: the ready call-out offers his blood arts instead
+      const readyEl = document.getElementById(`${prefix}-beast-ready`);
+      const readyTxt = readyEl && (readyEl.querySelector('span') || readyEl);
+      if (readyTxt) {
+        if (readyTxt.__beastTxt == null) readyTxt.__beastTxt = readyTxt.innerHTML;
+        readyTxt.innerHTML = !f.data.noBeast ? readyTxt.__beastTxt
+          : readyEl.classList.contains('beast-ready-callout') ? 'PRESS <kbd>X</kbd> MIST STEP / BITE!' : 'BLOOD READY';
+      }
+      if (prefix === 'p1') {
+        // the X key hint and the touch X button name what X does for this fighter
+        const pill = document.querySelector('#hud-key-X span'), tb = document.querySelector('.touch-btn.act-x small');
+        if (pill) { if (pill.__t == null) pill.__t = pill.innerHTML; pill.innerHTML = f.data.noBeast ? `${esc(f.data.gaugeName || 'Gauge')} (&ge;25% Gauge)` : pill.__t; }
+        if (tb) { if (tb.__t == null) tb.__t = tb.textContent; tb.textContent = f.data.noBeast ? 'BLOOD' : tb.__t; }
       }
     }
 
     const beastRound = Math.round(f.beastGauge * 10) / 10;
-    const ready = !f.isBeast && f.beastGauge >= 50;
+    const ready = f.data.noBeast ? f.beastGauge >= BEAST_FINISHERS.mist.cost : !f.isBeast && f.beastGauge >= 50;
     if (cache.beastRound !== beastRound || cache.isBeast !== f.isBeast) {
       cache.beastRound = beastRound;
       const beastFill = document.getElementById(`${prefix}-beast-fill`);
@@ -6510,7 +6892,7 @@
       cache.isBeast = f.isBeast;
       cache.beastNameBadge = f.data.beastName;
       const badge = document.getElementById(`${prefix}-form-badge`);
-      badge.textContent = f.isBeast ? `BEAST: ${f.data.beastName.toUpperCase()}` : 'HUMAN';
+      badge.textContent = f.isBeast ? `BEAST: ${f.data.beastName.toUpperCase()}` : f.data.noBeast ? f.data.beastName.toUpperCase() : 'HUMAN';
       badge.className = `form-badge ${f.isBeast ? 'beast' : 'human'}`;
     }
 

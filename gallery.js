@@ -44,7 +44,8 @@
     krishna: 'Rooster martial artist with a 5-hit, wing-spread Beak Rush.',
     sarin: 'The 6-kick Whirlwind Rush, then twin pistols as the rooster.',
     anita: 'Boot Snare kicks, then the Kangaroo\'s Skyward Bloom and Outback Cyclone.',
-    ayasha: 'Taekwondo prodigy: Moonrise Flip and the 9-kick Falcon Dive, then the Falcon\'s Maximum Falcon ricochet.'
+    ayasha: 'Taekwondo prodigy: Moonrise Flip and the 9-kick Falcon Dive, then the Falcon\'s Maximum Falcon ricochet.',
+    morvayne: 'A vampire lord with no beast form: Blood Bolt, Night Dive, Mist Step and the draining Crimson Bite.'
   };
   const ROSTER_ORDER = Object.keys(BIOS);
   function fighters() {
@@ -102,14 +103,15 @@
       pic = `<button type="button" class="gx-pic gx-pic-art" data-open="1" aria-label="View full size"><img src="${esc(it.thumb)}" alt="${esc(it.name)}: ${esc(it.role)}" /></button>`;
       info = `<div class="gx-kick">${esc(it.role)}</div><h3>${esc(it.name)}</h3><p>${esc(it.desc)}</p><div class="gx-act"><span class="gx-key">ENTER</span> VIEW FULL SIZE</div>`;
     } else if (tab === 'fighters') {
-      const beast = !!beastForm[it.id];
+      const beast = !!beastForm[it.id] && !it.noBeast;
       const src = spriteSrc(it, beast) || spriteSrc(it, false);
       pic = `<button type="button" class="gx-pic gx-pic-fighter${beast ? ' is-beast' : ''}" data-open="1" aria-label="Switch form">
         <img src="${esc(src)}" alt="${esc(it.name)}, ${beast ? esc(it.beastName) : 'human'} form" />
-        <span class="gx-forms"><em class="${beast ? '' : 'on'}">HUMAN</em><em class="${beast ? 'on' : ''}">${esc((it.beastName || 'BEAST').toUpperCase())}</em></span></button>`;
-      info = `<div class="gx-kick">BEAST: ${esc((it.beastName || '').toUpperCase())}</div><h3>${esc(it.name)}</h3>
+        ${it.noBeast ? `<span class="gx-forms"><em class="on">${esc(it.beastName.toUpperCase())}</em></span>`
+          : `<span class="gx-forms"><em class="${beast ? '' : 'on'}">HUMAN</em><em class="${beast ? 'on' : ''}">${esc((it.beastName || 'BEAST').toUpperCase())}</em></span>`}</button>`;
+      info = `<div class="gx-kick">${it.noBeast ? esc((it.gaugeName || '').toUpperCase()) + ' &bull; NO BEAST FORM' : 'BEAST: ' + esc((it.beastName || '').toUpperCase())}</div><h3>${esc(it.name)}</h3>
         <p>${esc(BIOS[it.id] || it.desc || '')}</p><div class="gx-stats">${statBars(it.stats || {})}</div>
-        <div class="gx-act"><span class="gx-key">ENTER</span> SWITCH FORM</div>`;
+        ${it.noBeast ? '' : '<div class="gx-act"><span class="gx-key">ENTER</span> SWITCH FORM</div>'}`;
     } else {
       const locked = it.locked();
       pic = `<button type="button" class="gx-pic gx-pic-movie${locked ? ' locked' : ''}" data-open="1" aria-label="${locked ? 'Locked' : 'Play movie'}">
@@ -168,6 +170,7 @@
     const it = items()[idx[tab]];
     if (!it) return;
     if (tab === 'fighters') {
+      if (it.noBeast) return;
       beastForm[it.id] = !beastForm[it.id];
       fx('playMenuConfirm');
       renderStage();

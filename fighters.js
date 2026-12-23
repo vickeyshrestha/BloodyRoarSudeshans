@@ -540,8 +540,49 @@ const FIGHTERS = [
       beastHorn: '#f2f2ee',
       eye: '#ffd23f'
     }
+  },
+  {
+    id: 'morvayne',
+    name: 'Lord Morvayne',
+    // The one fighter with NO beast form: a vampire lord, drawn from his own rigged 3D model (the
+    // Aldermoor Hollow stalker), every pose rendered to a sprite. He never transforms; instead:
+    //  - human chain, 3rd PUNCH: Blood Bolt (a crimson projectile: 3 punches thrown, no contact needed)
+    //  - human chain, 3rd KICK: Night Dive (cape-first flying lunge across the stage)
+    //  - X with a quarter of the gauge: Mist Step (dissolves and re-forms behind the opponent)
+    //  - X with half the gauge, up close: Crimson Bite (unblockable grab, drains health back)
+    // Without beast power his strikes hit at a constant formMult (between human and beast damage).
+    noBeast: true,
+    formMult: 0.62,
+    gaugeName: 'Blood Arts',
+    humanSheet: true,
+    walkCycle: { frames: 8, dist: 230 },
+    humanChain: { window: 60, punch: 'bbolt', kick: 'ndive' },
+    humanExtra: ['_fall', '_win', '_bb1', '_bb2', '_bb3', '_bb4', '_nd1', '_nd2', '_nd3', '_nd4', '_ms1', '_ms2', '_bt1', '_bt2', '_bt3'],
+    beastName: 'Vampire',
+    portraitSrc: 'assets/Morvayne.jpg',
+    desc: 'Vampire lord with no beast form: Blood Bolt, Night Dive, Mist Step and the Crimson Bite.',
+    stats: { speed: 8, power: 7, range: 8, health: 100, jumpForce: -14.2, scale: 1.0 },
+    palette: {
+      skin: '#d9c7cf',
+      skinShadow: '#9c8790',
+      hair: '#141016',
+      top: '#1a1418',
+      topShadow: '#0b080a',
+      pants: '#141016',
+      accent: '#c8102e',
+      beastMain: '#1a1418',
+      beastDark: '#0b080a',
+      beastLight: '#3a2a30',
+      beastHorn: '#d9c7cf',
+      eye: '#ff2e4c'
+    }
   }
 ];
+
+// the line naming a fighter's beast ('Beast: Black Panther'); a fighter without one shows his gauge's name
+function beastTag(d) {
+  return d.noBeast ? d.gaugeName || 'No beast form' : `Beast: ${d.beastName}`;
+}
 
 function getFighterById(id) {
   return FIGHTERS.find((f) => f.id === id) || FIGHTERS[0];
@@ -654,7 +695,7 @@ function preloadAllSprites() {
   };
 
   FIGHTERS.forEach((f) => {
-    ['human', 'beast'].forEach((form) => {
+    (f.noBeast ? ['human'] : ['human', 'beast']).forEach((form) => {
       ['', '_punch', '_kick', '_walk'].forEach((action) => {
         loadSpriteKey(`${f.id}_${form}${action}`);
       });
@@ -765,12 +806,12 @@ const SHEET_ATTACK = {
 // [punch, kick, low_punch, low_kick, jump_punch, jump_kick]. Measured from the sprites (alpha bbox + the strike lunge); the engine
 // stretches a normal strike's hitbox out to this so a strike that visibly lands, lands. (0: a beast chain
 // fighter whose standing strikes use its _strike poses - keeps the default reach)
-const SHEET_REACH = {"munna":{"human":[132,168,126,150,141,187],"beast":[130,130,153,194,152,223]},"nirbhaya":{"human":[122,165,117,156,130,181],"beast":[163,192,153,185,168,209]},"dinesh":{"human":[131,163,128,161,131,166],"beast":[160,182,148,198,163,205]},"sumit":{"human":[134,177,127,163,132,195],"beast":[95,95,137,178,156,196]},"vickey":{"human":[133,167,125,165,135,183],"beast":[151,187,154,191,136,217]},"adheesh":{"human":[143,199,139,176,153,207],"beast":[184,193,162,203,186,223]},"krishna":{"human":[133,168,127,158,131,177],"beast":[137,181,135,152,158,191]},"sunil":{"human":[131,170,101,166,135,196],"beast":[153,185,135,192,158,201]},"beemal":{"human":[130,173,129,168,119,192],"beast":[114,171,129,179,137,181]},"suwas":{"human":[136,174,132,157,143,193],"beast":[168,195,146,183,151,207]},"sunmaya":{"human":[129,158,127,168,129,172],"beast":[163,163,131,177,0,0]},"ibu":{"human":[139,179,127,167,141,186],"beast":[140,140,106,201,0,0]},"sarin":{"human":[135,176,128,164,127,198],"beast":[154,187,141,170,147,196]},"anita":{"human":[133,161,127,163,132,193],"beast":[151,183,129,177,149,201]}};
+const SHEET_REACH = {"munna":{"human":[132,168,126,150,141,187],"beast":[130,130,153,194,152,223]},"nirbhaya":{"human":[122,165,117,156,130,181],"beast":[163,192,153,185,168,209]},"dinesh":{"human":[131,163,128,161,131,166],"beast":[160,182,148,198,163,205]},"sumit":{"human":[134,177,127,163,132,195],"beast":[95,95,137,178,156,196]},"vickey":{"human":[133,167,125,165,135,183],"beast":[151,187,154,191,136,217]},"adheesh":{"human":[143,199,139,176,153,207],"beast":[184,193,162,203,186,223]},"krishna":{"human":[133,168,127,158,131,177],"beast":[137,181,135,152,158,191]},"sunil":{"human":[131,170,101,166,135,196],"beast":[153,185,135,192,158,201]},"beemal":{"human":[130,173,129,168,119,192],"beast":[114,171,129,179,137,181]},"suwas":{"human":[136,174,132,157,143,193],"beast":[168,195,146,183,151,207]},"sunmaya":{"human":[129,158,127,168,129,172],"beast":[163,163,131,177,0,0]},"ibu":{"human":[139,179,127,167,141,186],"beast":[140,140,106,201,0,0]},"sarin":{"human":[135,176,128,164,127,198],"beast":[154,187,141,170,147,196]},"anita":{"human":[133,161,127,163,132,193],"beast":[151,183,129,177,149,201]},"morvayne":{"human":[125,162,100,130,121,164]}};
 // Visible BODY of each sheet fighter (world px at draw scale, measured from the idle / crouch sprites):
 // [back, front, height, crouchHeight] - back/front: the solid torso core either side of the fighter's
 // x (limbs, tails and wings excluded), height: feet to the top of the head. The hurtbox is built from
 // it, so a strike that visibly lands on the head or a wide beast body connects.
-const SHEET_BODY = {"munna":{"human":[40,31,248,167],"beast":[64,48,278,211]},"nirbhaya":{"human":[35,32,241,158],"beast":[74,59,256,188]},"dinesh":{"human":[43,34,249,169],"beast":[75,82,263,207]},"sumit":{"human":[42,34,248,162],"beast":[59,40,248,197]},"vickey":{"human":[40,26,249,164],"beast":[56,41,263,187]},"adheesh":{"human":[48,39,288,192],"beast":[79,88,298,229]},"krishna":{"human":[39,33,249,161],"beast":[91,64,263,195]},"sunil":{"human":[45,39,248,171],"beast":[62,62,263,195]},"beemal":{"human":[42,33,249,168],"beast":[44,37,263,191]},"suwas":{"human":[39,30,248,170],"beast":[99,71,263,200]},"sunmaya":{"human":[32,29,239,169],"beast":[57,38,253,185]},"ibu":{"human":[53,35,248,179],"beast":[88,70,283,222]},"sarin":{"human":[36,35,248,172],"beast":[84,71,263,202]},"anita":{"human":[36,34,243,172],"beast":[52,56,258,202]}};
+const SHEET_BODY = {"munna":{"human":[40,31,248,167],"beast":[64,48,278,211]},"nirbhaya":{"human":[35,32,241,158],"beast":[74,59,256,188]},"dinesh":{"human":[43,34,249,169],"beast":[75,82,263,207]},"sumit":{"human":[42,34,248,162],"beast":[59,40,248,197]},"vickey":{"human":[40,26,249,164],"beast":[56,41,263,187]},"adheesh":{"human":[48,39,288,192],"beast":[79,88,298,229]},"krishna":{"human":[39,33,249,161],"beast":[91,64,263,195]},"sunil":{"human":[45,39,248,171],"beast":[62,62,263,195]},"beemal":{"human":[42,33,249,168],"beast":[44,37,263,191]},"suwas":{"human":[39,30,248,170],"beast":[99,71,263,200]},"sunmaya":{"human":[32,29,239,169],"beast":[57,38,253,185]},"ibu":{"human":[53,35,248,179],"beast":[88,70,283,222]},"sarin":{"human":[36,35,248,172],"beast":[84,71,263,202]},"anita":{"human":[36,34,243,172],"beast":[52,56,258,202]},"morvayne":{"human":[36,30,250,161]}};
 const SHEET_FLOOR_Y = 487;
 const MDRILL_LIFT = 88;   // Burrow Drill: the drilling mole flies this high, claws level with the chest
 
@@ -1280,7 +1321,33 @@ const BEAST_FINISHERS = {
   hishou: { su: 6, act: 30, rec: 12, hits: 4, split: true, tick: 11, hop: -6.2, drive: 12, range: 170, height: 130, top: 190, reachDash: 160,
             freeze: 16, holdStun: 32, tickKb: 1.4,
             dmgTick: [0, 0], dmgFinal: [12, 1.0], launchVx: 32, launchVy: -8, launch: 90, stop: 8,
-            name: 'SOARING KICK!', color: '#9fd0ff' }
+            name: 'SOARING KICK!', color: '#9fd0ff' },
+  //  bbolt: Morvayne's Blood Bolt (human chain, 3rd strike a PUNCH; projectile rule) - the shared step
+  //         back, gathers blood between his palms (prep -> thrust), and at fireAt a crimson bolt leaves
+  //         his hand at chest height (speed0 -> speed px/frame). Hit: knocks them down; guard: chip.
+  //         Rides on the owner's projectile fields (pw*, pwKind 'bbolt')
+  bbolt: { su: 999, act: 0, rec: 0, hits: 1, reachDash: 9999, projectile: true, ...PROJECTILE_STEP_BACK,
+           prep: 42, thrust: 64, fireAt: 68, recoil: 84, total: 100,
+           speed0: 9, accel: 0.5, speed: 17, life: 120, ballX: 96, ballY: 170, boxW: 110, boxH: 92,
+           dmg: [16, 1.4], dmgTick: [16, 1.4], dmgFinal: [16, 1.4], range: 0, height: 0, chip: 0.25, freeze: 16,
+           launchVx: 18, launchVy: -7,
+           name: 'BLOOD BOLT!', color: '#ff2e4c' },
+  //  ndive: Morvayne's Night Dive (human chain, 3rd strike a KICK) - coils (su), then flies flat out
+  //         at chest height (dash px/frame, at most act frames or until the wall); one heavy hit on
+  //         contact launches them; then he lands in a crouched lunge (rec frames)
+  ndive: { su: 12, act: 34, rec: 18, hits: 1, dash: 17, range: 150, height: 110, top: 205, reachDash: 0,
+           dmgTick: [14, 1.1], dmgFinal: [14, 1.1], launchVx: 26, launchVy: -9, launch: 80, stop: 8,
+           freeze: 14, name: 'NIGHT DIVE!', color: '#d0213f' },
+  //  mist: Morvayne's Mist Step (X with a quarter of the gauge) - dissolves (vanish frames), is gone
+  //        (gone), and re-forms behind the opponent (form). Untouchable throughout; no hitbox
+  mist: { su: 0, act: 0, rec: 0, hits: 0, vanish: 16, gone: 14, form: 16, cost: 25, behind: 95,
+          name: 'MIST STEP!', color: '#cdbdf0' },
+  //  bite: Morvayne's Crimson Bite (X with half the gauge, up close) - a lunge (su frames) that grabs
+  //        within reach (unblockable), holds them for `hold` frames biting `ticks` times (each drains
+  //        dmgTick and heals him `heal` of it), then shoves them away. A miss whiffs (whiff frames)
+  bite: { su: 10, act: 0, rec: 0, hits: 1, reach: 125, lunge: 6, hold: 54, ticks: 3, whiff: 26, cost: 50, heal: 0.6,
+          dmgTick: [5, 0.5], dmgFinal: [5, 0.5], launchVx: 16, launchVy: -7,
+          name: 'CRIMSON BITE!', color: '#ff2e4c' }
 };
 // a loaded VFX sprite (assets/sprites/<key>.png) or null
 function getFxSprite(key) {
@@ -2249,7 +2316,37 @@ function drawSheetFighter(ctx, f, globalTime) {
       const cfg = BEAST_FINISHERS[kindF] || BEAST_FINISHERS.kick;
       const fr = f.stateFrame || 0;
       const special = pose('_special') || pose('_kick') || idle;
-      if (kindF === 'saxe') {
+      const vp = (n, fb) => pose(n) || fb || idle;   // Morvayne's poses (fallback while loading)
+      if (kindF === 'bbolt') {
+        // Blood Bolt: step back drawing the hand back -> gather the blood between the palms -> thrust
+        // (the bolt leaves the hand at fireAt) -> hold, then ease back to guard
+        if (fr < cfg.prep) img = vp('_bb1');
+        else if (fr < cfg.thrust) { img = vp('_bb2'); sy = 1 + 0.012 * Math.sin(fr * 0.9); }
+        else if (fr < cfg.recoil) { img = vp('_bb3'); offsetX = 8; }
+        else img = fr < cfg.total - 8 ? vp('_bb4') : idle;
+      } else if (kindF === 'ndive') {
+        // Night Dive: coil low -> fly horizontally cape-first at chest height (afterimages) -> claws
+        // out on contact -> land in a crouched lunge
+        const ph = f.zPhase;
+        if (ph === 'coil') { img = vp('_nd1'); sy = 1 - 0.03 * Math.min(1, (f.zT || 0) / 8); }
+        else if (ph === 'fly' || ph === 'hit') {
+          img = ph === 'hit' ? vp('_nd3', pose('_nd2')) : vp('_nd2');
+          offsetY = -118;   // the body skims at chest height (the hitbox rides there too)
+          ghosts = true;
+          wind = { y0: 0.2, y1: 0.8, back: 0.3, k: 1 };
+        } else img = vp('_nd4');
+      } else if (kindF === 'mist') {
+        // Mist Step: wraps in the coat and dissolves, gone, then re-forms (alpha fades)
+        const ph = f.zPhase, k = (f.zT || 0) / (cfg[ph] || 1);
+        if (ph === 'vanish') { img = vp('_ms1'); alpha = Math.max(0, 1 - k); tint = '#b9a7d6'; tintAlpha = 0.5 * k; }
+        else if (ph === 'gone') { img = vp('_ms1'); alpha = 0; }
+        else { img = vp('_ms2'); alpha = Math.min(1, k * 1.2); tint = '#b9a7d6'; tintAlpha = 0.5 * (1 - k); }
+      } else if (kindF === 'bite') {
+        // Crimson Bite: lunge with both hands reaching -> holds them and bites -> shoves them away
+        const ph = f.zPhase;
+        img = ph === 'hold' ? vp('_bt2') : ph === 'shove' ? vp('_bt3', pose('_kick')) : vp('_bt1');
+        if (ph === 'lunge') offsetX = 6;
+      } else if (kindF === 'saxe') {
         // Somersault Axe: hop back -> tuck -> roll (inverted) -> apex (inverted, leg out) -> heel sweeping
         // down on the fall -> slam on touchdown -> step out -> guard; wind wisps trail the feet round the flip
         const sp = (n) => pose('_saxe_' + n) || special;
