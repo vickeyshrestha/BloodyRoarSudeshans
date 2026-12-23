@@ -542,15 +542,18 @@ const FIGHTERS = [
     }
   },
   {
-    id: 'morvayne',
-    name: 'Lord Morvayne',
-    // The one fighter with NO beast form: a vampire lord, drawn from his own rigged 3D model (the
-    // Aldermoor Hollow stalker), every pose rendered to a sprite. He never transforms; instead:
+    id: 'laxman',
+    name: 'Laxman Sir',
+    // SECRET FINAL BOSS, locked until beaten on BRUTAL (see isFighterLocked): an Arcade run cleared on
+    // HARD or BRUTAL ends with a secret 11th fight against him. The one fighter with NO beast form: the
+    // danger math teacher is a vampire, drawn from his own rigged 3D model (the Aldermoor Hollow
+    // stalker), every pose rendered to a sprite. He never transforms; instead:
     //  - human chain, 3rd PUNCH: Blood Bolt (a crimson projectile: 3 punches thrown, no contact needed)
     //  - human chain, 3rd KICK: Night Dive (cape-first flying lunge across the stage)
     //  - X with a quarter of the gauge: Mist Step (dissolves and re-forms behind the opponent)
     //  - X with half the gauge, up close: Crimson Bite (unblockable grab, drains health back)
     // Without beast power his strikes hit at a constant formMult (between human and beast damage).
+    secret: true,
     noBeast: true,
     formMult: 0.62,
     gaugeName: 'Blood Arts',
@@ -559,8 +562,8 @@ const FIGHTERS = [
     humanChain: { window: 60, punch: 'bbolt', kick: 'ndive' },
     humanExtra: ['_fall', '_win', '_bb1', '_bb2', '_bb3', '_bb4', '_nd1', '_nd2', '_nd3', '_nd4', '_ms1', '_ms2', '_bt1', '_bt2', '_bt3'],
     beastName: 'Vampire',
-    portraitSrc: 'assets/Morvayne.jpg',
-    desc: 'Vampire lord with no beast form: Blood Bolt, Night Dive, Mist Step and the Crimson Bite.',
+    portraitSrc: 'assets/Laxman.jpg',
+    desc: 'The danger math teacher, a vampire with no beast form: Blood Bolt, Night Dive, Mist Step and the Crimson Bite.',
     stats: { speed: 8, power: 7, range: 8, health: 100, jumpForce: -14.2, scale: 1.0 },
     palette: {
       skin: '#d9c7cf',
@@ -582,6 +585,15 @@ const FIGHTERS = [
 // the line naming a fighter's beast ('Beast: Black Panther'); a fighter without one shows his gauge's name
 function beastTag(d) {
   return d.noBeast ? d.gaugeName || 'No beast form' : `Beast: ${d.beastName}`;
+}
+
+// a secret fighter (Laxman Sir) stays locked on the select screen until he is beaten on BRUTAL
+// (Arcade's secret 11th fight); the Dev Mode 'unlock gallery' switch opens him too
+const SECRET_UNLOCK_KEY = 'br_laxman_unlocked';
+function isFighterLocked(f) {
+  if (!f || !f.secret) return false;
+  try { if (localStorage.getItem(SECRET_UNLOCK_KEY) === '1') return false; } catch {}
+  return !(window.BRDev && window.BRDev.unlockAll);
 }
 
 function getFighterById(id) {
@@ -806,12 +818,12 @@ const SHEET_ATTACK = {
 // [punch, kick, low_punch, low_kick, jump_punch, jump_kick]. Measured from the sprites (alpha bbox + the strike lunge); the engine
 // stretches a normal strike's hitbox out to this so a strike that visibly lands, lands. (0: a beast chain
 // fighter whose standing strikes use its _strike poses - keeps the default reach)
-const SHEET_REACH = {"munna":{"human":[132,168,126,150,141,187],"beast":[130,130,153,194,152,223]},"nirbhaya":{"human":[122,165,117,156,130,181],"beast":[163,192,153,185,168,209]},"dinesh":{"human":[131,163,128,161,131,166],"beast":[160,182,148,198,163,205]},"sumit":{"human":[134,177,127,163,132,195],"beast":[95,95,137,178,156,196]},"vickey":{"human":[133,167,125,165,135,183],"beast":[151,187,154,191,136,217]},"adheesh":{"human":[143,199,139,176,153,207],"beast":[184,193,162,203,186,223]},"krishna":{"human":[133,168,127,158,131,177],"beast":[137,181,135,152,158,191]},"sunil":{"human":[131,170,101,166,135,196],"beast":[153,185,135,192,158,201]},"beemal":{"human":[130,173,129,168,119,192],"beast":[114,171,129,179,137,181]},"suwas":{"human":[136,174,132,157,143,193],"beast":[168,195,146,183,151,207]},"sunmaya":{"human":[129,158,127,168,129,172],"beast":[163,163,131,177,0,0]},"ibu":{"human":[139,179,127,167,141,186],"beast":[140,140,106,201,0,0]},"sarin":{"human":[135,176,128,164,127,198],"beast":[154,187,141,170,147,196]},"anita":{"human":[133,161,127,163,132,193],"beast":[151,183,129,177,149,201]},"morvayne":{"human":[125,162,100,130,121,164]}};
+const SHEET_REACH = {"munna":{"human":[132,168,126,150,141,187],"beast":[130,130,153,194,152,223]},"nirbhaya":{"human":[122,165,117,156,130,181],"beast":[163,192,153,185,168,209]},"dinesh":{"human":[131,163,128,161,131,166],"beast":[160,182,148,198,163,205]},"sumit":{"human":[134,177,127,163,132,195],"beast":[95,95,137,178,156,196]},"vickey":{"human":[133,167,125,165,135,183],"beast":[151,187,154,191,136,217]},"adheesh":{"human":[143,199,139,176,153,207],"beast":[184,193,162,203,186,223]},"krishna":{"human":[133,168,127,158,131,177],"beast":[137,181,135,152,158,191]},"sunil":{"human":[131,170,101,166,135,196],"beast":[153,185,135,192,158,201]},"beemal":{"human":[130,173,129,168,119,192],"beast":[114,171,129,179,137,181]},"suwas":{"human":[136,174,132,157,143,193],"beast":[168,195,146,183,151,207]},"sunmaya":{"human":[129,158,127,168,129,172],"beast":[163,163,131,177,0,0]},"ibu":{"human":[139,179,127,167,141,186],"beast":[140,140,106,201,0,0]},"sarin":{"human":[135,176,128,164,127,198],"beast":[154,187,141,170,147,196]},"anita":{"human":[133,161,127,163,132,193],"beast":[151,183,129,177,149,201]},"laxman":{"human":[138,156,100,130,121,158]}};
 // Visible BODY of each sheet fighter (world px at draw scale, measured from the idle / crouch sprites):
 // [back, front, height, crouchHeight] - back/front: the solid torso core either side of the fighter's
 // x (limbs, tails and wings excluded), height: feet to the top of the head. The hurtbox is built from
 // it, so a strike that visibly lands on the head or a wide beast body connects.
-const SHEET_BODY = {"munna":{"human":[40,31,248,167],"beast":[64,48,278,211]},"nirbhaya":{"human":[35,32,241,158],"beast":[74,59,256,188]},"dinesh":{"human":[43,34,249,169],"beast":[75,82,263,207]},"sumit":{"human":[42,34,248,162],"beast":[59,40,248,197]},"vickey":{"human":[40,26,249,164],"beast":[56,41,263,187]},"adheesh":{"human":[48,39,288,192],"beast":[79,88,298,229]},"krishna":{"human":[39,33,249,161],"beast":[91,64,263,195]},"sunil":{"human":[45,39,248,171],"beast":[62,62,263,195]},"beemal":{"human":[42,33,249,168],"beast":[44,37,263,191]},"suwas":{"human":[39,30,248,170],"beast":[99,71,263,200]},"sunmaya":{"human":[32,29,239,169],"beast":[57,38,253,185]},"ibu":{"human":[53,35,248,179],"beast":[88,70,283,222]},"sarin":{"human":[36,35,248,172],"beast":[84,71,263,202]},"anita":{"human":[36,34,243,172],"beast":[52,56,258,202]},"morvayne":{"human":[36,30,250,161]}};
+const SHEET_BODY = {"munna":{"human":[40,31,248,167],"beast":[64,48,278,211]},"nirbhaya":{"human":[35,32,241,158],"beast":[74,59,256,188]},"dinesh":{"human":[43,34,249,169],"beast":[75,82,263,207]},"sumit":{"human":[42,34,248,162],"beast":[59,40,248,197]},"vickey":{"human":[40,26,249,164],"beast":[56,41,263,187]},"adheesh":{"human":[48,39,288,192],"beast":[79,88,298,229]},"krishna":{"human":[39,33,249,161],"beast":[91,64,263,195]},"sunil":{"human":[45,39,248,171],"beast":[62,62,263,195]},"beemal":{"human":[42,33,249,168],"beast":[44,37,263,191]},"suwas":{"human":[39,30,248,170],"beast":[99,71,263,200]},"sunmaya":{"human":[32,29,239,169],"beast":[57,38,253,185]},"ibu":{"human":[53,35,248,179],"beast":[88,70,283,222]},"sarin":{"human":[36,35,248,172],"beast":[84,71,263,202]},"anita":{"human":[36,34,243,172],"beast":[52,56,258,202]},"laxman":{"human":[36,30,250,166]}};
 const SHEET_FLOOR_Y = 487;
 const MDRILL_LIFT = 88;   // Burrow Drill: the drilling mole flies this high, claws level with the chest
 
@@ -1322,7 +1334,7 @@ const BEAST_FINISHERS = {
             freeze: 16, holdStun: 32, tickKb: 1.4,
             dmgTick: [0, 0], dmgFinal: [12, 1.0], launchVx: 32, launchVy: -8, launch: 90, stop: 8,
             name: 'SOARING KICK!', color: '#9fd0ff' },
-  //  bbolt: Morvayne's Blood Bolt (human chain, 3rd strike a PUNCH; projectile rule) - the shared step
+  //  bbolt: Laxman Sir's Blood Bolt (human chain, 3rd strike a PUNCH; projectile rule) - the shared step
   //         back, gathers blood between his palms (prep -> thrust), and at fireAt a crimson bolt leaves
   //         his hand at chest height (speed0 -> speed px/frame). Hit: knocks them down; guard: chip.
   //         Rides on the owner's projectile fields (pw*, pwKind 'bbolt')
@@ -1332,17 +1344,17 @@ const BEAST_FINISHERS = {
            dmg: [16, 1.4], dmgTick: [16, 1.4], dmgFinal: [16, 1.4], range: 0, height: 0, chip: 0.25, freeze: 16,
            launchVx: 18, launchVy: -7,
            name: 'BLOOD BOLT!', color: '#ff2e4c' },
-  //  ndive: Morvayne's Night Dive (human chain, 3rd strike a KICK) - coils (su), then flies flat out
+  //  ndive: Laxman Sir's Night Dive (human chain, 3rd strike a KICK) - coils (su), then flies flat out
   //         at chest height (dash px/frame, at most act frames or until the wall); one heavy hit on
   //         contact launches them; then he lands in a crouched lunge (rec frames)
   ndive: { su: 12, act: 34, rec: 18, hits: 1, dash: 17, range: 150, height: 110, top: 205, reachDash: 0,
            dmgTick: [14, 1.1], dmgFinal: [14, 1.1], launchVx: 26, launchVy: -9, launch: 80, stop: 8,
            freeze: 14, name: 'NIGHT DIVE!', color: '#d0213f' },
-  //  mist: Morvayne's Mist Step (X with a quarter of the gauge) - dissolves (vanish frames), is gone
+  //  mist: Laxman Sir's Mist Step (X with a quarter of the gauge) - dissolves (vanish frames), is gone
   //        (gone), and re-forms behind the opponent (form). Untouchable throughout; no hitbox
   mist: { su: 0, act: 0, rec: 0, hits: 0, vanish: 16, gone: 14, form: 16, cost: 25, behind: 95,
           name: 'MIST STEP!', color: '#cdbdf0' },
-  //  bite: Morvayne's Crimson Bite (X with half the gauge, up close) - a lunge (su frames) that grabs
+  //  bite: Laxman Sir's Crimson Bite (X with half the gauge, up close) - a lunge (su frames) that grabs
   //        within reach (unblockable), holds them for `hold` frames biting `ticks` times (each drains
   //        dmgTick and heals him `heal` of it), then shoves them away. A miss whiffs (whiff frames)
   bite: { su: 10, act: 0, rec: 0, hits: 1, reach: 125, lunge: 6, hold: 54, ticks: 3, whiff: 26, cost: 50, heal: 0.6,
@@ -2316,7 +2328,7 @@ function drawSheetFighter(ctx, f, globalTime) {
       const cfg = BEAST_FINISHERS[kindF] || BEAST_FINISHERS.kick;
       const fr = f.stateFrame || 0;
       const special = pose('_special') || pose('_kick') || idle;
-      const vp = (n, fb) => pose(n) || fb || idle;   // Morvayne's poses (fallback while loading)
+      const vp = (n, fb) => pose(n) || fb || idle;   // Laxman Sir's poses (fallback while loading)
       if (kindF === 'bbolt') {
         // Blood Bolt: step back drawing the hand back -> gather the blood between the palms -> thrust
         // (the bolt leaves the hand at fireAt) -> hold, then ease back to guard

@@ -45,13 +45,15 @@
     sarin: 'The 6-kick Whirlwind Rush, then twin pistols as the rooster.',
     anita: 'Boot Snare kicks, then the Kangaroo\'s Skyward Bloom and Outback Cyclone.',
     ayasha: 'Taekwondo prodigy: Moonrise Flip and the 9-kick Falcon Dive, then the Falcon\'s Maximum Falcon ricochet.',
-    morvayne: 'A vampire lord with no beast form: Blood Bolt, Night Dive, Mist Step and the draining Crimson Bite.'
+    laxman: 'The danger math teacher, secretly a vampire: Blood Bolt, Night Dive, Mist Step and the draining Crimson Bite.'
   };
   const ROSTER_ORDER = Object.keys(BIOS);
   function fighters() {
     const all = typeof FIGHTERS !== 'undefined' ? FIGHTERS : [];
+    // (a locked secret fighter stays out of the gallery until he is unlocked)
+    const open = (f) => !(typeof isFighterLocked === 'function' && isFighterLocked(f));
     return ROSTER_ORDER.map((id) => all.find((f) => f.id === id)).filter(Boolean)
-      .concat(all.filter((f) => !BIOS[f.id] && f.portraitSrc));
+      .concat(all.filter((f) => !BIOS[f.id] && f.portraitSrc)).filter(open);
   }
 
   const storyCleared = () => {

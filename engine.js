@@ -361,6 +361,11 @@
   }
   window.BRDev = { get on() { return devOn; }, get unlockAll() { return devOn && devOpts.unlockAll; } };
   const ARCADE_FINAL = 10;   // 10-stage ladder: Stage 10 is the Final Boss (Vickey)
+  // a clear on HARD or BRUTAL goes on to a secret 11th fight against Laxman Sir (the secret final boss,
+  // home arena Aldermoor Hollow); beating him on BRUTAL unlocks him on the select screen
+  const ARCADE_SECRET = 11;
+  const bossStage = () => arcadeStage >= ARCADE_FINAL;
+  const secretBossStage = () => arcadeStage === ARCADE_SECRET && !versusMode && !practiceMode;
   let arcadeOpponents = [];
   let arcadeScore = 0;
   let arcadeStartTime = 0;
@@ -770,7 +775,7 @@
       return;
     }
     if (PAD_FIGHT_MODES.includes(gameMode) || gameMode === 'POST_MATCH_BANNER') return;
-    if (['TITLE', 'ARCADE_INTRO', 'STORY', 'SELECT', 'STAGE_SELECT', 'VS', 'BOSS_VIDEO', 'GALLERY', 'DEV', 'SCORES'].includes(gameMode)) {
+    if (['TITLE', 'ARCADE_INTRO', 'STORY', 'SELECT', 'STAGE_SELECT', 'VS', 'BOSS_VIDEO', 'GALLERY', 'DEV', 'SCORES', 'CONTINUE'].includes(gameMode)) {
       handleMenuKey(code);
       return;
     }
@@ -884,6 +889,8 @@
       devKey(code === 'Space' || code === 'NumpadEnter' ? 'Enter' : code);
     } else if (gameMode === 'SCORES') {
       scoresKey(code === 'Space' || code === 'NumpadEnter' ? 'Enter' : code);
+    } else if (gameMode === 'CONTINUE') {
+      continueKey(code);
     }
   }
 
@@ -1606,6 +1613,8 @@
 
   // where fighter i sits: landscape top row (beast below); portrait rows 1-2 (8 + 6 centred), beasts rows 3-4
   function csPos(i) {
+    // the secret boss (Laxman Sir) sits in the bottom-right corner slot, locked or not
+    if (FIGHTERS[i] && FIGHTERS[i].secret) return csOrient === 'land' ? { r: 1, c: 13 } : { r: 3, c: 6 };
     // the first 14 keep their places; newer fighters fill the bottom placeholder row(s) from the left
     if (csOrient === 'land') return i < 14 ? { r: 0, c: i } : { r: 1, c: i - 14 };
     if (i < 8) return { r: 0, c: i };
@@ -1670,7 +1679,7 @@
     FIGHTERS.forEach((f, idx) => {
       [false].forEach((beast) => {
         const el = document.createElement('div');
-        el.className = (beast ? 'cs-slot beast' : 'cs-slot fighter-card');
+        el.className = (beast ? 'cs-slot beast' : 'cs-slot fighter-card') + (isFighterLocked(f) ? ' locked' : '');
         el.dataset.index = idx;
         const c = document.createElement('canvas');
         c.width = 120;
@@ -1751,6 +1760,7 @@
     const W = R.cv.width, H = R.cv.height;
     ctx.clearRect(0, 0, W, H);
     R.ring.classList.toggle('empty', !f);
+    R.ring.classList.remove('f-locked');
     if (!f) { R.name.textContent = ''; R.beast.textContent = ''; return; }
     csRingBg(ctx, W, H, f);
     // (a fighter without a beast form shows his own idle)
@@ -1783,7 +1793,9 @@
     void R.cv.offsetWidth;
     R.cv.classList.add('cs-swap');
     R.name.textContent = f.name;
-    R.beast.textContent = f.noBeast ? (f.gaugeName || '') : f.beastName;
+    const lockShown = isFighterLocked(f) && !(side === 2 && csCpuIdx >= 0);   // (as the CPU opponent he is shown plainly)
+    R.beast.textContent = lockShown ? 'LOCKED \u2022 BEAT HIM ON BRUTAL' : f.noBeast ? (f.gaugeName || '') : f.beastName;
+    R.ring.classList.toggle('f-locked', lockShown);
   }
 
   function csSetLock(side, on) {
@@ -1802,7 +1814,7 @@
       ? (versusSelectPhase === 1 ? 'PRACTICE \u2022 SELECT YOUR FIGHTER' : 'PRACTICE \u2022 SELECT CPU OPPONENT')
       : versusMode
       ? (versusSelectPhase === 1 ? 'VERSUS \u2022 PLAYER 1 SELECT' : 'VERSUS \u2022 PLAYER 2 SELECT')
-      : 'ARCADE \u2022 SELECT YOUR FIGHTER';
+      : continuePending ? 'ARCADE \u2022 CONTINUE \u2022 SELECT YOUR FIGHTER' : 'ARCADE \u2022 SELECT YOUR FIGHTER';
     csModeText.innerHTML = `<span class="cs-full">${fullTxt}</span><span class="cs-short">${shortTxt}</span>`;
     selectScreen.classList.toggle('versus', versusMode);
     selectScreen.classList.toggle('versus-p2', twoPick && versusSelectPhase === 2);
@@ -1825,9 +1837,11 @@
       s.el.classList.toggle('cpu-landed', csCpuLanded && s.idx === csCpuIdx);
     });
     const f = FIGHTERS[selectedIndex];
+    const locked = isFighterLocked(f);
     selName.textContent = f.name;
-    selBeast.textContent = beastTag(f);
-    selDesc.textContent = f.desc;
+    selBeast.textContent = locked ? 'LOCKED' : beastTag(f);
+    selDesc.textContent = locked ? 'LOCKED: the secret final boss. Clear Arcade on HARD or BRUTAL to face him, then beat him on BRUTAL to unlock him.' : f.desc;
+    selectScreen.classList.toggle('cs-cur-locked', locked);
     // rings: left = 1P (cursor, or the locked pick), right = 2P / CPU
     if (p2Phase) {
       csDrawRing(1, versusP1Data);
@@ -1861,7 +1875,7 @@
       csShowTime(csTimerLeft);
       if (csTimerLeft <= 0) {
         csStopTimer();
-        startMatchFromSelect();   // time up: the highlighted fighter is locked in
+        startMatchFromSelect(true);   // time up: the highlighted fighter is locked in
       }
     }, 1000);
   }
@@ -1989,7 +2003,8 @@
       creditsCutscene,
       pauseScreen,
       galleryScreen,
-      devScreen
+      devScreen,
+      document.getElementById('continue-screen')
     ].forEach((el) => el && el.classList.add('hidden'));
     if (screen) screen.classList.remove('hidden');
     if (creditsEndingVideo) {
@@ -2053,6 +2068,8 @@
   }
 
   function goToMenu() {
+    continuePending = null;
+    if (contTimer) { clearInterval(contTimer); contTimer = null; }
     SoundFX.stopBossBGM();
     SoundFX.stopBattleBGM();
     SoundFX.startBGM();
@@ -2720,6 +2737,76 @@
     csStartTimer();
   }
 
+  // ---- Arcade CONTINUE? (Tekken-style countdown) ----
+  const continueScreen = document.getElementById('continue-screen');
+  const contNum = document.getElementById('cont-num');
+  let contTimer = null, contN = 10, contDone = null, contOver = false;
+  let continuePending = null;    // { opp, stageIdx }: the next select-screen pick refights this stage
+  function contShow(n) {
+    contNum.textContent = String(n);
+    contNum.classList.remove('tick'); void contNum.offsetWidth; contNum.classList.add('tick');
+  }
+  function contStep() {
+    if (gameMode !== 'CONTINUE' || contOver) return;
+    contN--;
+    if (contN < 0) { contGameOver(); return; }
+    contShow(contN);
+    SoundFX.playMenuSelect();
+  }
+  function showContinueScreen(oppData, onGameOver) {
+    SoundFX.stopBossBGM();
+    SoundFX.stopBattleBGM();
+    hudEl.classList.add('hidden');
+    gameMode = 'CONTINUE';
+    contOver = false;
+    contDone = onGameOver;
+    contN = 10;
+    continuePending = { opp: oppData, stageIdx: currentStageIdx };
+    document.getElementById('cont-over').classList.add('hidden');
+    drawPortrait(document.getElementById('cont-portrait'), p1.data, false);
+    document.getElementById('cont-info').textContent =
+      `${arcadeStage === ARCADE_SECRET ? 'SECRET STAGE' : arcadeStage === ARCADE_FINAL ? 'FINAL STAGE' : `STAGE ${arcadeStage}`} \u2022 VS ${oppData.name}` +
+      (arcadeContinues ? ` \u2022 CONTINUES USED: ${arcadeContinues}` : '');
+    contShow(contN);
+    showOnlyScreen(continueScreen);
+    if (contTimer) clearInterval(contTimer);
+    contTimer = setInterval(contStep, 1000);
+  }
+  function contGameOver() {
+    contOver = true;
+    if (contTimer) { clearInterval(contTimer); contTimer = null; }
+    continuePending = null;
+    document.getElementById('cont-over').classList.remove('hidden');
+    SoundFX.playLose();
+    setTimeout(() => {
+      if (gameMode !== 'CONTINUE') return;
+      const done = contDone;
+      contDone = null;
+      if (done === arcadeEnding) arcadeEnding();
+      else goToMenu();
+    }, 2600);
+  }
+  // START / Enter / a tap: continue (to the select screen, any fighter); a punch / kick / Esc
+  // hurries the count along, like the arcade cabinets
+  function continueKey(code) {
+    if (gameMode !== 'CONTINUE' || contOver) return;
+    if (code === 'Enter' || code === 'Space' || code === 'NumpadEnter') {
+      if (contTimer) { clearInterval(contTimer); contTimer = null; }
+      arcadeContinues++;
+      liveMatchScore = arcadeScore;   // the lost match's points are dropped
+      const pend = continuePending;
+      goToSelect();
+      continuePending = pend;
+      csCpuIdx = FIGHTERS.indexOf(pend.opp);
+      csCpuLanded = true;
+      updateSelectHeader();
+    } else if (code === 'KeyA' || code === 'KeyS' || code === 'Escape') {
+      if (contTimer) { clearInterval(contTimer); contTimer = setInterval(contStep, 1000); }
+      contStep();
+    }
+  }
+  if (continueScreen) continueScreen.addEventListener('pointerdown', (e) => { e.preventDefault(); continueKey('Enter'); });
+
   function showMatchEndScreen(title, subtitle) {
     gameMode = 'MATCH_END';
     if (onlineRole) {
@@ -2737,8 +2824,20 @@
     showOnlyScreen(victoryScreen);
   }
 
-  function startMatchFromSelect() {
+  function startMatchFromSelect(timeUp) {
     if (gameMode !== 'SELECT' || csHold) return;
+    if (isFighterLocked(FIGHTERS[selectedIndex])) {
+      // a locked fighter can't be picked; when the clock runs out on him, a random open fighter is taken
+      if (!timeUp) {
+        SoundFX.playMenuSelect();
+        const slot = csSlots.find((sl) => sl.idx === selectedIndex);
+        if (slot) { slot.el.classList.remove('deny'); void slot.el.offsetWidth; slot.el.classList.add('deny'); }
+        return;
+      }
+      const open = FIGHTERS.map((f, i) => i).filter((i) => !isFighterLocked(FIGHTERS[i]));
+      selectedIndex = open[Math.floor(Math.random() * open.length)];
+      updateSelectUI();
+    }
     SoundFX.playMenuConfirm();
     if (onlineRole) {
       lockOnlineFighterPick();
@@ -2776,6 +2875,22 @@
         },
         onBack: () => goToSelect()
       }));
+      return;
+    }
+    // arcade continue: the new pick refights the stage that was lost (same opponent, same arena)
+    if (continuePending) {
+      const pend = continuePending;
+      const pick = FIGHTERS[selectedIndex];
+      continuePending = null;
+      csSetLock(1, true);
+      csHold = true;
+      csStopTimer();
+      selectScreen.classList.add('cs-hold');
+      arcadeLost = false;
+      csHoldThen(() => {
+        nextStageIdx = pend.stageIdx;
+        startMatch(pick, pend.opp);
+      });
       return;
     }
     // arcade: lock 1P, draw the CPU opponent at once (the ladder's first fight), hold 3 s
@@ -2960,11 +3075,58 @@
     const boss = getFighterById('vickey');
     const openers = ['sunmaya', 'suwas', 'munna', 'sarin', 'beemal'].filter((id) => id !== playerFighter.id).map(getFighterById).filter(Boolean);
     const first = openers[Math.floor(Math.random() * openers.length)];
-    const pool = shuffleArray(FIGHTERS.filter((f) => f.id !== playerFighter.id && f.id !== 'vickey' && f !== first));
+    // (the secret boss never shows up in the ladder: he waits behind the Final Boss)
+    const pool = shuffleArray(FIGHTERS.filter((f) => f.id !== playerFighter.id && f.id !== 'vickey' && f !== first && !f.secret));
     const middle = [];
     for (let i = 0; middle.length < ARCADE_FINAL - 2 && pool.length; i++) middle.push(pool[i % pool.length]);
     arcadeOpponents = [first, ...middle, boss];
     arcadePreparedFor = playerFighter;
+  }
+
+  // the Arcade ending: the champion's name for the Hall of Champions over the victory scene, then
+  // the credits roll (after the Final Boss, or after the secret fight - won or lost)
+  function arcadeEnding() {
+    SoundFX.stopBossBGM();
+    hudEl.classList.add('hidden');
+    standaloneCredits = false;
+    creditsActions.classList.add('hidden');
+    gameMode = 'VICTORY_CUTSCENE';
+    p1.x = 265;
+    p1.y = STAGE.groundY;
+    p1.facing = 1;
+    p1.state = 'victory';
+    document.getElementById('credits-winner-title').textContent =
+      `${p1.data.name.toUpperCase()} WINS!`;
+    const rollCredits = () => {
+      restartCreditsRoll();
+      showOnlyScreen(creditsCutscene);
+    };
+    // the name for the Hall of Champions comes first, over the victory scene; then the credits roll
+    if (championPending) {
+      showOnlyScreen(null);
+      openChampionEntry(rollCredits);
+    } else rollCredits();
+  }
+  // the secret boss is down: a bonus on the run's score; on BRUTAL he is unlocked for good
+  function secretBossBeaten() {
+    const unlock = gameOptions.difficulty === 'brutal';
+    if (championPending) {
+      const mult = DIFF_MULT[championPending.difficulty] || 1;
+      const bonus = 100000;
+      championPending.lines.splice(championPending.lines.length - 1, 0, ['SECRET BOSS DEFEATED', bonus]);
+      championPending.score += Math.round(bonus * mult);
+      liveMatchScore = championPending.score;
+    }
+    let fresh = false;
+    if (unlock) {
+      try { fresh = localStorage.getItem(SECRET_UNLOCK_KEY) !== '1'; localStorage.setItem(SECRET_UNLOCK_KEY, '1'); } catch {}
+      if (csSlots.length) buildRoster();   // the select screen shows him unlocked from now on
+    }
+    gameMode = 'POST_MATCH_BANNER';
+    showBanner('YOU WIN!', unlock ? (fresh ? `${p2.data.name.toUpperCase()} UNLOCKED!` : 'THE DANGER MATH TEACHER FALLS!')
+      : 'BEAT HIM ON BRUTAL TO UNLOCK HIM', 300);
+    SoundFX.playWin();
+    postMatchCallback = arcadeEnding;
   }
 
   function createFighterState(data, x, facing, isCPU) {
@@ -3025,11 +3187,13 @@
     VIEW.zoom = 1;
     arenaYaw = 0;
     if (typeof setActiveSpriteFighters === 'function') setActiveSpriteFighters([f1Data && f1Data.id, f2Data && f2Data.id]);
+    window.BR_HIDE_STALKER = !!((f1Data && f1Data.secret) || (f2Data && f2Data.secret));
+    lastHudRound = -1;   // the stage badge refreshes for every new match
     p1 = createFighterState(f1Data, 260, 1, false);
     p2 = createFighterState(f2Data, 700, -1, !versusMode && !onlineRole);
     document.body.classList.toggle('versus-match', versusMode);
-    if (arcadeStage === ARCADE_FINAL) {
-      p2.maxHealth = Math.round(p2.maxHealth * 2.0);
+    if (bossStage()) {
+      p2.maxHealth = Math.round(p2.maxHealth * (arcadeStage === ARCADE_SECRET ? 2.6 : 2.0));
       p2.health = p2.maxHealth;
       p2.trailHealth = p2.maxHealth;
       SoundFX.startBossBGM();
@@ -3040,7 +3204,8 @@
 
     if (vsStageBadge) {
       vsStageBadge.textContent =
-        arcadeStage === ARCADE_FINAL ? 'FINAL STAGE • CLASS BOSS' : `STAGE ${arcadeStage} OF ${ARCADE_FINAL}`;
+        arcadeStage === ARCADE_SECRET ? 'SECRET STAGE • THE DANGER MATH TEACHER'
+        : arcadeStage === ARCADE_FINAL ? 'FINAL STAGE • CLASS BOSS' : `STAGE ${arcadeStage} OF ${ARCADE_FINAL}`;
       vsStageBadge.textContent += ` • ${stageName(currentStageIdx)}`;
       if (versusMode) vsStageBadge.textContent = `VERSUS • PLAYER 1 vs PLAYER 2 • ${stageName(currentStageIdx)}`;
       if (practiceMode) vsStageBadge.textContent = `PRACTICE • ${stageName(currentStageIdx)}`;
@@ -3050,6 +3215,7 @@
     document.getElementById('vs-p2-name').textContent =
       versusMode ? `P2 ${f2Data.name.toUpperCase()}`
       : practiceMode ? `CPU DUMMY: ${f2Data.name.toUpperCase()}`
+      : arcadeStage === ARCADE_SECRET ? `SECRET BOSS: ${f2Data.name.toUpperCase()}`
       : arcadeStage === ARCADE_FINAL ? `BOSS: ${f2Data.name.toUpperCase()}` : f2Data.name.toUpperCase();
     document.getElementById('vs-p2-beast').textContent = beastTag(f2Data).toUpperCase();
     const vsP1Canvas = document.getElementById('vs-p1-canvas');
@@ -3147,7 +3313,7 @@
 
     const roundTitle =
       roundNumber === 1 ? 'ROUND 1' : roundNumber === 2 ? 'ROUND 2' : 'FINAL ROUND';
-    const subTitle = practiceMode ? 'PRACTICE' : versusMode ? 'VERSUS' : arcadeStage === ARCADE_FINAL ? 'FINAL STAGE' : `STAGE ${arcadeStage}`;
+    const subTitle = practiceMode ? 'PRACTICE' : versusMode ? 'VERSUS' : arcadeStage === ARCADE_SECRET ? 'SECRET STAGE' : arcadeStage === ARCADE_FINAL ? 'FINAL STAGE' : `STAGE ${arcadeStage}`;
     showBanner(roundTitle, subTitle, SIM_HZ * 2);
     SoundFX.playRoundAnnounce(roundNumber);
   }
@@ -3294,7 +3460,7 @@
       return;
     }
     if (kind === 'bbolt' || kind === 'ndive' || kind === 'mist' || kind === 'bite') {
-      // Morvayne's blood arts: phase-driven in updateFinisher (zPhase / zT)
+      // Laxman Sir's blood arts: phase-driven in updateFinisher (zPhase / zT)
       f.vx = 0;
       f.finDash = 0;
       f.zPhase = kind === 'ndive' ? 'coil' : kind === 'mist' ? 'vanish' : kind === 'bite' ? 'lunge' : 'cast';
@@ -3863,7 +4029,7 @@
       return;
     }
     if (kind === 'bbolt') {
-      // Blood Bolt (Morvayne): step back, gather blood between the palms, thrust - the bolt flies
+      // Blood Bolt (Laxman Sir): step back, gather blood between the palms, thrust - the bolt flies
       const fr = f.stateFrame;
       const live = !simResimulating;
       if (fr === 1) f.facing = opponent.x >= f.x ? 1 : -1;
@@ -3890,7 +4056,7 @@
       return;
     }
     if (kind === 'ndive') {
-      // Night Dive (Morvayne): coil -> fly flat out at chest height -> one heavy hit -> land
+      // Night Dive (Laxman Sir): coil -> fly flat out at chest height -> one heavy hit -> land
       f.zT++;
       const ph = f.zPhase;
       if (ph === 'coil') {
@@ -3919,7 +4085,7 @@
       return;
     }
     if (kind === 'mist') {
-      // Mist Step (Morvayne): dissolve -> gone (re-placed behind the opponent) -> re-form
+      // Mist Step (Laxman Sir): dissolve -> gone (re-placed behind the opponent) -> re-form
       f.zT++;
       f.vx = 0;
       const ph = f.zPhase;
@@ -3940,7 +4106,7 @@
       return;
     }
     if (kind === 'bite') {
-      // Crimson Bite (Morvayne): lunge -> grab within reach (unblockable) -> bite x ticks, draining
+      // Crimson Bite (Laxman Sir): lunge -> grab within reach (unblockable) -> bite x ticks, draining
       // health back -> shove them away. A miss whiffs
       f.zT++;
       const ph = f.zPhase;
@@ -4599,10 +4765,11 @@
     return Math.max(base, v[idx] - 20 * getFighterScale(fighter));
   }
 
-  // damage multiplier of a fighter's current form (a fighter without a beast form - Morvayne - hits
+  // damage multiplier of a fighter's current form (a fighter without a beast form - Laxman Sir - hits
   // at his own constant multiplier)
   function formMultOf(f) {
-    if (f.data.noBeast) return f.data.formMult || 0.6;
+    // the secret boss (CPU, Arcade's secret stage) hits harder than anyone
+    if (f.data.noBeast) return (f.data.formMult || 0.6) * (f.isCPU && f === p2 && secretBossStage() ? 1.35 : 1);
     return f.isBeast ? 1.45 : 0.3;
   }
 
@@ -4814,7 +4981,7 @@
     if (pendingKO && pendingKO.loser === f) return;
     if (f.drillInvuln > 0) f.drillInvuln--;
     // Final Boss (Vickey at Stage 10): the beast meter keeps refilling (~5 per second)
-    if (f.isCPU && !versusMode && arcadeStage === ARCADE_FINAL && !f.isBeast && f.state !== 'ko') f.beastGauge = Math.min(100, f.beastGauge + 0.06);
+    if (f.isCPU && !versusMode && bossStage() && !f.isBeast && f.state !== 'ko') f.beastGauge = Math.min(100, f.beastGauge + (arcadeStage === ARCADE_SECRET ? 0.1 : 0.06));
     if (f.state === 'ko' || f.state === 'victory') return;
     if (f.state === 'drill_up' || f.state === 'drill_dive' || f.state === 'drill_land') {
       updateDrillTalon(f, opponent);
@@ -5104,10 +5271,11 @@
   function computeCPUInput(cpu, player) {
     return window.CpuAI.compute(cpu, player, {
       getAttackSpec, STAGE,
-      difficulty: gameOptions.difficulty || 'medium',
+      // the secret boss always fights at BRUTAL
+      difficulty: secretBossStage() && cpu === p2 ? 'brutal' : gameOptions.difficulty || 'medium',
       projBox: projectileBox, hurtBox: getHurtbox,
       arcadeStage,
-      isBoss: arcadeStage === ARCADE_FINAL && cpu === p2
+      isBoss: bossStage() && cpu === p2
     });
   }
 
@@ -5486,7 +5654,7 @@
     }
     c.restore();
   }
-  // ---- Blood Bolt (Morvayne) ------------------------------------------------------------------------
+  // ---- Blood Bolt (Laxman Sir) ------------------------------------------------------------------------
   // A crimson bolt at chest height, drawn procedurally (a hot core, a dark-red glow and a whipping
   // tail of blood streaks). Guard (back held) takes chip; a hit knocks them down. Bursts on contact,
   // at the arena edge or at the end of its run.
@@ -6330,6 +6498,7 @@
           };
           return;
         }
+        if (arcadeStage === ARCADE_SECRET) { secretBossBeaten(); return; }
         const elapsedSec = Math.max(1, Math.round((Date.now() - arcadeStartTime) / 1000));
         const mins = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
         const secs = String(elapsedSec % 60).padStart(2, '0');
@@ -6368,44 +6537,34 @@
         // a run with dev switches on is not a real clear: no Hall of Champions record
         if (arcadeDevRun) championPending = null;
         gameMode = 'POST_MATCH_BANNER';
+        // HARD / BRUTAL: the danger math teacher is waiting (the secret 11th fight)
+        const secret = FIGHTERS.find((f) => f.secret);
+        if (secret && (gameOptions.difficulty === 'hard' || gameOptions.difficulty === 'brutal')) {
+          showBanner('YOU WIN!', 'WAIT... A NEW CHALLENGER APPROACHES!', 300);
+          SoundFX.playWin();
+          postMatchCallback = () => {
+            SoundFX.stopBossBGM();
+            arcadeStage = ARCADE_SECRET;
+            const S3 = window.Stage3D;
+            const home = S3 && S3.STAGES ? S3.STAGES.findIndex((st) => st.id === 'aldermoor') : -1;
+            nextStageIdx = home >= 0 ? home : null;
+            startMatch(p1.data, secret);
+          };
+          return;
+        }
         showBanner('YOU WIN!', 'TOURNAMENT CHAMPION!', 240);
         SoundFX.playWin();
-        postMatchCallback = () => {
-          SoundFX.stopBossBGM();
-          hudEl.classList.add('hidden');
-          standaloneCredits = false;
-          creditsActions.classList.add('hidden');
-          gameMode = 'VICTORY_CUTSCENE';
-          p1.x = 265;
-          p1.y = STAGE.groundY;
-          p1.facing = 1;
-          p1.state = 'victory';
-          document.getElementById('credits-winner-title').textContent =
-            `${p1.data.name.toUpperCase()} WINS!`;
-          const rollCredits = () => {
-            restartCreditsRoll();
-            showOnlyScreen(creditsCutscene);
-          };
-          // the name for the Hall of Champions comes first, over the victory scene; then the credits roll
-          if (championPending) {
-            showOnlyScreen(null);
-            openChampionEntry(rollCredits);
-          } else rollCredits();
-        };
+        postMatchCallback = arcadeEnding;
       } else {
-        // Arcade loss: do not store unfinished run on scoreboard; REMATCH from here is a continue
+        // Arcade loss: the CONTINUE? countdown. Continuing picks a fighter (any) and refights this
+        // stage; at 0 it is GAME OVER (the unfinished run is not stored). Losing the secret fight
+        // can be continued too - left to run out, the already-cleared run rolls its ending instead
         arcadeLost = true;
+        const secretLoss = arcadeStage === ARCADE_SECRET;
         gameMode = 'POST_MATCH_BANNER';
-        showBanner('YOU LOSE!', `${p2.data.name.toUpperCase()} TAKES THE MATCH`, 240);
+        showBanner('YOU LOSE!', secretLoss ? `${p2.data.name.toUpperCase()} REMAINS UNDEFEATED` : `${p2.data.name.toUpperCase()} TAKES THE MATCH`, 240);
         SoundFX.playLose();
-        postMatchCallback = () => {
-          SoundFX.stopBossBGM();
-          hudEl.classList.add('hidden');
-          showMatchEndScreen(
-            'GAME OVER',
-            `${p2.data.name} (${beastTag(p2.data)}) defeated you on ${arcadeStage === ARCADE_FINAL ? 'Final Stage' : `Stage ${arcadeStage}`}!`
-          );
-        };
+        postMatchCallback = () => showContinueScreen(p2.data, secretLoss ? arcadeEnding : goToMenu);
       }
     } else {
       const localWon = lastRoundWinner === p1;
@@ -6811,8 +6970,8 @@
 
       const stageBadge = document.getElementById('stage-badge');
       if (stageBadge) {
-        stageBadge.textContent = practiceMode ? 'PRACTICE' : versusMode ? 'VERSUS' : arcadeStage === ARCADE_FINAL ? 'FINAL STAGE' : `STAGE ${arcadeStage}`;
-        stageBadge.classList.toggle('boss', arcadeStage === ARCADE_FINAL);
+        stageBadge.textContent = practiceMode ? 'PRACTICE' : versusMode ? 'VERSUS' : arcadeStage === ARCADE_SECRET ? 'SECRET STAGE' : arcadeStage === ARCADE_FINAL ? 'FINAL STAGE' : `STAGE ${arcadeStage}`;
+        stageBadge.classList.toggle('boss', bossStage() && !versusMode && !practiceMode);
       }
     }
 
@@ -7764,7 +7923,7 @@
       // hold the VS cards until the new arena is on screen (slow connections)
       if (vsTimer <= 0 && !onlineRole && document.body.classList.contains('stage-swapping')) vsTimer = 1;
       if (vsTimer <= 0) {
-        if (arcadeStage === ARCADE_FINAL) SoundFX.startBossBGM();   // the boss theme kicks in for the fight
+        if (bossStage()) SoundFX.startBossBGM();   // the boss theme kicks in for the fight
         startRound();
       }
     }

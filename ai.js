@@ -238,7 +238,7 @@
     // ---- Beast Mode: save the gauge for a strategic moment ----
     // Urges are per second and add up; transforming point-blank launches the opponent across
     // the arena, so it doubles as a combo breaker when the player is pressing in close.
-    // ---- no beast form (Morvayne): the gauge buys the Crimson Bite (close) or the Mist Step ----
+    // ---- no beast form (Laxman Sir): the gauge buys the Crimson Bite (close) or the Mist Step ----
     if (cpu.data.noBeast && grounded && !busy && typeof BEAST_FINISHERS !== 'undefined') {
       const B = BEAST_FINISHERS.bite, M = BEAST_FINISHERS.mist;
       const pressed = isAttack(player.state) || cpu.state === 'block' || m.streak >= 1;

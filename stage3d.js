@@ -4024,6 +4024,8 @@ function updateNPCs(dt) {
   for (const n of npcs) {
     const c = n.cfg;
     const o = n.obj;
+    // the stalker vampire steps out of the scenery while Laxman Sir (the same vampire) is fighting
+    if (c.type === 'vampire') o.visible = !window.BR_HIDE_STALKER;
     n.t += dt;
     n._dt = dt;
     if (n.rig) updateProcRig(n, dt, c.mode === 'roam' ? (n.moveK || 0) : c.mode === 'patrol' && !n.roaring);
