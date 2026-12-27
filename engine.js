@@ -3115,7 +3115,7 @@
     if (!arcadeDevRun) window.Story.unlock(hero.id, arcadeOutcome);
     tellStory(hero, 'ending', () => window.Story.reveal(hero.id, {
       onDone: () => { SoundFX.startBGM(); arcadeFinale(); }
-    }), { outcome: arcadeOutcome });
+    }), { outcome: arcadeOutcome, carry: true });
   }
   function arcadeFinale() {
     SoundFX.stopBossBGM();

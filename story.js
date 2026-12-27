@@ -1,10 +1,12 @@
 // The fighters' stories (story-data.js): a noir graphic novel player and the artwork unlock.
-//  Story.play(id, part, { outcome, canLeave, onDone })  painted panels appear one after the other, captions are read
+//  Story.play(id, part, { outcome, canLeave, onDone, carry })  painted panels appear one after the other, captions are read
 //     aloud. Pages turn by themselves while the voice reads; NEXT (tap / Enter / Space / A / S / pad A, B, Start) goes
 //     to the next caption at once, Left goes a page back. There is no way to skip a whole story (canLeave: Esc
 //     closes it, only for the Gallery). The last caption waits for a press. Muted, or without a voice file,
 //     every line stays long enough to be read.
 //  Story.reveal(id, { quick, canLeave, onDone })  the gold-sealed letter is torn open and the artwork bursts through
+//  Music: one track under the opening, another under the ending and the artwork that follows it (MUSIC); it steps
+//     back while a line is read.
 //  Story.unlock(id, outcome) / Story.unlocked(id)  the ending and the artwork, kept on this device
 (function () {
   'use strict';
@@ -13,10 +15,13 @@
   if (!root || !DATA) return;
   const V = '?v=20261226b', DIR = 'assets/story/', SAVE = 'br_stories';
   const LEVEL = { voice: 1.1, bed: 0.3, sfx: 0.65 };
+  // the music of a part: [file, loudness while a line is read, loudness between the lines]
+  const MUSIC = { opening: ['music_start', 0.11, 0.19], ending: ['music_end', 0.085, 0.15] };
   const FX_FOR = { rain: 'rain', embers: 'embers', dust: 'dust' };
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const readingTime = (t) => Math.max(2.2, 1.1 + t.length * 0.058);
+  const musicOff = () => { try { return SoundFX.isMuted() || !SoundFX.isMusicOn(); } catch { return false; } };
   const muted = () => { try { return SoundFX.isMuted(); } catch { return false; } };
 
   // ---- what is unlocked ----
@@ -68,6 +73,34 @@
       sync() { if (out && !m.over) out.gain.value = muted() ? 0 : 1; }
     };
     return m;
+  }
+  // the music outlives a page: the ending hands it on to the artwork
+  let song = null;
+  function songOn(m) {
+    if (song && song.name === m[0]) return;
+    songOff();
+    const c = audio(); if (!c) return;
+    const duck = c.createGain(), out = c.createGain(), me = song = { name: m[0], src: null, duck, out };
+    duck.gain.value = m[2]; out.gain.value = 0.0001; duck.connect(out); out.connect(c.destination);
+    const level = () => (musicOff() ? 0.0001 : 1);
+    fetch(`${DIR}sfx/${m[0]}.m4a${V}`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(m[0])))).then((a) => new Promise((ok, no) => c.decodeAudioData(a, ok, no))).then((b) => {
+      if (song !== me) return;
+      const s = me.src = c.createBufferSource(); s.buffer = b; s.loop = true; s.connect(duck); s.start();
+      out.gain.setTargetAtTime(level(), c.currentTime, 0.7);
+    }).catch(() => {});
+    let was = level();
+    me.watch = setInterval(() => { const v = level(); if (v !== was) { was = v; out.gain.setTargetAtTime(v, c.currentTime, 0.05); } }, 250);
+    // quieter for the next `len` seconds
+    me.under = (len) => { const g = duck.gain, t = c.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.setTargetAtTime(m[1], t, 0.12); g.setTargetAtTime(m[2], t + len, 0.45); };
+    me.rise = () => { const g = duck.gain, t = c.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.setTargetAtTime(m[2], t, 0.45); };
+  }
+  function songOff() {
+    const me = song; song = null;
+    if (!me) return;
+    clearInterval(me.watch);
+    const g = me.out.gain, t = ctx.currentTime;
+    g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.setTargetAtTime(0.0001, t, 0.3);
+    setTimeout(() => { try { if (me.src) me.src.stop(); } catch {} me.out.disconnect(); }, 1700);
   }
   document.addEventListener('visibilitychange', () => { if (ctx && cur) { if (document.hidden) ctx.suspend().catch(() => {}); else ctx.resume().catch(() => {}); } });
 
@@ -175,7 +208,8 @@
       if (voice) { try { voice.stop(); } catch {} voice = null; }
     };
     const watch = setInterval(mix.sync, 250);
-    mix.load(`sfx/${T.bed}.m4a`).then((b) => !over && mix.start(b, LEVEL.bed, true, 2.5));
+    mix.load(`sfx/${T.bed}.m4a`).then((b) => !over && mix.start(b, MUSIC[part] ? LEVEL.bed * 0.6 : LEVEL.bed, true, 2.5));
+    if (MUSIC[part]) songOn(MUSIC[part]); else songOff();
 
     function show(i) {
       quiet();
@@ -211,6 +245,7 @@
       after(wait, () => file.then((b) => {
         if (mine !== token) return;
         voice = b && mix.start(b, LEVEL.voice);
+        if (song) { if (voice) song.under(b.duration); else song.rise(); }
         go(voice ? b.duration + 0.55 : readingTime(st.text));   // by the clock: a sleeping sound system never 'ends'
       }));
     }
@@ -218,8 +253,9 @@
       if (over) return;
       over = true;
       quiet(); clearInterval(watch); fx.stop(); mix.close();
+      if (!o.carry) songOff();
     }
-    function finish(left) { if (over) return; stop(); closeRoot(); if (o.onDone) o.onDone(!!left); }
+    function finish(left) { if (over) return; stop(); closeRoot(); if (o.onDone) o.onDone(!!left); if (o.carry && !cur) songOff(); }
     cur = {
       stop,
       press(code) {
@@ -240,6 +276,7 @@
     o = o || {};
     const S = DATA.STORIES[id];
     if (!S || !S.art) { if (o.onDone) o.onDone(); return; }
+    songOn(MUSIC.ending);
     const mix = mixer(), art = `${DIR}${id}/${S.art.img}.webp${V}`;
     const side = (c) => `<div class="ul-half ul-${c}"><div class="ul-paper"><div class="ul-flap"></div><div class="ul-to">${esc(S.art.sub.split(' ')[0])}</div></div><div class="ul-seal"><b>R</b></div></div>`;
     openRoot('ul-root', S.accent, `<div class="gn-shaker"><div class="ul-art"><div class="ul-back" style="background-image:url(${art})"></div><img src="${art}" alt="${esc(S.art.title)}" draggable="false"></div><div class="ul-rays"></div>
@@ -265,7 +302,7 @@
     const move = (e) => { tilt.style.setProperty('--tx', ((e.clientX / innerWidth - 0.5) * -2).toFixed(3)); tilt.style.setProperty('--ty', ((e.clientY / innerHeight - 0.5) * -2).toFixed(3)); };
     if (!calm) root.addEventListener('pointermove', move);
     const watch = setInterval(mix.sync, 250);
-    function stop() { if (over) return; over = true; timers.forEach(clearTimeout); clearInterval(watch); root.removeEventListener('pointermove', move); fx.stop(); mix.close(); }
+    function stop() { if (over) return; over = true; timers.forEach(clearTimeout); clearInterval(watch); root.removeEventListener('pointermove', move); fx.stop(); mix.close(); songOff(); }
     cur = {
       stop,
       press(code) {
