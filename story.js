@@ -5,7 +5,7 @@
 //     closes it, only for the Gallery). The last caption waits for a press. Muted, or without a voice file,
 //     every line stays long enough to be read.
 //  Story.reveal(id, { quick, canLeave, onDone })  the gold-sealed letter is torn open and the artwork bursts through
-//  Music: one track under the opening, another under the ending and the artwork that follows it (MUSIC); it steps
+//  Music: one track under the opening, the last door and the roll call, another under the ending and the artwork that follows it (MUSIC); it steps
 //     back while a line is read.
 //  Story.unlock(id, outcome) / Story.unlocked(id)  the ending and the artwork, kept on this device
 (function () {
@@ -16,7 +16,8 @@
   const V = '?v=20261226b', DIR = 'assets/story/', SAVE = 'br_stories';
   const LEVEL = { voice: 1.1, bed: 0.3, sfx: 0.65 };
   // the music of a part: [file, loudness while a line is read, loudness between the lines]
-  const MUSIC = { opening: ['music_start', 0.11, 0.19], ending: ['music_end', 0.085, 0.15] };
+  const START = ['music_start', 0.11, 0.19];
+  const MUSIC = { opening: START, door: START, attendance: START, ending: ['music_end', 0.085, 0.15] };
   const FX_FOR = { rain: 'rain', embers: 'embers', dust: 'dust' };
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
