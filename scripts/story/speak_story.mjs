@@ -10,7 +10,16 @@ const root = process.env.BR_ROOT, [, , who, only] = process.argv;
 await import(`file://${encodeURI(root)}/story-data.js`);
 const story = globalThis.BR_STORIES.STORIES[who];
 // [voice, speed, deep]: deep = how far the voice is lowered, as if the tape ran slower
-const CAST = { sumit: ['am_puck', 0.93, 0.94], vickey: ['am_michael', 0.86, 0.9], kedraj: ['bm_george', 0.74, 0.8] };
+const CAST = {
+  sumit: ['am_puck', 0.93, 0.94], vickey: ['am_michael', 0.86, 0.9], kedraj: ['bm_george', 0.74, 0.8], munna: ['am_fenrir', 0.9, 0.9],
+  nirbhaya: ['am_onyx', 0.88, 0.92], dinesh: ['bm_fable', 0.84, 0.86], adheesh: ['am_onyx', 0.8, 0.82], krishna: ['bm_lewis', 0.94, 0.95],
+  sunil: ['bm_daniel', 0.84, 0.9], beemal: ['am_echo', 0.82, 0.9], suwas: ['am_liam', 0.95, 0.96], sunmaya: ['af_heart', 0.88, 0.94],
+  ibu: ['am_eric', 0.88, 0.84], sarin: ['am_adam', 0.86, 0.88], anita: ['af_nova', 0.92, 0.95], ayasha: ['af_bella', 0.9, 0.96]
+};
+CAST.laxman = CAST.kedraj;
+// names and words the voice would mispronounce
+const SAY = { Sumit: 'Soomit', Vickey: 'Vicky', Kedraj: 'Kade-raj', Kathmandu: 'Kat-man-doo', samosa: 'sa-mosa', Munna: 'Moonna', Nirbhaya: 'Neer-bye-ah', Dinesh: 'Dee-naysh', Adheesh: 'Ah-deesh', Sunil: 'Soo-neel', Billaa: 'Billah', Beemal: 'Bee-mull', Saadhu: 'Sah-doo', Suwas: 'Soo-wahs', Sunmaya: 'Soon-mya', Ibu: 'Ee-boo', Sarin: 'Sah-rin', Ayasha: 'Eye-ah-sha', Schwerin: 'Shvay-reen', Chitwan: 'Chit-wahn', momos: 'moh-mohs' };
+const say = (t) => t.replace(/[\u201C\u201D]/g, '').replace(new RegExp(`\\b(${Object.keys(SAY).join('|')})`, 'g'), (w) => SAY[w]);
 const tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', { dtype: 'fp32', device: 'cpu' });
 const out = `${root}/assets/story/${who}`; fs.mkdirSync(out, { recursive: true });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'speak-'));
@@ -47,8 +56,8 @@ for (const part of ['opening', 'door', 'attendance', 'ending']) {
   let n = 0;
   for (const pg of story[part].pages) for (const q of pg.panels) for (const l of q.lines) {
     const name = `${part}_${String(++n).padStart(2, '0')}`, cast = CAST[l.who || who];
-    if (l.by) for (const k of Object.keys(l.by)) await speak(l.by[k], cast, `${name}_${k}`);
-    else await speak(l.say || l.text, cast, name);
+    if (l.by) for (const k of Object.keys(l.by)) await speak(say(l.by[k]), cast, `${name}_${k}`);
+    else await speak(l.say || say(l.text), cast, name);
   }
 }
 fs.rmSync(tmp, { recursive: true });

@@ -11,7 +11,7 @@
   const root = document.getElementById('story-novel');
   const DATA = window.BR_STORIES;
   if (!root || !DATA) return;
-  const V = '?v=20261226a', DIR = 'assets/story/', SAVE = 'br_stories';
+  const V = '?v=20261226b', DIR = 'assets/story/', SAVE = 'br_stories';
   const LEVEL = { voice: 1.1, bed: 0.3, sfx: 0.65 };
   const FX_FOR = { rain: 'rain', embers: 'embers', dust: 'dust' };
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -148,7 +148,7 @@
         steps.push({ page: i, panel: j, line: l, text, voice: `${id}/${part}_${String(k + 1).padStart(2, '0')}${l.by ? '_' + (l.by[outcome] ? outcome : 'wet') : ''}.m4a` });
         return `<div class="gn-line gn-${l.kind || 'think'} gn-${l.at}" data-n="${k}" style="--lw:${l.w}%">${esc(text)}</div>`;
       }).join('');
-      return `<div class="gn-panel${h > w ? ' gn-high' : ''}${splash ? ' gn-splash' : ''}" data-p="${i}-${j}" style="--x:${x / 16}%;--y:${y / 9}%;--w:${w / 16}%;--h:${h / 9}%;--ar:${w / h}"><div class="gn-pic"><img src="${DIR}${id}/${q.img}.webp${V}" alt="" draggable="false" decoding="async" style="--fx:${((DATA.FOCUS[id] || {})[q.img] ?? 50)}%"></div>${splash ? CLAWS : ''}${lines}</div>`;
+      return `<div class="gn-panel${h > w ? ' gn-high' : ''}${splash ? ' gn-splash' : ''}" data-p="${i}-${j}" style="--x:${x / 16}%;--y:${y / 9}%;--w:${w / 16}%;--h:${h / 9}%;--ar:${w / h}"><div class="gn-pic"><img src="${DIR}${q.img.includes('/') ? q.img : id + '/' + q.img}.webp${V}" alt="" draggable="false" decoding="async" style="--fx:${((DATA.FOCUS[id] || {})[q.img] ?? 50)}%"></div>${splash ? CLAWS : ''}${lines}</div>`;
     }).join('') + '</div>').join('');
     openRoot('gn-story', S.accent, `<div class="gn-shaker"><div class="gn-book">${pages}</div></div>
       <canvas class="gn-fx" aria-hidden="true"></canvas><div class="gn-flash" aria-hidden="true"></div>
