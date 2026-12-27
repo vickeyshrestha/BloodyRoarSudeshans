@@ -45,7 +45,7 @@
     sarin: 'The 6-kick Whirlwind Rush, then twin pistols as the rooster.',
     anita: 'Boot Snare kicks, then the Kangaroo\'s Skyward Bloom and Outback Cyclone.',
     ayasha: 'Taekwondo prodigy: Moonrise Flip and the 9-kick Falcon Dive, then the Falcon\'s Maximum Falcon ricochet.',
-    laxman: 'The danger math teacher, secretly a vampire: Blood Bolt, Night Dive, Mist Step and the draining Crimson Bite.'
+    laxman: 'The principal, secretly a vampire: Blood Bolt, Night Dive, Mist Step and the draining Crimson Bite.'
   };
   const ROSTER_ORDER = Object.keys(BIOS);
   function fighters() {
@@ -73,14 +73,57 @@
     }
   ];
 
-  const TABS = ['art', 'fighters', 'movies'];
+  const TABS = ['art', 'fighters', 'stories', 'movies'];
   let tab = 'art';
-  const idx = { art: 0, fighters: 0, movies: 0 };
+  const idx = { art: 0, fighters: 0, stories: 0, movies: 0 };
+  let chap = 0;               // the highlighted chapter of a letter: 0 opening, 1 ending, 2 artwork
   const beastForm = {};       // fighter id -> showing the beast
   let opts = null;            // { onBack, musicOff, musicOn }
   let viewing = null;         // 'art' | 'movie'
 
-  function items() { return tab === 'art' ? ART : tab === 'fighters' ? fighters() : MOVIES; }
+  // ---- STORIES: every fighter's gold-sealed letter (story.js). The ones already written come first ----
+  const told = (f) => !!(window.Story && window.Story.has(f.id));
+  const finished = (f) => told(f) && window.Story.unlocked(f.id);
+  function letters() { const all = fighters(); return all.filter(told).concat(all.filter((f) => !told(f))); }
+  const CHAPS = [['OPENING', 'opening'], ['ENDING', 'ending'], ['ARTWORK', 'art']];
+  const chapOpen = (f, c) => told(f) && (c === 0 || finished(f));
+  function letterHtml(f) {
+    const first = esc(f.name.split(' ')[0].toUpperCase());
+    const seal = '<div class="ul-seal"><b>R</b></div>';
+    const beast = spriteSrc(f, !f.noBeast);
+    const shadow = beast ? `<img class="gx-beast" src="${esc(beast)}" alt="" />` : '';
+    const pic = finished(f)
+      ? `<div class="gx-letter open"><div class="ul-paper"><div class="ul-flap"></div></div><div class="gx-note">${esc(window.Story.data(f.id).letter)}</div><div class="gx-front"></div>${seal}<div class="ul-to">${first}</div></div>`
+      : `<div class="gx-letter${told(f) ? '' : ' sealed'}"><div class="ul-paper"><div class="ul-flap"></div><div class="ul-to">${first}</div></div>${seal}</div>`;
+    if (!told(f)) return [shadow + pic, `<div class="gx-kick">SEALED</div><h3>${first}</h3><p>This letter is still on its way. The story comes in a later update.</p>`];
+    const S = window.Story.data(f.id);
+    const rows = CHAPS.map(([label], c) => {
+      const open = chapOpen(f, c);
+      const note = open ? (c === 0 ? S.opening.title : c === 1 ? S.ending.title : S.art.title) : 'BEAT ARCADE WITH ' + first;
+      return `<button type="button" class="gx-chap${c === chap ? ' on' : ''}${open ? '' : ' locked'}" data-chap="${c}">${label}<small>${open ? '' : '&#128274; '}${esc(note)}</small></button>`;
+    }).join('');
+    return [shadow + pic, `<div class="gx-kick">${esc(S.opening.part)}</div><h3>${first}</h3><div class="gx-chaps">${rows}</div>`];
+  }
+  function markChap(c) {
+    chap = c;
+    stageEl.querySelectorAll('.gx-chap').forEach((b) => b.classList.toggle('on', +b.dataset.chap === c));
+  }
+  function openChapter() {
+    const f = letters()[idx.stories];
+    if (!f || !told(f)) { fx('playMenuSelect'); return; }
+    if (!chapOpen(f, chap)) {
+      fx('playMenuSelect');
+      const b = stageEl.querySelector('.gx-chap.on');
+      if (b) { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); }
+      return;
+    }
+    fx('playMenuConfirm');
+    if (opts && opts.musicOff) opts.musicOff();
+    const o = { canLeave: true, quick: true, outcome: window.Story.outcomeOf(f.id), onDone: () => { if (opts && opts.musicOn) opts.musicOn(); } };
+    if (chap === 2) window.Story.reveal(f.id, o); else window.Story.play(f.id, CHAPS[chap][1], o);
+  }
+
+  function items() { return tab === 'art' ? ART : tab === 'fighters' ? fighters() : tab === 'stories' ? letters() : MOVIES; }
 
   function spriteSrc(f, beast) {
     try {
@@ -114,6 +157,10 @@
       info = `<div class="gx-kick">${it.noBeast ? esc((it.gaugeName || '').toUpperCase()) + ' &bull; NO BEAST FORM' : 'BEAST: ' + esc((it.beastName || '').toUpperCase())}</div><h3>${esc(it.name)}</h3>
         <p>${esc(BIOS[it.id] || it.desc || '')}</p><div class="gx-stats">${statBars(it.stats || {})}</div>
         ${it.noBeast ? '' : '<div class="gx-act"><span class="gx-key">ENTER</span> SWITCH FORM</div>'}`;
+    } else if (tab === 'stories') {
+      const [desk, side] = letterHtml(it);
+      pic = `<div class="gx-desk">${desk}</div>`;
+      info = side;
     } else {
       const locked = it.locked();
       pic = `<button type="button" class="gx-pic gx-pic-movie${locked ? ' locked' : ''}" data-open="1" aria-label="${locked ? 'Locked' : 'Play movie'}">
@@ -131,9 +178,9 @@
     stripEl.innerHTML = list.map((it, i) => {
       let src, lock = false;
       if (tab === 'art') src = it.thumb;
-      else if (tab === 'fighters') src = it.portraitSrc || spriteSrc(it, false);
+      else if (tab === 'fighters' || tab === 'stories') src = it.portraitSrc || spriteSrc(it, false);
       else { src = it.poster; lock = it.locked(); }
-      return `<button type="button" class="gx-thumb gx-thumb-${tab}${i === idx[tab] ? ' on' : ''}${lock ? ' locked' : ''}" data-i="${i}" aria-label="${esc(lock ? 'Locked' : it.name)}"><img src="${esc(src)}" alt="" loading="lazy" />${lock ? '<span>&#128274;</span>' : ''}</button>`;
+      return `<button type="button" class="gx-thumb gx-thumb-${tab}${i === idx[tab] ? ' on' : ''}${lock ? ' locked' : ''}${tab === 'stories' ? (finished(it) ? ' done' : told(it) ? '' : ' sealed') : ''}" data-i="${i}" aria-label="${esc(lock ? 'Locked' : it.name)}"><img src="${esc(src)}" alt="" loading="lazy" />${lock ? '<span>&#128274;</span>' : ''}${tab === 'stories' ? '<i></i>' : ''}</button>`;
     }).join('');
     scrollStrip();
   }
@@ -155,6 +202,7 @@
     const j = (i + n) % n;
     if (j === idx[tab]) return;
     idx[tab] = j;
+    chap = 0;
     fx('playMenuSelect');
     stripEl.querySelectorAll('.gx-thumb').forEach((b) => b.classList.toggle('on', +b.dataset.i === j));
     scrollStrip();
@@ -163,6 +211,7 @@
   function setTab(t) {
     if (t === tab || !TABS.includes(t)) return;
     tab = t;
+    chap = 0;
     fx('playMenuSelect');
     render();
   }
@@ -179,6 +228,7 @@
       return;
     }
     if (tab === 'movies' && it.locked()) { fx('playMenuSelect'); flashLocked(); return; }
+    if (tab === 'stories') { openChapter(); return; }
     fx('playMenuConfirm');
     viewer.classList.remove('hidden');
     if (tab === 'art') {
@@ -237,6 +287,11 @@
       return;
     }
     if (code === 'Escape') { back(); return; }
+    // a letter's chapters: up / down walk them first, then the categories
+    if (tab === 'stories' && (code === 'ArrowUp' || code === 'ArrowDown')) {
+      const f = letters()[idx.stories], c = chap + (code === 'ArrowDown' ? 1 : -1);
+      if (f && told(f) && c >= 0 && c < CHAPS.length) { markChap(c); fx('playMenuSelect'); return; }
+    }
     if (code === 'ArrowLeft') select(idx[tab] - 1);
     else if (code === 'ArrowRight') select(idx[tab] + 1);
     else if (code === 'ArrowUp' || code === 'KeyQ') setTab(TABS[(TABS.indexOf(tab) + TABS.length - 1) % TABS.length]);
@@ -259,7 +314,11 @@
     if (i === idx[tab]) openCurrent();
     else select(i);
   });
-  stageEl.addEventListener('click', (e) => { if (e.target.closest('[data-open]')) openCurrent(); });
+  stageEl.addEventListener('click', (e) => {
+    const c = e.target.closest('.gx-chap');
+    if (c) { markChap(+c.dataset.chap); openChapter(); return; }
+    if (e.target.closest('[data-open]')) openCurrent();
+  });
   $('gx-prev').addEventListener('click', () => select(idx[tab] - 1));
   $('gx-next').addEventListener('click', () => select(idx[tab] + 1));
   $('btn-gallery-back').addEventListener('click', () => { if (viewing) closeViewer(); else back(); });

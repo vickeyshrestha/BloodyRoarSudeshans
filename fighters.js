@@ -166,9 +166,9 @@ const FIGHTERS = [
     beastChain: { window: 60, punch: 'tornado', kick: 'hishou' },
     beastExtra: ['_jump_punch', '_jump_kick', '_hit', '_tornado1', '_tornado2', '_tornado3', '_tornado4', '_hishou1', '_hishou2', '_hishou3', '_hishou4'],
     tail: true,
-    beastName: 'Cat',
+    beastName: 'Black Panther',
     portraitSrc: 'assets/Vickey.jpg?v=2',
-    desc: 'Street brawler turned Cat: 3-hit chains end in a Hurricane Kick or Rising Dragon (human), a Tornado Claw or Soaring Kick (Cat).',
+    desc: 'Street brawler turned Black Panther: 3-hit chains end in a Hurricane Kick or Rising Dragon (human), a Tornado Claw or Soaring Kick (Panther).',
     stats: { speed: 8, power: 7, range: 8, health: 102, jumpForce: -14.0, scale: 1.0 },
     palette: {
       skin: '#b58460',
@@ -542,11 +542,11 @@ const FIGHTERS = [
     }
   },
   {
-    id: 'laxman',
-    name: 'Laxman Sir',
+    id: 'laxman',   // (his id and file names stay from his first name: saves and records use them)
+    name: 'Kedraj - The Principal',
     // SECRET FINAL BOSS, locked until beaten on BRUTAL (see isFighterLocked): an Arcade run cleared on
     // HARD or BRUTAL ends with a secret 11th fight against him. The one fighter with NO beast form: the
-    // danger math teacher is a vampire, drawn from his own rigged 3D model (the Aldermoor Hollow
+    // principal is a vampire, drawn from his own rigged 3D model (the Aldermoor Hollow
     // stalker), every pose rendered to a sprite. He never transforms; instead:
     //  - human chain, 3rd PUNCH: Blood Bolt (a crimson projectile: 3 punches thrown, no contact needed)
     //  - human chain, 3rd KICK: Night Dive (cape-first flying lunge across the stage)
@@ -563,7 +563,7 @@ const FIGHTERS = [
     humanExtra: ['_fall', '_win', '_bb1', '_bb2', '_bb3', '_bb4', '_nd1', '_nd2', '_nd3', '_nd4', '_ms1', '_ms2', '_bt1', '_bt2', '_bt3'],
     beastName: 'Vampire',
     portraitSrc: 'assets/Laxman.jpg',
-    desc: 'The danger math teacher, a vampire with no beast form: Blood Bolt, Night Dive, Mist Step and the Crimson Bite.',
+    desc: 'The principal, a vampire with no beast form: Blood Bolt, Night Dive, Mist Step and the Crimson Bite.',
     stats: { speed: 8, power: 7, range: 8, health: 100, jumpForce: -14.2, scale: 1.0 },
     palette: {
       skin: '#d9c7cf',
@@ -587,7 +587,7 @@ function beastTag(d) {
   return d.noBeast ? d.gaugeName || 'No beast form' : `Beast: ${d.beastName}`;
 }
 
-// a secret fighter (Laxman Sir) stays locked on the select screen until he is beaten on BRUTAL
+// a secret fighter (Kedraj) stays locked on the select screen until he is beaten on BRUTAL
 // (Arcade's secret 11th fight); the Dev Mode 'unlock gallery' switch opens him too
 const SECRET_UNLOCK_KEY = 'br_laxman_unlocked';
 function isFighterLocked(f) {
@@ -1334,7 +1334,7 @@ const BEAST_FINISHERS = {
             freeze: 16, holdStun: 32, tickKb: 1.4,
             dmgTick: [0, 0], dmgFinal: [12, 1.0], launchVx: 32, launchVy: -8, launch: 90, stop: 8,
             name: 'SOARING KICK!', color: '#9fd0ff' },
-  //  bbolt: Laxman Sir's Blood Bolt (human chain, 3rd strike a PUNCH; projectile rule) - the shared step
+  //  bbolt: Kedraj's Blood Bolt (human chain, 3rd strike a PUNCH; projectile rule) - the shared step
   //         back, gathers blood between his palms (prep -> thrust), and at fireAt a crimson bolt leaves
   //         his hand at chest height (speed0 -> speed px/frame). Hit: knocks them down; guard: chip.
   //         Rides on the owner's projectile fields (pw*, pwKind 'bbolt')
@@ -1344,17 +1344,17 @@ const BEAST_FINISHERS = {
            dmg: [16, 1.4], dmgTick: [16, 1.4], dmgFinal: [16, 1.4], range: 0, height: 0, chip: 0.25, freeze: 16,
            launchVx: 18, launchVy: -7,
            name: 'BLOOD BOLT!', color: '#ff2e4c' },
-  //  ndive: Laxman Sir's Night Dive (human chain, 3rd strike a KICK) - coils (su), then flies flat out
+  //  ndive: Kedraj's Night Dive (human chain, 3rd strike a KICK) - coils (su), then flies flat out
   //         at chest height (dash px/frame, at most act frames or until the wall); one heavy hit on
   //         contact launches them; then he lands in a crouched lunge (rec frames)
   ndive: { su: 12, act: 34, rec: 18, hits: 1, dash: 17, range: 150, height: 110, top: 205, reachDash: 0,
            dmgTick: [14, 1.1], dmgFinal: [14, 1.1], launchVx: 26, launchVy: -9, launch: 80, stop: 8,
            freeze: 14, name: 'NIGHT DIVE!', color: '#d0213f' },
-  //  mist: Laxman Sir's Mist Step (X with a quarter of the gauge) - dissolves (vanish frames), is gone
+  //  mist: Kedraj's Mist Step (X with a quarter of the gauge) - dissolves (vanish frames), is gone
   //        (gone), and re-forms behind the opponent (form). Untouchable throughout; no hitbox
   mist: { su: 0, act: 0, rec: 0, hits: 0, vanish: 16, gone: 14, form: 16, cost: 25, behind: 95,
           name: 'MIST STEP!', color: '#cdbdf0' },
-  //  bite: Laxman Sir's Crimson Bite (X with half the gauge, up close) - a lunge (su frames) that grabs
+  //  bite: Kedraj's Crimson Bite (X with half the gauge, up close) - a lunge (su frames) that grabs
   //        within reach (unblockable), holds them for `hold` frames biting `ticks` times (each drains
   //        dmgTick and heals him `heal` of it), then shoves them away. A miss whiffs (whiff frames)
   bite: { su: 10, act: 0, rec: 0, hits: 1, reach: 125, lunge: 6, hold: 54, ticks: 3, whiff: 26, cost: 50, heal: 0.6,
@@ -2328,7 +2328,7 @@ function drawSheetFighter(ctx, f, globalTime) {
       const cfg = BEAST_FINISHERS[kindF] || BEAST_FINISHERS.kick;
       const fr = f.stateFrame || 0;
       const special = pose('_special') || pose('_kick') || idle;
-      const vp = (n, fb) => pose(n) || fb || idle;   // Laxman Sir's poses (fallback while loading)
+      const vp = (n, fb) => pose(n) || fb || idle;   // Kedraj's poses (fallback while loading)
       if (kindF === 'bbolt') {
         // Blood Bolt: step back drawing the hand back -> gather the blood between the palms -> thrust
         // (the bolt leaves the hand at fireAt) -> hold, then ease back to guard

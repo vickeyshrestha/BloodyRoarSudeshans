@@ -4024,7 +4024,7 @@ function updateNPCs(dt) {
   for (const n of npcs) {
     const c = n.cfg;
     const o = n.obj;
-    // the stalker vampire steps out of the scenery while Laxman Sir (the same vampire) is fighting
+    // the stalker vampire steps out of the scenery while Kedraj (the same vampire) is fighting
     if (c.type === 'vampire') o.visible = !window.BR_HIDE_STALKER;
     n.t += dt;
     n._dt = dt;

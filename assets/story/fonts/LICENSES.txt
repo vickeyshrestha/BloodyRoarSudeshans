@@ -1,0 +1,3 @@
+Comic Neue (Craig Rozynski) - SIL Open Font License 1.1 - https://openfontlicense.org
+Bangers (Vernon Adams) - SIL Open Font License 1.1 - https://openfontlicense.org
+Special Elite (Astigmatic) - Apache License 2.0 - https://www.apache.org/licenses/LICENSE-2.0

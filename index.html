@@ -15,7 +15,7 @@
     // with desktop/package.json)
     window.BR_VERSION = '1.0.29';
   </script>
-  <link rel="stylesheet" href="style.css?v=20261223c" />
+  <link rel="stylesheet" href="style.css?v=20261226a" />
 </head>
 <body>
   <!-- Launch sequence (intro.js): presents card -> SUDESHANS ROAR title -> press start -> main menu -->
@@ -55,6 +55,9 @@
     <div id="boss-video-hint" class="prologue-sound-hint hidden" aria-live="polite"></div>
     <button id="btn-skip-boss-video" class="skip-prologue-btn hidden" type="button">SKIP &raquo;</button>
   </div>
+
+  <!-- The fighters' stories and the artwork unlock (story.js fills it) -->
+  <div id="story-novel" class="gn-root hidden"></div>
   <div id="game-shell">
     <div id="arcade-frame" class="filter-trinitron">
       <canvas id="game-canvas" width="960" height="540"></canvas>
@@ -159,7 +162,7 @@
           <div class="beast-banner-inner">
             <div class="beast-banner-text" style="text-align:right;">
               <div class="beast-activate-kicker">BEAST MODE ACTIVATE</div>
-              <div id="p2-beast-banner-name" class="beast-activate-name">- CAT</div>
+              <div id="p2-beast-banner-name" class="beast-activate-name">- BLACK PANTHER</div>
             </div>
             <canvas id="p2-beast-portrait" width="68" height="84" class="beast-passport-pic"></canvas>
           </div>
@@ -412,6 +415,7 @@
             <nav class="gx-tabs" id="gx-tabs" aria-label="Gallery categories">
               <button type="button" class="gx-tab" data-tab="art">CONCEPT ART</button>
               <button type="button" class="gx-tab" data-tab="fighters">FIGHTERS</button>
+              <button type="button" class="gx-tab" data-tab="stories">STORIES</button>
               <button type="button" class="gx-tab" data-tab="movies">MOVIES</button>
             </nav>
           </header>
@@ -725,14 +729,16 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="audio.js?v=20261219b"></script>
   <script src="online.js?v=20261218b"></script>
-  <script src="fighters.js?v=20261223c"></script>
+  <script src="fighters.js?v=20261226a"></script>
   <script src="weather.js?v=20261209"></script>
   <script src="intro.js?v=20261219a"></script>
   <script src="ai.js?v=20261223c"></script>
   <script src="gamepad.js?v=20261221a"></script>
   <script>document.querySelectorAll('.game-version').forEach((el) => { el.textContent = 'v' + window.BR_VERSION; });</script>
-  <script src="engine.js?v=20261223c"></script>
-  <script src="gallery.js?v=20261223c"></script>
+  <script src="story-data.js?v=20261226a"></script>
+  <script src="story.js?v=20261226a"></script>
+  <script src="engine.js?v=20261226a"></script>
+  <script src="gallery.js?v=20261226a"></script>
   <script type="importmap">{ "imports": { "three": "./lib/three/three.module.min.js" } }</script>
   <script type="module" src="stage3d.js?v=20261223c"></script>
 </body>

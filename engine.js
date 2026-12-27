@@ -361,7 +361,7 @@
   }
   window.BRDev = { get on() { return devOn; }, get unlockAll() { return devOn && devOpts.unlockAll; } };
   const ARCADE_FINAL = 10;   // 10-stage ladder: Stage 10 is the Final Boss (Vickey)
-  // a clear on HARD or BRUTAL goes on to a secret 11th fight against Laxman Sir (the secret final boss,
+  // a clear on HARD or BRUTAL goes on to a secret 11th fight against Kedraj (the secret final boss,
   // home arena Aldermoor Hollow); beating him on BRUTAL unlocks him on the select screen
   const ARCADE_SECRET = 11;
   const bossStage = () => arcadeStage >= ARCADE_FINAL;
@@ -756,6 +756,7 @@
     handlePadMenu('Enter', padIdx);
   }
   function handlePadMenu(code, padIdx) {
+    if (window.Story && window.Story.active) { window.Story.key(code); return; }
     if (document.body.classList.contains('intro-active')) {
       if (code === 'Enter' || code === 'Escape') {
         document.dispatchEvent(new KeyboardEvent('keydown', { key: code, code, bubbles: true }));
@@ -1613,7 +1614,7 @@
 
   // where fighter i sits: landscape top row (beast below); portrait rows 1-2 (8 + 6 centred), beasts rows 3-4
   function csPos(i) {
-    // the secret boss (Laxman Sir) sits in the bottom-right corner slot, locked or not
+    // the secret boss (Kedraj) sits in the bottom-right corner slot, locked or not
     if (FIGHTERS[i] && FIGHTERS[i].secret) return csOrient === 'land' ? { r: 1, c: 13 } : { r: 3, c: 6 };
     // the first 14 keep their places; newer fighters fill the bottom placeholder row(s) from the left
     if (csOrient === 'land') return i < 14 ? { r: 0, c: i } : { r: 1, c: i - 14 };
@@ -2904,7 +2905,7 @@
     csCpuRoulette(FIGHTERS.indexOf(arcadeOpponents[0]), () => {
       csHoldThen(() => openStageSelect({
         kicker: 'ARCADE • CHOOSE YOUR FIRST BATTLEGROUND',
-        onConfirm: (idx) => startArcadeLadder(playerFighter, idx),
+        onConfirm: (idx) => tellStory(playerFighter, 'opening', () => startArcadeLadder(playerFighter, idx)),
         onBack: () => goToSelect()
       }));
     });
@@ -3044,6 +3045,26 @@
     if (b) b();
   });
 
+  // ---- The fighters' stories (story.js) between the Arcade fights ----
+  let arcadeClearedBy = null;     // who beat Vickey this run: the ending is theirs, whoever fights on
+  let arcadeOutcome = 'wet';      // how the Kedraj fight went: 'wet' (never fought) | 'won' | 'lost'
+  function tellStory(fighter, part, next, o) {
+    if (!window.Story || onlineRole || !fighter || !window.Story.has(fighter.id, part)) { next(); return; }
+    gameMode = 'NOVEL';
+    hudEl.classList.add('hidden');
+    showOnlyScreen(null);
+    SoundFX.stopBossBGM();
+    SoundFX.stopBGM();
+    const t0 = Date.now();
+    window.Story.play(fighter.id, part, Object.assign({
+      onDone: () => { arcadeStartTime += Date.now() - t0; next(); }   // reading never costs clear time
+    }, o));
+  }
+  // the page before Vickey, then his reveal video
+  function finalBossIntro(fighter, go) {
+    tellStory(fighter, 'door', () => playBossVideo(go));
+  }
+
   function startArcadeLadder(playerFighter, firstStageIdx = null) {
     arcadeScore = 0;
     liveMatchScore = 0;
@@ -3052,6 +3073,8 @@
     arcadeLost = false;
     runTally = freshTally();
     championPending = null;
+    arcadeClearedBy = null;
+    arcadeOutcome = 'wet';
     OnlineManager.logPlayerVisit({ playerName, mode: 'arcade', fighterId: playerFighter.id });
     // the select screen already drew this run's ladder (its first fight is the CPU pick shown there)
     if (arcadePreparedFor !== playerFighter) buildArcadeLadder(playerFighter);
@@ -3064,7 +3087,7 @@
     stageDeck = shuffleArray(Array.from({ length: totalStages }, (_, i) => i).filter((i) => i !== exclude));
     nextStageIdx = typeof firstStageIdx === 'number' ? firstStageIdx : null;
     const go = () => startMatch(playerFighter, arcadeOpponents[arcadeStage - 1]);
-    if (arcadeStage === ARCADE_FINAL) playBossVideo(go);
+    if (arcadeStage === ARCADE_FINAL) finalBossIntro(playerFighter, go);
     else go();
   }
 
@@ -3086,6 +3109,15 @@
   // the Arcade ending: the champion's name for the Hall of Champions over the victory scene, then
   // the credits roll (after the Final Boss, or after the secret fight - won or lost)
   function arcadeEnding() {
+    const hero = arcadeClearedBy;
+    arcadeClearedBy = null;
+    if (!hero || !window.Story || !window.Story.has(hero.id, 'ending')) { arcadeFinale(); return; }
+    if (!arcadeDevRun) window.Story.unlock(hero.id, arcadeOutcome);
+    tellStory(hero, 'ending', () => window.Story.reveal(hero.id, {
+      onDone: () => { SoundFX.startBGM(); arcadeFinale(); }
+    }), { outcome: arcadeOutcome });
+  }
+  function arcadeFinale() {
     SoundFX.stopBossBGM();
     hudEl.classList.add('hidden');
     standaloneCredits = false;
@@ -3109,6 +3141,7 @@
   }
   // the secret boss is down: a bonus on the run's score; on BRUTAL he is unlocked for good
   function secretBossBeaten() {
+    arcadeOutcome = 'won';
     const unlock = gameOptions.difficulty === 'brutal';
     if (championPending) {
       const mult = DIFF_MULT[championPending.difficulty] || 1;
@@ -3123,7 +3156,7 @@
       if (csSlots.length) buildRoster();   // the select screen shows him unlocked from now on
     }
     gameMode = 'POST_MATCH_BANNER';
-    showBanner('YOU WIN!', unlock ? (fresh ? `${p2.data.name.toUpperCase()} UNLOCKED!` : 'THE DANGER MATH TEACHER FALLS!')
+    showBanner('YOU WIN!', unlock ? (fresh ? `${p2.data.name.toUpperCase()} UNLOCKED!` : 'THE PRINCIPAL FALLS!')
       : 'BEAT HIM ON BRUTAL TO UNLOCK HIM', 300);
     SoundFX.playWin();
     postMatchCallback = arcadeEnding;
@@ -3204,7 +3237,7 @@
 
     if (vsStageBadge) {
       vsStageBadge.textContent =
-        arcadeStage === ARCADE_SECRET ? 'SECRET STAGE • THE DANGER MATH TEACHER'
+        arcadeStage === ARCADE_SECRET ? 'SECRET STAGE • THE PRINCIPAL'
         : arcadeStage === ARCADE_FINAL ? 'FINAL STAGE • CLASS BOSS' : `STAGE ${arcadeStage} OF ${ARCADE_FINAL}`;
       vsStageBadge.textContent += ` • ${stageName(currentStageIdx)}`;
       if (versusMode) vsStageBadge.textContent = `VERSUS • PLAYER 1 vs PLAYER 2 • ${stageName(currentStageIdx)}`;
@@ -3460,7 +3493,7 @@
       return;
     }
     if (kind === 'bbolt' || kind === 'ndive' || kind === 'mist' || kind === 'bite') {
-      // Laxman Sir's blood arts: phase-driven in updateFinisher (zPhase / zT)
+      // Kedraj's blood arts: phase-driven in updateFinisher (zPhase / zT)
       f.vx = 0;
       f.finDash = 0;
       f.zPhase = kind === 'ndive' ? 'coil' : kind === 'mist' ? 'vanish' : kind === 'bite' ? 'lunge' : 'cast';
@@ -4029,7 +4062,7 @@
       return;
     }
     if (kind === 'bbolt') {
-      // Blood Bolt (Laxman Sir): step back, gather blood between the palms, thrust - the bolt flies
+      // Blood Bolt (Kedraj): step back, gather blood between the palms, thrust - the bolt flies
       const fr = f.stateFrame;
       const live = !simResimulating;
       if (fr === 1) f.facing = opponent.x >= f.x ? 1 : -1;
@@ -4056,7 +4089,7 @@
       return;
     }
     if (kind === 'ndive') {
-      // Night Dive (Laxman Sir): coil -> fly flat out at chest height -> one heavy hit -> land
+      // Night Dive (Kedraj): coil -> fly flat out at chest height -> one heavy hit -> land
       f.zT++;
       const ph = f.zPhase;
       if (ph === 'coil') {
@@ -4085,7 +4118,7 @@
       return;
     }
     if (kind === 'mist') {
-      // Mist Step (Laxman Sir): dissolve -> gone (re-placed behind the opponent) -> re-form
+      // Mist Step (Kedraj): dissolve -> gone (re-placed behind the opponent) -> re-form
       f.zT++;
       f.vx = 0;
       const ph = f.zPhase;
@@ -4106,7 +4139,7 @@
       return;
     }
     if (kind === 'bite') {
-      // Crimson Bite (Laxman Sir): lunge -> grab within reach (unblockable) -> bite x ticks, draining
+      // Crimson Bite (Kedraj): lunge -> grab within reach (unblockable) -> bite x ticks, draining
       // health back -> shove them away. A miss whiffs
       f.zT++;
       const ph = f.zPhase;
@@ -4765,7 +4798,7 @@
     return Math.max(base, v[idx] - 20 * getFighterScale(fighter));
   }
 
-  // damage multiplier of a fighter's current form (a fighter without a beast form - Laxman Sir - hits
+  // damage multiplier of a fighter's current form (a fighter without a beast form - Kedraj - hits
   // at his own constant multiplier)
   function formMultOf(f) {
     // the secret boss (CPU, Arcade's secret stage) hits harder than anyone
@@ -5654,7 +5687,7 @@
     }
     c.restore();
   }
-  // ---- Blood Bolt (Laxman Sir) ------------------------------------------------------------------------
+  // ---- Blood Bolt (Kedraj) ------------------------------------------------------------------------
   // A crimson bolt at chest height, drawn procedurally (a hot core, a dark-red glow and a whipping
   // tail of blood streaks). Guard (back held) takes chip; a hit knocks them down. Bursts on contact,
   // at the arena edge or at the end of its run.
@@ -6493,7 +6526,7 @@
             arcadeStage++;
             const go = () => startMatch(p1.data, arcadeOpponents[arcadeStage - 1]);
             // the Final Boss reveal plays first, before the last arena loads and the VS cards show
-            if (arcadeStage === ARCADE_FINAL) playBossVideo(go);
+            if (arcadeStage === ARCADE_FINAL) finalBossIntro(p1.data, go);
             else go();
           };
           return;
@@ -6532,12 +6565,15 @@
           };
           liveMatchScore = score;
         }
+        // this fighter's ending and artwork are earned now, whatever happens in the secret fight
+        arcadeClearedBy = p1.data;
+        if (!arcadeDevRun && window.Story && window.Story.has(p1.data.id, 'ending')) window.Story.unlock(p1.data.id, 'wet');
         // the story is beaten: unlocks the Final Boss movie in the Gallery
         try { localStorage.setItem('br_story_cleared', '1'); } catch {}
         // a run with dev switches on is not a real clear: no Hall of Champions record
         if (arcadeDevRun) championPending = null;
         gameMode = 'POST_MATCH_BANNER';
-        // HARD / BRUTAL: the danger math teacher is waiting (the secret 11th fight)
+        // HARD / BRUTAL: the principal is waiting (the secret 11th fight)
         const secret = FIGHTERS.find((f) => f.secret);
         if (secret && (gameOptions.difficulty === 'hard' || gameOptions.difficulty === 'brutal')) {
           showBanner('YOU WIN!', 'WAIT... A NEW CHALLENGER APPROACHES!', 300);
@@ -6548,7 +6584,7 @@
             const S3 = window.Stage3D;
             const home = S3 && S3.STAGES ? S3.STAGES.findIndex((st) => st.id === 'aldermoor') : -1;
             nextStageIdx = home >= 0 ? home : null;
-            startMatch(p1.data, secret);
+            tellStory(p1.data, 'attendance', () => startMatch(p1.data, secret));
           };
           return;
         }
@@ -6561,6 +6597,7 @@
         // can be continued too - left to run out, the already-cleared run rolls its ending instead
         arcadeLost = true;
         const secretLoss = arcadeStage === ARCADE_SECRET;
+        if (secretLoss) arcadeOutcome = 'lost';
         gameMode = 'POST_MATCH_BANNER';
         showBanner('YOU LOSE!', secretLoss ? `${p2.data.name.toUpperCase()} REMAINS UNDEFEATED` : `${p2.data.name.toUpperCase()} TAKES THE MATCH`, 240);
         SoundFX.playLose();
