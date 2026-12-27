@@ -43,13 +43,27 @@
     if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
     return ctx;
   }
+  const grab = (url) => fetch(DIR + url + V).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(url))));
+  // the itch.io build keeps each fighter's voice lines in one file (scripts/build_itch.py): 4 bytes with the length of
+  // the index, the index { name: [offset, length] }, then the lines
+  const packs = new Map();
+  function bytes(url) {
+    const [id, name] = url.split('/');
+    if (!window.BR_VOICE_PACKS || id === 'sfx') return grab(url);
+    if (!packs.has(id)) packs.set(id, grab(id + '/voices.bin').catch((e) => { packs.delete(id); throw e; }));
+    return packs.get(id).then((a) => {
+      const n = new DataView(a).getUint32(0, true), at = JSON.parse(new TextDecoder().decode(new Uint8Array(a, 4, n)))[name];
+      if (!at) throw new Error(url);
+      return a.slice(4 + n + at[0], 4 + n + at[0] + at[1]);
+    });
+  }
   function mixer() {
     const c = audio(), out = c && c.createGain(), files = new Map();
     if (out) { out.gain.value = muted() ? 0 : 1; out.connect(c.destination); }
     const m = {
       load(url) {
         if (!c) return Promise.resolve(null);
-        if (!files.has(url)) files.set(url, fetch(DIR + url + V).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(url)))).then((a) => new Promise((ok, no) => c.decodeAudioData(a, ok, no))).catch(() => null));
+        if (!files.has(url)) files.set(url, bytes(url).then((a) => new Promise((ok, no) => c.decodeAudioData(a, ok, no))).catch(() => null));
         return files.get(url);
       },
       start(buf, gain, loop, fade) {
@@ -77,14 +91,15 @@
   }
   // the music outlives a page: the ending hands it on to the artwork
   let song = null;
-  function songOn(m) {
+  function songOn(m, ready) {
     if (song && song.name === m[0]) return;
     songOff();
     const c = audio(); if (!c) return;
     const duck = c.createGain(), out = c.createGain(), me = song = { name: m[0], src: null, duck, out };
     duck.gain.value = m[2]; out.gain.value = 0.0001; duck.connect(out); out.connect(c.destination);
     const level = () => (musicOff() ? 0.0001 : 1);
-    fetch(`${DIR}sfx/${m[0]}.m4a${V}`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(m[0])))).then((a) => new Promise((ok, no) => c.decodeAudioData(a, ok, no))).then((b) => {
+    // (the pictures come first on a slow connection)
+    Promise.resolve(ready).then(() => (song === me ? fetch(`${DIR}sfx/${m[0]}.m4a${V}`) : Promise.reject(new Error('over')))).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(m[0])))).then((a) => new Promise((ok, no) => c.decodeAudioData(a, ok, no))).then((b) => {
       if (song !== me) return;
       const s = me.src = c.createBufferSource(); s.buffer = b; s.loop = true; s.connect(duck); s.start();
       out.gain.setTargetAtTime(level(), c.currentTime, 0.7);
@@ -146,6 +161,30 @@
 
   const CLAWS = '<svg class="gn-claws" viewBox="0 0 400 225" preserveAspectRatio="none" aria-hidden="true"><path d="M70 -8 C96 60 74 140 22 236 C100 150 118 60 84 -8Z"/><path d="M168 -8 C192 64 168 146 112 238 C196 156 216 62 182 -8Z"/><path d="M266 -8 C290 64 264 146 208 238 C292 156 314 62 280 -8Z"/><path d="M362 -8 C384 60 360 140 306 234 C386 150 408 58 376 -8Z"/></svg>';
 
+  // ---- pictures: a dropped download is asked for again, and a panel waits for its picture ----
+  const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+  function arrive(im, alive) {
+    const src = im.getAttribute('src');
+    return new Promise((ok) => {
+      let tries = 0;
+      const good = () => { im.closest('.gn-pic').classList.remove('gn-wait-pic'); ok(true); };
+      const again = () => {
+        if (!alive() || ++tries > 8) { ok(false); return; }
+        setTimeout(() => { if (alive()) im.src = `${src}&r=${tries}`; }, Math.min(4000, 400 * tries));
+      };
+      im.addEventListener('load', good); im.addEventListener('error', again);
+      if (im.complete) { if (im.naturalWidth) good(); else again(); }
+    });
+  }
+  const early = new Set();
+  // fetch a part's pictures ahead of time
+  function preload(id, part) {
+    const T = DATA.STORIES[id] && DATA.STORIES[id][part];
+    if (!T || !T.pages || early.has(id + part)) return;
+    early.add(id + part);
+    T.pages.forEach((pg) => pg.panels.forEach((q) => { new Image().src = `${DIR}${q.img.includes('/') ? q.img : id + '/' + q.img}.webp${V}`; }));
+  }
+
   // ---- one thing on the screen at a time ----
   let cur = null;   // { press(code), leave(), stop() }
   function openRoot(cls, accent, html) {
@@ -182,7 +221,7 @@
         steps.push({ page: i, panel: j, line: l, text, voice: `${id}/${part}_${String(k + 1).padStart(2, '0')}${l.by ? '_' + (l.by[outcome] ? outcome : 'wet') : ''}.m4a` });
         return `<div class="gn-line gn-${l.kind || 'think'} gn-${l.at}" data-n="${k}" style="--lw:${l.w}%">${esc(text)}</div>`;
       }).join('');
-      return `<div class="gn-panel${h > w ? ' gn-high' : ''}${splash ? ' gn-splash' : ''}" data-p="${i}-${j}" style="--x:${x / 16}%;--y:${y / 9}%;--w:${w / 16}%;--h:${h / 9}%;--ar:${w / h}"><div class="gn-pic"><img src="${DIR}${q.img.includes('/') ? q.img : id + '/' + q.img}.webp${V}" alt="" draggable="false" decoding="async" style="--fx:${((DATA.FOCUS[id] || {})[q.img] ?? 50)}%"></div>${splash ? CLAWS : ''}${lines}</div>`;
+      return `<div class="gn-panel${h > w ? ' gn-high' : ''}${splash ? ' gn-splash' : ''}" data-p="${i}-${j}" style="--x:${x / 16}%;--y:${y / 9}%;--w:${w / 16}%;--h:${h / 9}%;--ar:${w / h}"><div class="gn-pic gn-wait-pic"><img src="${DIR}${q.img.includes('/') ? q.img : id + '/' + q.img}.webp${V}" alt="" draggable="false" decoding="async" style="--fx:${((DATA.FOCUS[id] || {})[q.img] ?? 50)}%"></div>${splash ? CLAWS : ''}${lines}</div>`;
     }).join('') + '</div>').join('');
     openRoot('gn-story', S.accent, `<div class="gn-shaker"><div class="gn-book">${pages}</div></div>
       <canvas class="gn-fx" aria-hidden="true"></canvas><div class="gn-flash" aria-hidden="true"></div>
@@ -209,11 +248,21 @@
       if (voice) { try { voice.stop(); } catch {} voice = null; }
     };
     const watch = setInterval(mix.sync, 250);
+    const pics = panels.map((el) => arrive(el.querySelector('img'), () => !over)), waited = new Set();
     mix.load(`sfx/${T.bed}.m4a`).then((b) => !over && mix.start(b, MUSIC[part] ? LEVEL.bed * 0.6 : LEVEL.bed, true, 2.5));
-    if (MUSIC[part]) songOn(MUSIC[part]); else songOff();
+    if (MUSIC[part]) songOn(MUSIC[part], Promise.race([Promise.all(pics), nap(12000)])); else songOff();
 
     function show(i) {
       quiet();
+      // the caption is read over its picture, never over an empty frame (8 s at most)
+      const pn = panels.findIndex((el) => el.dataset.p === `${steps[i].page}-${steps[i].panel}`);
+      if (!waited.has(pn) && panels[pn].querySelector('.gn-wait-pic')) {
+        const mine = token;
+        root.classList.add('gn-loading');
+        Promise.race([pics[pn], nap(8000)]).then(() => { waited.add(pn); if (!over && mine === token) show(i); });
+        return;
+      }
+      root.classList.remove('gn-loading');
       const st = steps[i], mine = token, turned = at < 0 || steps[at].page !== st.page;
       at = i;
       $('.gn-title').classList.toggle('gn-gone', i > 0);
@@ -333,5 +382,5 @@
     cur.press(e.target.closest('.gn-prev') ? 'back' : e.target.closest('.gn-leave') ? 'leave' : 'next');
   });
 
-  window.Story = { has, play, reveal, unlock, unlocked, outcomeOf, key, data: (id) => DATA.STORIES[id], get active() { return !!cur; } };
+  window.Story = { has, play, reveal, preload, unlock, unlocked, outcomeOf, key, data: (id) => DATA.STORIES[id], get active() { return !!cur; } };
 })();

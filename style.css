@@ -3902,3 +3902,24 @@ body.desktop-app .mm-btn.desktop-only { display: flex !important; }
 .gx-thumb-stories.sealed img { filter: grayscale(1) brightness(0.3); }
 .gx-thumb-stories i { position: absolute; right: 3px; bottom: 3px; width: 34%; aspect-ratio: 1; max-width: 22px; border-radius: 50%; background: radial-gradient(circle at 36% 30%, #ffe9a2, #d39a2c 46%, #7e5110 90%); box-shadow: 0 1px 4px #000; }
 .gx-thumb-stories.done i { background: radial-gradient(circle at 36% 30%, #ff9a8a, #b3141f 60%, #5a060c); }
+
+/* ---- NEW marks (gallery.js): the main menu's GALLERY plate, the Gallery's categories, thumbnails and chapters ---- */
+.gx-new {
+  position: relative; flex: none; display: inline-block; overflow: hidden; pointer-events: none; font-style: normal; text-shadow: none;
+  font-family: Impact, 'Arial Black', sans-serif; font-weight: 400; font-size: clamp(9px, 2.3cqh, 14px); line-height: 1; letter-spacing: 0.12em; color: #2a0b02;
+  padding: 0.28em 0.75em 0.26em 0.85em; background: linear-gradient(180deg, #fff3b8 0%, #ffcf4a 45%, #ff9a1e 100%);
+  clip-path: polygon(0.45em 0, 100% 0, calc(100% - 0.45em) 100%, 0 100%); animation: gxNewIn 0.3s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+.gx-new::after { content: ''; position: absolute; top: 0; bottom: 0; left: -60%; width: 40%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.95), transparent); animation: gxNewShine 2.6s ease-in-out infinite; }
+.gx-new.gone { animation: gxNewOut 0.3s ease-in both; }
+@keyframes gxNewIn { from { transform: scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes gxNewOut { to { transform: scale(1.5); opacity: 0; } }
+@keyframes gxNewShine { 0%, 45% { left: -60%; } 80%, 100% { left: 130%; } }
+.mm-btn > .gx-new { z-index: 2; margin-left: 0.9em; font-size: clamp(11px, 2.8cqh, 19px); filter: drop-shadow(0 0 7px rgba(255, 190, 60, 0.8)); }
+.gx-tab .gx-new { margin-left: 0.6em; font-size: 0.68em; vertical-align: 0.14em; }
+.gx-thumb .gx-new { position: absolute; left: 0; right: 0; top: 0; padding: 2px 0; text-align: center; font-size: clamp(8px, 1.9cqh, 12px); clip-path: none; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.7); }
+.gx-chap .gx-new { font-size: 0.62em; }
+/* a story picture still on its way */
+.gn-pic.gn-wait-pic::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, #0d0d10 30%, #2a2a31 50%, #0d0d10 70%) 0 0 / 220% 100%; animation: gnWaitPic 1.3s linear infinite; }
+@keyframes gnWaitPic { from { background-position: 160% 0; } to { background-position: -60% 0; } }
+@media (prefers-reduced-motion: reduce) { .gx-new, .gx-new::after, .gn-pic.gn-wait-pic::after { animation: none; } }

@@ -26,7 +26,7 @@
     ['sarin-ibu-dinesh', 'Sarin, Ibu & Dinesh', 'Dive-bar brawler, hockey hippo, mole', 'Sarin at the bar, Ibu in hockey gear beside his hippo, and Dinesh\'s underground mole with excavator claws.'],
     ['anita', 'Anita', 'The Australian Kangaroo / Kickboxing Striker', 'Expedition gear and taped fists in human form; as the kangaroo she keeps the harness, gains powerful legs and fights balanced on her tail.'],
     ['ayasha', 'Ayasha', 'The Falcon / Aerial Taekwondo Striker', 'A black-belt dobok in human form; as the falcon she keeps the belt and the torn dobok, with feathered brows, talon feet and a wingspan built for diving kicks.']
-  ].map(([file, name, role, desc]) => ({ name, role, desc, thumb: `assets/gallery/concept/${file}-sm.webp`, full: `assets/gallery/concept/${file}.webp` }));
+  ].map(([file, name, role, desc]) => ({ key: 'art:' + file, name, role, desc, thumb: `assets/gallery/concept/${file}-sm.webp`, full: `assets/gallery/concept/${file}.webp` }));
 
   // the website's one-line bios, in its roster order
   const BIOS = {
@@ -62,12 +62,12 @@
   };
   const MOVIES = [
     {
-      name: 'Prologue', role: 'Breed of 2060 B.S.', desc: 'The opening movie: the Class of 2004 and the beasts inside them, before the first fight.',
+      key: 'movie:prologue', name: 'Prologue', role: 'Breed of 2060 B.S.', desc: 'The opening movie: the Class of 2004 and the beasts inside them, before the first fight.',
       poster: 'assets/gallery/movie_prologue.webp', src: () => (window.BR_NATIVE ? 'assets/sudeshan_roar_prologue.mp4?v=3' : 'assets/sudeshan_roar_prologue_web.mp4?v=1'),
       locked: () => false
     },
     {
-      name: 'The Final Boss', role: 'Vickey steps out of the shadows', desc: 'The reveal that plays before the last fight of Arcade mode.',
+      key: 'movie:final_boss', name: 'The Final Boss', role: 'Vickey steps out of the shadows', desc: 'The reveal that plays before the last fight of Arcade mode.',
       poster: 'assets/gallery/movie_final_boss.webp', src: () => 'assets/final_boss.mp4?v=1',
       locked: () => !storyCleared(), hint: 'Beat Arcade mode once to unlock this movie.'
     }
@@ -80,6 +80,53 @@
   const beastForm = {};       // fighter id -> showing the beast
   let opts = null;            // { onBack, musicOff, musicOn }
   let viewing = null;         // 'art' | 'movie'
+
+  // ---- NEW: whatever this player has not looked at yet. Concept art and fighters are seen once they stand in the
+  // showcase, a story chapter once it is opened, a movie once it is played. Locked things only turn NEW when they
+  // unlock; anything added in a later version is NEW by itself. Kept on this device ----
+  const SEEN = 'br_gallery_seen';
+  let seen = new Set();
+  try { const a = JSON.parse(localStorage.getItem(SEEN) || '[]'); if (Array.isArray(a)) seen = new Set(a); } catch {}
+  const NEW = '<em class="gx-new">NEW</em>';
+  const chapKey = (f, c) => `story:${f.id}:${CHAPS[c][1]}`;
+  function keysOf(t, it) {
+    if (t === 'fighters') return ['fighter:' + it.id];
+    if (t === 'stories') return CHAPS.map((_, c) => c).filter((c) => chapOpen(it, c)).map((c) => chapKey(it, c));
+    if (t === 'movies') return it.locked() ? [] : [it.key];
+    return [it.key];
+  }
+  const listOf = (t) => (t === 'art' ? ART : t === 'fighters' ? fighters() : t === 'stories' ? letters() : MOVIES);
+  const isNew = (t, it) => keysOf(t, it).some((k) => !seen.has(k));
+  const tabNew = (t) => listOf(t).some((it) => isNew(t, it));
+  // a mark that is no longer due shrinks away
+  function drop(host) { const n = host && host.querySelector('.gx-new:not(.gone)'); if (n) { n.classList.add('gone'); setTimeout(() => n.remove(), 320); } }
+  function see(k) {
+    if (seen.has(k)) return;
+    seen.add(k);
+    try { localStorage.setItem(SEEN, JSON.stringify([...seen])); } catch {}
+    refreshNew();
+  }
+  function refreshNew() {
+    const list = items();
+    stripEl.querySelectorAll('.gx-thumb').forEach((b) => { const it = list[+b.dataset.i]; if (it && !isNew(tab, it)) drop(b); });
+    stageEl.querySelectorAll('.gx-chap').forEach((b) => { const f = list[idx.stories]; if (tab === 'stories' && f && seen.has(chapKey(f, +b.dataset.chap))) drop(b); });
+    tabsEl.querySelectorAll('.gx-tab').forEach((b) => { if (!tabNew(b.dataset.tab)) drop(b); else if (!b.querySelector('.gx-new:not(.gone)')) b.insertAdjacentHTML('beforeend', NEW); });
+    refreshMenu();
+  }
+  function refreshMenu() {
+    const b = $('btn-mode-gallery');
+    if (!b) return;
+    const on = TABS.some(tabNew), n = b.querySelector('.gx-new');
+    if (on && !n) b.insertAdjacentHTML('beforeend', NEW); else if (!on && n) n.remove();
+  }
+  // standing in the showcase for a moment counts as seen (rushing past does not)
+  let lookTimer = null;
+  function looking() {
+    clearTimeout(lookTimer);
+    if (tab !== 'art' && tab !== 'fighters') return;
+    const t = tab, it = items()[idx[t]];
+    if (it) lookTimer = setTimeout(() => { if (opts && tab === t && items()[idx[t]] === it) see(keysOf(t, it)[0]); }, 700);
+  }
 
   // ---- STORIES: every fighter's gold-sealed letter (story.js). The ones already written come first ----
   const told = (f) => !!(window.Story && window.Story.has(f.id));
@@ -100,7 +147,7 @@
     const rows = CHAPS.map(([label], c) => {
       const open = chapOpen(f, c);
       const note = open ? (c === 0 ? S.opening.title : c === 1 ? S.ending.title : S.art.title) : 'BEAT ARCADE WITH ' + first;
-      return `<button type="button" class="gx-chap${c === chap ? ' on' : ''}${open ? '' : ' locked'}" data-chap="${c}">${label}<small>${open ? '' : '&#128274; '}${esc(note)}</small></button>`;
+      return `<button type="button" class="gx-chap${c === chap ? ' on' : ''}${open ? '' : ' locked'}" data-chap="${c}">${label}${open && !seen.has(chapKey(f, c)) ? NEW : ''}<small>${open ? '' : '&#128274; '}${esc(note)}</small></button>`;
     }).join('');
     return [shadow + pic, `<div class="gx-kick">${esc(S.opening.part)}</div><h3>${first}</h3><div class="gx-chaps">${rows}</div>`];
   }
@@ -118,12 +165,13 @@
       return;
     }
     fx('playMenuConfirm');
+    see(chapKey(f, chap));
     if (opts && opts.musicOff) opts.musicOff();
     const o = { canLeave: true, quick: true, outcome: window.Story.outcomeOf(f.id), onDone: () => { if (opts && opts.musicOn) opts.musicOn(); } };
     if (chap === 2) window.Story.reveal(f.id, o); else window.Story.play(f.id, CHAPS[chap][1], o);
   }
 
-  function items() { return tab === 'art' ? ART : tab === 'fighters' ? fighters() : tab === 'stories' ? letters() : MOVIES; }
+  function items() { return listOf(tab); }
 
   function spriteSrc(f, beast) {
     try {
@@ -138,6 +186,7 @@
     return rows.map(([k, v, max]) => `<div class="gx-stat"><span>${k}</span><i><b style="width:${Math.round(Math.min(1, (v || 0) / max) * 100)}%"></b></i></div>`).join('');
   }
 
+  let warmTimer = null;
   function renderStage() {
     const list = items();
     const i = idx[tab];
@@ -171,6 +220,8 @@
     }
     stageEl.innerHTML = `<div class="gx-show gx-show-${tab}">${pic}<div class="gx-info">${info}</div></div>`;
     countEl.textContent = `${i + 1} / ${list.length}`;
+    looking();
+    if (tab === 'stories' && told(it)) { clearTimeout(warmTimer); warmTimer = setTimeout(() => { if (opts && tab === 'stories') window.Story.preload(it.id, 'opening'); }, 500); }
   }
 
   function renderStrip() {
@@ -180,7 +231,7 @@
       if (tab === 'art') src = it.thumb;
       else if (tab === 'fighters' || tab === 'stories') src = it.portraitSrc || spriteSrc(it, false);
       else { src = it.poster; lock = it.locked(); }
-      return `<button type="button" class="gx-thumb gx-thumb-${tab}${i === idx[tab] ? ' on' : ''}${lock ? ' locked' : ''}${tab === 'stories' ? (finished(it) ? ' done' : told(it) ? '' : ' sealed') : ''}" data-i="${i}" aria-label="${esc(lock ? 'Locked' : it.name)}"><img src="${esc(src)}" alt="" loading="lazy" />${lock ? '<span>&#128274;</span>' : ''}${tab === 'stories' ? '<i></i>' : ''}</button>`;
+      return `<button type="button" class="gx-thumb gx-thumb-${tab}${i === idx[tab] ? ' on' : ''}${lock ? ' locked' : ''}${tab === 'stories' ? (finished(it) ? ' done' : told(it) ? '' : ' sealed') : ''}" data-i="${i}" aria-label="${esc(lock ? 'Locked' : it.name)}"><img src="${esc(src)}" alt="" loading="lazy" />${lock ? '<span>&#128274;</span>' : ''}${tab === 'stories' ? '<i></i>' : ''}${isNew(tab, it) ? NEW : ''}</button>`;
     }).join('');
     scrollStrip();
   }
@@ -194,7 +245,7 @@
   function renderTabs() {
     tabsEl.querySelectorAll('.gx-tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   }
-  function render() { renderTabs(); renderStrip(); renderStage(); }
+  function render() { renderTabs(); renderStrip(); renderStage(); refreshNew(); }
 
   function select(i) {
     const n = items().length;
@@ -238,6 +289,7 @@
       showArt();
     } else {
       viewing = 'movie';
+      see(it.key);
       viewImg.classList.add('hidden');
       viewVideo.classList.remove('hidden');
       viewCap.textContent = it.name.toUpperCase();
@@ -251,6 +303,7 @@
   }
   function showArt() {
     const it = ART[idx.art];
+    see(it.key);
     viewImg.src = it.full;
     viewImg.alt = `${it.name}: ${it.role}`;
     viewCap.textContent = `${it.name.toUpperCase()}  \u2022  ${it.role.toUpperCase()}  (${idx.art + 1} / ${ART.length})`;
@@ -302,6 +355,7 @@
     closeViewer();
     const o = opts;
     opts = null;
+    clearTimeout(lookTimer);
     if (o && o.onBack) o.onBack();
   }
 
@@ -344,6 +398,11 @@
     sx = null;
     if (Math.abs(dx) > 50) select(idx[tab] + (dx < 0 ? 1 : -1));
   });
+
+  // the main menu's own mark is worked out again each time the menu comes up (a story or a movie may have unlocked)
+  const menu = $('menu-screen');
+  if (menu) new MutationObserver(() => { if (!menu.classList.contains('hidden')) refreshMenu(); }).observe(menu, { attributes: true, attributeFilter: ['class'] });
+  refreshMenu();
 
   window.Gallery = {
     open(o) {

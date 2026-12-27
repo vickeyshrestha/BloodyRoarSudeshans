@@ -2902,6 +2902,7 @@
     csShowTime(csTimerLeft);
     selectScreen.classList.add('cs-hold');
     buildArcadeLadder(playerFighter);
+    if (window.Story) window.Story.preload(playerFighter.id, 'opening');
     csCpuRoulette(FIGHTERS.indexOf(arcadeOpponents[0]), () => {
       const begin = (idx) => tellStory(playerFighter, 'opening', () => startArcadeLadder(playerFighter, idx));
       csHoldThen(() => {
@@ -3064,6 +3065,8 @@
     SoundFX.stopBossBGM();
     SoundFX.stopBGM();
     const t0 = Date.now();
+    // the next pages of this run come in quietly behind this one
+    (part === 'opening' ? ['door'] : part === 'door' ? ['attendance', 'ending'] : []).forEach((k) => setTimeout(() => window.Story.preload(fighter.id, k), 15000));
     window.Story.play(fighter.id, part, Object.assign({
       onDone: () => { arcadeStartTime += Date.now() - t0; next(); }   // reading never costs clear time
     }, o));
