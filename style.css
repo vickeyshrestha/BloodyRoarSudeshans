@@ -68,7 +68,6 @@ body {
 #stage3d-canvas { transition: opacity 0.5s ease-out; }
 body.stage-swapping #stage3d-canvas { opacity: 0; transition: none; }
 .has-stage3d #game-canvas { background: transparent !important; }
-.has-stage3d #vs-screen,
 .has-stage3d #stage-select-screen {
   background: linear-gradient(180deg, rgba(6, 8, 16, 0.55) 0%, rgba(6, 8, 16, 0.08) 38%, rgba(6, 8, 16, 0.1) 55%, rgba(6, 8, 16, 0.82) 100%);
 }
@@ -1497,61 +1496,87 @@ kbd {
   color: #50608a;
 }
 
-/* VS Screen */
-.vs-container {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 28px;
-  width: 100%;
+/* VS / loading screen: two slanted steel frames slam in from the sides, VS lands between them, the loading bar runs below.
+   Everything that moves is a transform or an opacity, so it stays smooth while the arena is being built */
+#vs-screen {
+  --p1: #36b6ff; --p2: #ff3045; --u: min(1cqw, 1.78cqh);
+  container-type: size; background: #07060a; overflow: hidden; display: block; padding: 0;
 }
-
-.vs-side {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  background: rgba(13, 17, 30, 0.85);
-  border: 3px solid #2f3b5c;
-  border-radius: 14px;
-  padding: 16px 24px;
-  min-width: 260px;
+#vs-screen.hidden { display: none; }
+#vs-screen > * { position: absolute; }
+.vs-bg, .vs-bg i { position: absolute; inset: 0; }
+.vs-arena { background: var(--vs-arena, none) center / cover; opacity: 0.75; }
+.vs-half1 { background: linear-gradient(105deg, rgba(10, 60, 110, 0.86), rgba(8, 20, 44, 0.6) 70%, rgba(6, 10, 22, 0.3)); clip-path: polygon(0 0, 56% 0, 44% 100%, 0 100%); }
+.vs-half2 { background: linear-gradient(285deg, rgba(120, 12, 26, 0.86), rgba(48, 6, 14, 0.6) 70%, rgba(20, 5, 8, 0.3)); clip-path: polygon(56% 0, 100% 0, 100% 100%, 44% 100%); }
+.vs-rays { background: repeating-linear-gradient(101deg, rgba(255, 255, 255, 0.05) 0 0.25cqw, transparent 0.25cqw 3.4cqw); -webkit-mask: linear-gradient(transparent, #000 30%, #000 70%, transparent); mask: linear-gradient(transparent, #000 30%, #000 70%, transparent); }
+.vs-badge {
+  left: 50%; top: 3.4cqh; transform: translateX(-50%); white-space: nowrap; z-index: 4;
+  padding: 0.5em 2.2em; clip-path: polygon(1em 0, 100% 0, calc(100% - 1em) 100%, 0 100%);
+  background: linear-gradient(180deg, #2b2f3a, #0e1016); border-bottom: 0.16em solid var(--vs-accent, #ff9a2e);
+  font: 400 calc(var(--u) * 1.75) / 1.1 Impact, 'Arial Black', sans-serif; letter-spacing: 0.16em; color: #f4e7d0; animation: vsDrop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1) both;
 }
-
-.vs-p1 {
-  border-color: var(--accent-cyan);
+.vs-side { top: 12.5cqh; width: calc(var(--u) * 39); height: calc(var(--u) * 37.6); }
+.vs-p1 { left: 4cqw; --c: var(--p1); --sl: polygon(0 0, 100% 0, 84% 100%, 0 100%); animation: vsFromL 0.55s cubic-bezier(0.15, 0.9, 0.25, 1) both; }
+.vs-p2 { right: 4cqw; --c: var(--p2); --sl: polygon(16% 0, 100% 0, 100% 100%, 0 100%); animation: vsFromR 0.55s cubic-bezier(0.15, 0.9, 0.25, 1) 0.08s both; }
+.vs-frame { position: absolute; inset: 0; clip-path: var(--sl); background: linear-gradient(160deg, #fff 0%, #aeb6c4 12%, #4c5464 30%, var(--c) 46%, #20242e 62%, #c9d0dc 84%, #59606e 100%); }
+.vs-photo { position: absolute; inset: calc(var(--u) * 0.55); clip-path: var(--sl); background: #0a0c12; }
+.vs-photo canvas { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; display: block; }
+.vs-photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 52%, rgba(4, 5, 10, 0.88) 100%), linear-gradient(100deg, transparent 40%, rgba(255, 255, 255, 0.13) 47%, transparent 54%); box-shadow: inset 0 0 calc(var(--u) * 5) rgba(0, 0, 0, 0.6); }
+.vs-plate {
+  position: absolute; bottom: calc(var(--u) * -4.6); width: calc(var(--u) * 36); padding: calc(var(--u) * 0.8) calc(var(--u) * 3) calc(var(--u) * 0.9);
+  background: linear-gradient(180deg, rgba(28, 31, 42, 0.97), rgba(8, 9, 14, 0.97)); clip-path: polygon(0 0, 100% 0, calc(100% - var(--u) * 2.4) 100%, 0 100%);
+  box-shadow: inset 0 calc(var(--u) * 0.32) 0 var(--c); text-align: left;
 }
-
-.vs-p2 {
-  border-color: var(--accent-red);
+.vs-p1 .vs-plate { left: calc(var(--u) * -1.4); }
+.vs-p2 .vs-plate { right: calc(var(--u) * -1.4); text-align: right; clip-path: polygon(0 0, 100% 0, 100% 100%, calc(var(--u) * 2.4) 100%); }
+.vs-tag { font: 900 calc(var(--u) * 1.15) / 1 'Trebuchet MS', sans-serif; letter-spacing: 0.3em; color: #ffcf4a; }
+.vs-name { margin: 0.14em 0 0.1em; font: italic 400 calc(var(--u) * 3.3) / 1.05 Impact, 'Arial Black', sans-serif; letter-spacing: 0.03em; color: #fff; text-shadow: 0 0.06em 0 #000, 0 0 0.5em color-mix(in srgb, var(--c) 70%, transparent); overflow-wrap: anywhere; }
+.vs-beast { font: 800 calc(var(--u) * 1.4) / 1.1 'Trebuchet MS', sans-serif; letter-spacing: 0.14em; color: color-mix(in srgb, var(--c) 55%, #fff); }
+.vs-emblem { left: 50%; top: 45%; z-index: 5; width: 0; height: 0; }
+.vs-emblem b {
+  position: absolute; left: 0; top: 0; padding: 0 0.12em; font: italic 400 calc(var(--u) * 17) / 1 Impact, 'Arial Black', sans-serif; letter-spacing: -0.03em;
+  color: transparent; background: linear-gradient(180deg, #fffbe0 8%, #ffd54a 36%, #ff8a1e 55%, #b3141f 86%); -webkit-background-clip: text; background-clip: text;
+  -webkit-text-stroke: calc(var(--u) * 0.16) rgba(60, 8, 4, 0.9); filter: drop-shadow(0 calc(var(--u) * 0.5) 0 #1a0204) drop-shadow(0 0 calc(var(--u) * 1.6) rgba(255, 110, 30, 0.6));
+  transform: translate(-50%, -50%); animation: vsSlam 0.42s cubic-bezier(0.2, 1.3, 0.4, 1) 0.42s both;
 }
-
-.vs-tag {
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.16em;
-  color: var(--accent-gold);
-  margin-top: 6px;
+.vs-slash { position: absolute; left: calc(var(--u) * -0.5); top: -33cqh; width: calc(var(--u) * 1); height: 66cqh; background: linear-gradient(180deg, transparent, #fff2c0 30%, #ffb52e 50%, #fff2c0 70%, transparent); transform: rotate(calc(6.8deg)); opacity: 0.85; animation: vsSlash 0.35s ease-out 0.38s both; }
+.vs-load { left: 50%; bottom: 2.8cqh; z-index: 4; width: calc(var(--u) * 44); margin-left: calc(var(--u) * -22); }
+.vs-load-row { display: flex; align-items: baseline; font: italic 400 calc(var(--u) * 3.2) / 1.15 Impact, 'Arial Black', sans-serif; letter-spacing: 0.12em; color: #ffe3a0; text-shadow: 0 0.07em 0 #000; }
+.vs-loading b { display: inline-block; font-weight: 400; animation: vsWave 1.3s ease-in-out infinite; }
+.vs-loading b:nth-child(2) { animation-delay: 0.07s; } .vs-loading b:nth-child(3) { animation-delay: 0.14s; } .vs-loading b:nth-child(4) { animation-delay: 0.21s; }
+.vs-loading b:nth-child(5) { animation-delay: 0.28s; } .vs-loading b:nth-child(6) { animation-delay: 0.35s; } .vs-loading b:nth-child(7) { animation-delay: 0.42s; }
+.vs-loading b:nth-child(8) { animation-delay: 0.52s; } .vs-loading b:nth-child(9) { animation-delay: 0.62s; } .vs-loading b:nth-child(10) { animation-delay: 0.72s; }
+.vs-pct { margin-left: auto; font-size: 0.8em; color: #fff; letter-spacing: 0.04em; }
+.vs-bar { height: calc(var(--u) * 1.1); margin-top: calc(var(--u) * 0.3); padding: calc(var(--u) * 0.2); background: linear-gradient(180deg, #cfd5e0, #596070); clip-path: polygon(0.9% 0, 100% 0, 99.1% 100%, 0 100%); }
+.vs-bar i { display: block; height: 100%; transform: scaleX(0); transform-origin: 0 50%; background: linear-gradient(90deg, #b3141f, #ff6a1e 55%, #ffd54a); }
+.vs-bar { position: relative; }
+.vs-bar::before { content: ''; position: absolute; inset: calc(var(--u) * 0.2); background: #0a0b10; }
+.vs-bar i { position: relative; }
+.vs-readyword { display: none; color: #fff6d0; }
+.vs-ready .vs-loading { display: none; }
+.vs-ready .vs-readyword { display: inline-block; animation: vsSlamSmall 0.3s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+@keyframes vsDrop { from { transform: translate(-50%, -160%); } }
+@keyframes vsFromL { from { transform: translateX(-120%); } }
+@keyframes vsFromR { from { transform: translateX(120%); } }
+@keyframes vsSlam { from { transform: translate(-50%, -50%) scale(3.4); opacity: 0; } }
+@keyframes vsSlamSmall { from { transform: scale(1.7); opacity: 0; } }
+@keyframes vsSlash { from { opacity: 0; transform: rotate(6.8deg) scaleY(0); } }
+@keyframes vsWave { 0%, 55%, 100% { transform: none; opacity: 0.72; } 22% { transform: translateY(-0.2em); opacity: 1; } }
+/* upright phones: one frame above the other */
+@container (max-aspect-ratio: 1/1) {
+  .vs-badge { top: 2cqh; font-size: 3.4cqw; letter-spacing: 0.08em; }
+  .vs-side { --v: min(1cqw, 0.62cqh); width: 74cqw; height: 34cqh; }
+  .vs-p1 { left: 3cqw; top: 9cqh; }
+  .vs-p2 { right: 3cqw; top: 51cqh; }
+  .vs-plate { width: 66cqw; bottom: -4.6cqh; padding: 0.9cqh 5cqw 1cqh; }
+  .vs-tag { font-size: 2.6cqw; } .vs-name { font-size: 6.4cqw; } .vs-beast { font-size: 3cqw; }
+  .vs-emblem { top: 47.4cqh; left: 80%; } .vs-emblem b { font-size: 27cqw; }
+  .vs-p2 { --sl: polygon(10% 0, 100% 0, 100% 100%, 0 100%); } .vs-p1 { --sl: polygon(0 0, 100% 0, 90% 100%, 0 100%); }
+  .vs-half1 { clip-path: polygon(0 0, 100% 0, 100% 42%, 0 54%); } .vs-half2 { clip-path: polygon(0 54%, 100% 42%, 100% 100%, 0 100%); }
+  .vs-slash { display: none; }
+  .vs-load { width: 88cqw; margin-left: -44cqw; bottom: 2.6cqh; } .vs-load-row { font-size: 6cqw; } .vs-bar { height: 1.5cqh; }
 }
-
-.vs-name {
-  font-size: 20px;
-  font-weight: 900;
-  margin-top: 2px;
-}
-
-.vs-beast {
-  font-size: 13px;
-  font-weight: 800;
-  color: var(--accent-cyan);
-}
-
-.vs-emblem {
-  font-size: 58px;
-  font-weight: 900;
-  font-style: italic;
-  color: var(--accent-gold);
-  text-shadow: 4px 4px 0 #000, 0 0 24px rgba(255, 46, 76, 0.8);
-}
+@media (prefers-reduced-motion: reduce) { #vs-screen *, #vs-screen *::after { animation: none !important; } }
 
 /* Final Boss Challenge Screen */
 #boss-challenge-screen {
@@ -2154,21 +2179,6 @@ kbd {
     margin-top: 8px;
     text-align: center;
   }
-  .vs-container {
-    gap: 12px;
-  }
-  .vs-side {
-    min-width: 0;
-    flex: 1;
-    padding: 10px;
-  }
-  .vs-side canvas {
-    width: 110px;
-    height: 110px;
-  }
-  .vs-emblem {
-    font-size: 32px;
-  }
   .credits-overlay {
     padding: 10px;
     justify-content: center;
@@ -2237,6 +2247,7 @@ kbd {
     height: calc(100% - var(--deck-h));
   }
   body.in-fight .screen-overlay { bottom: var(--deck-h); }
+  body.in-fight #vs-screen { bottom: 0; z-index: 45; }   /* the loading screen takes the whole phone */
   body.in-fight .touch-controls {
     display: flex;
     top: auto;

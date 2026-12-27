@@ -856,7 +856,7 @@ function getGlowTex() {
 // ---------------------------------------------------------------------------
 // Loading helpers
 // ---------------------------------------------------------------------------
-const ASSET_V = '20261215a'; // bump when a .glb changes (long-lived CDN cache)
+const ASSET_V = '20261227a'; // bump when a .glb changes (long-lived CDN cache)
 function loadGLB(url, onProgress) {
   return new Promise((resolve, reject) => {
     url += (url.includes('?') ? '&' : '?') + 'v=' + ASSET_V;
@@ -2307,7 +2307,7 @@ async function buildStage(idx, token) {
   st.props.forEach((p) => { if (!files.includes(p.file)) files.push(p.file); });
   if ((st.edge === 'rocks' || !st.edge)) ['decor_rock.glb', 'decor_root.glb'].forEach((f) => { if (!files.includes(f)) files.push(f); });
   const prog = new Array(files.length).fill(0);
-  const report = () => emit('progress', { idx, value: 0.9 * prog.reduce((a, b) => a + b, 0) / files.length });
+  const report = () => emit('progress', { idx, value: 0.6 * prog.reduce((a, b) => a + b, 0) / files.length });
   const loaded = {};
   const panoP = st.pano ? StageBackdropManager.load(st.pano.file) : null;
   await Promise.all(files.map((f, i) => loadGLB(S + f, (v) => { prog[i] = v; report(); }).then((gl) => { prog[i] = 1; report(); loaded[f] = gl; prepareModel(gl.scene, f === st.floor.glb ? { alphaTest: st.floor.alphaTest, receive: true } : f.startsWith('decor_') ? { cast: true, receive: true } : {}); })));
@@ -2374,7 +2374,10 @@ async function buildStage(idx, token) {
   });
 
   // Show-off NPCs (+ the rigged fans behind the fence on stages with spectators)
-  for (const n of st.npcs.concat(st.crowd === false ? [] : CROWD_FANS)) {
+  const cast = st.npcs.concat(st.crowd === false ? [] : CROWD_FANS);
+  for (const n of cast) {
+    stageBusy(idx, 0.62 + 0.18 * (cast.indexOf(n) / cast.length));
+    await breathe();
     try {
       const inst = await spawnNPC(n, ctx);
       if (token !== loadToken) return group;
@@ -2385,7 +2388,7 @@ async function buildStage(idx, token) {
   }
   // every floor surface receives the fighters' projected silhouettes
   ctx.floorMats.forEach(silPatchMaterial);
-  emit('progress', { idx, value: 1 });
+  stageBusy(idx, 0.8);
   return group;
 }
 
@@ -2479,6 +2482,7 @@ async function getTemplate(type) {
       try {
         if (def.bird !== undefined) splitBird(gl.scene, def.bird);
         if (def.wheels) extractWheels(gl.scene, def.fwd);
+        if (def.wheels && !def.roller) weldParts(gl.scene);
         if (def.flap) applyWingFlap(gl.scene, def);
         if (def.gait) applyLegGait(gl.scene, def);
       } catch (e) { console.warn('[Stage3D] model rig failed', type, e); }
@@ -2703,6 +2707,47 @@ function extractWheels(root, fwd) {
   }
   root.userData.wheelCount = wheels.length;
 }
+// A vehicle made of hundreds of little parts costs a draw call for each: weld the ones that share a material and move together
+function weldParts(root) {
+  const hosts = [root]; root.traverse((o) => { if (o.userData.wheel) hosts.push(o); });
+  for (const host of hosts) {
+    const byMat = new Map();
+    host.children.forEach((m) => { if (m.isMesh && !m.isSkinnedMesh && !m.children.length && !Array.isArray(m.material) && !m.morphTargetInfluences) { if (!byMat.has(m.material)) byMat.set(m.material, []); byMat.get(m.material).push(m); } });
+    for (const [mat, list] of byMat) {
+      if (list.length < 2) continue;
+      const geos = list.map((m) => {
+        m.updateMatrix();
+        const src = m.geometry, g = new THREE.BufferGeometry(), n = src.attributes.position.count;
+        ['position', 'normal', 'uv'].forEach((k) => { if (src.attributes[k]) g.setAttribute(k, src.attributes[k]); });
+        if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+        if (!g.attributes.normal) g.computeVertexNormals();
+        g.setIndex(src.index || [...Array(n).keys()]);
+        const f = toFloatGeometry(g);
+        f.applyMatrix4(m.matrix);
+        return f;
+      });
+      const one = mergeGeometries(geos);
+      if (!one) continue;
+      // see-through materials relied on part-by-part sorting; a welded body needs the depth buffer
+      if (mat.transparent && mat.opacity >= 1) { mat.transparent = false; mat.depthWrite = true; mat.alphaTest = 0.4; mat.needsUpdate = true; }
+      const w = new THREE.Mesh(one, mat);
+      w.castShadow = list[0].castShadow; w.receiveShadow = list[0].receiveShadow;
+      list.forEach((m) => { m.removeFromParent(); m.geometry.dispose(); });
+      host.add(w);
+    }
+  }
+}
+// Clothes, hair and body exported with a skeleton each, all of them the same bones: one is enough (each one is worked
+// out and uploaded again every frame)
+function shareSkeletons(model) {
+  const kept = [];
+  model.traverse((o) => {
+    if (!o.isSkinnedMesh) return;
+    const s = o.skeleton;
+    const same = kept.find((k) => k.bones.length === s.bones.length && k.bones.every((b, i) => b === s.bones[i]) && k.boneInverses.every((m, i) => m.elements.every((v, e) => Math.abs(v - s.boneInverses[i].elements[e]) < 1e-5)));
+    if (same) o.skeleton = same; else kept.push(s);
+  });
+}
 
 // ---- Wing flap for static dragon meshes (no skeleton): vertices beyond the body sweep up and
 // down around the shoulder line in the vertex shader. Costs nothing on the CPU.
@@ -2901,6 +2946,7 @@ async function spawnNPC(cfg, ctx) {
   if (cfg.mode === 'patrol' && !cfg.front && cfg.z > -19.5 && cfg.z < -7 && def.size > 2) cfg = { ...cfg, z: -19.5 - (def.size > 6 ? 2 : 0) };
   const gltf = await getTemplate(cfg.type);
   const model = cloneSkinned(gltf.scene);
+  shareSkeletons(model);
   model.traverse((o) => { o.userData.shared = true; });
   const holder = new THREE.Group();
   const inner = new THREE.Group();
@@ -4154,6 +4200,15 @@ function applyNightGlow(group, st) {
   });
 }
 
+// Long jobs on the loading screen are cut into short slices, so its animation and the bar keep moving
+let sliceT = 0;
+async function breathe() {
+  if (performance.now() - sliceT < 10) return;
+  await new Promise((r) => setTimeout(r, 0));
+  sliceT = performance.now();
+}
+const stageBusy = (idx, value) => emit('progress', { idx, value });
+
 // Load (or switch to) a stage. Resolves true when visible.
 function load(idx) {
   if (!ready && !init()) return Promise.resolve(false);
@@ -4162,17 +4217,25 @@ function load(idx) {
   if (idx === loadingIdx && pendingLoad) return pendingLoad;
   const token = ++loadToken;
   loadingIdx = idx;
+  // nobody sees the old arena (a full-screen page is up): free it first, phones never hold two at once
+  if (paused && stageRoot) { clearStage(); currentIdx = -1; }
   pendingLoad = (async () => {
     try {
-      const group = await buildStage(idx, token);
+      let group = null;
+      for (let tries = 0; ; tries++) {
+        try { group = await buildStage(idx, token); break; } catch (e) {
+          if (tries >= 3 || token !== loadToken) throw e;
+          console.warn('[Stage3D] stage download failed, trying again', e);
+          await new Promise((r) => setTimeout(r, 700 * (tries + 1)));
+        }
+      }
       if (!group || token !== loadToken) { if (group) disposeTree(group); return false; }
-      // Warm-up while the loading screen is up: compile every shader and upload every texture now,
-      // so nothing stalls the first time an NPC or prop scrolls into view mid-fight
+      // Upload every texture now, so nothing stalls the first time an NPC or prop scrolls into view mid-fight
       try {
         const texs = new Set();
         group.traverse((o) => { if (o.isMesh) [].concat(o.material).forEach((m) => { if (m) for (const k in m) { const v = m[k]; if (v && v.isTexture) texs.add(v); } }); });
-        texs.forEach((t) => renderer.initTexture(t));
-        if (renderer.compileAsync) await renderer.compileAsync(group, camera, scene);
+        let n = 0;
+        for (const t of texs) { renderer.initTexture(t); stageBusy(idx, 0.8 + 0.08 * (++n / texs.size)); await breathe(); if (token !== loadToken) break; }
       } catch (e) { console.warn('[Stage3D] warm-up skipped', e); }
       if (token !== loadToken) { disposeTree(group); return false; }
       clearStage();
@@ -4194,6 +4257,22 @@ function load(idx) {
       applyNightGlow(group, STAGES[idx]);
       silShadows.forEach((sh) => { sh.fresh = false; });
       StageBackdropManager.keepOnly(STAGES[idx]);
+      // Shaders are compiled for the scene exactly as the fight draws it (its lights, fog, night glow and render target),
+      // off the main thread where the browser can; then everything is drawn once, on screen or not. The view holds its
+      // last picture meanwhile.
+      warming++;
+      try {
+        stageBusy(idx, 0.9);
+        if (renderer.compileAsync) {
+          renderer.setRenderTarget(bloom && bloom.enabled ? bloom.sceneRT : null);
+          const done = renderer.compileAsync(scene, camera);
+          renderer.setRenderTarget(null);
+          await done;
+        }
+        if (token !== loadToken) return false;
+        await breathe();
+        drawEverythingOnce();
+      } catch (e) { console.warn('[Stage3D] warm-up skipped', e); } finally { warming--; }
       emit('progress', { idx, value: 1, done: true });
       return true;
     } catch (e) {
@@ -4205,6 +4284,20 @@ function load(idx) {
     }
   })();
   return pendingLoad;
+}
+function drawEverythingOnce() {
+  if (rectDirty || !rect) measure();
+  if (!rect || rect.w < 2) return;
+  const off = [];
+  scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; off.push(o); } });
+  try { step(0.016); gpuCost(1); } finally { off.forEach((o) => { o.frustumCulled = true; }); }
+}
+
+// Loading screen before a fight: the stage, then the picture quality this device can hold at 60 fps
+async function prepare(idx) {
+  const ok = await load(idx);
+  if (ok && currentIdx === idx) { await breathe(); calibrate(); }
+  return ok;
 }
 
 // Warm the HTTP cache for a stage without decoding it (cheap preload on mobile)
@@ -4505,38 +4598,87 @@ const FenceManager = {
   reset: () => resetFence()
 };
 
-// Adaptive resolution: keep mobile at a smooth frame rate
+// ---- 60 fps on every device: the picture gives way, never the frame rate ----
+// calibrate() runs on the loading screen: it times real frames of this stage on this graphics chip and settles on the
+// sharpest picture that fits the budget (the rest of a 16.7 ms frame is for the fighters, the HUD and the browser).
+// adaptResolution() keeps watch during the fight and gives a step back when something else starts eating the chip.
 let lockPR = false;
+let lastCost = 0;
+const GPU_BUDGET = 8;
+const topPR = () => Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.5 : LITE ? 1 : 2);
+// 4x edge smoothing only where pixels are big enough to show it; on a dense screen 2x looks the same at 3/4 of the cost
+const topSamples = () => (IS_MOBILE ? 0 : LITE || topPR() >= 1.5 ? 2 : 4);
+function setPR(pr) { pixelRatio = pr; renderer.setPixelRatio(pr); rectDirty = true; measure(); }
+function setSamples(n) { if (bloom && bloom.sceneRT.samples !== n) { bloom.sceneRT.samples = n; bloom.sceneRT.dispose(); } }
+// one step down, sized by how far over budget the last frame was; false at the bottom
+function shed(cost) {
+  const k = Math.min(0.94, Math.max(0.7, Math.sqrt(GPU_BUDGET / cost)));
+  const aa = bloom ? bloom.sceneRT.samples : 0, base = Math.min(1, topPR());
+  if (aa > 2) setSamples(2);
+  else if (pixelRatio > base + 0.01) setPR(Math.max(base, pixelRatio * k));
+  else if (aa > 0) setSamples(0);
+  else if (pixelRatio > base * 0.65 + 0.01) setPR(Math.max(base * 0.65, pixelRatio * k));
+  else if (bloom && !bloom.lite) bloom.lite = true;
+  else return false;
+  return true;
+}
+function calibrate() {
+  if (lockPR || !stageRoot) return;
+  const keep = [mode, modeT];
+  try {
+    mode = 'fight'; modeT = 0;
+    if (bloom) bloom.lite = false;
+    setSamples(topSamples()); setPR(topPR());
+    if (!rect || rect.w < 2) return;
+    for (let i = 0; i < 40; i++) updateCamera(0.05);   // the fight's own framing
+    step(0.016);
+    gpuCost(1);
+    lastCost = gpuCost(3);
+    for (let i = 0; i < 9 && lastCost > GPU_BUDGET; i++) {
+      const was = [pixelRatio, bloom ? bloom.sceneRT.samples : 0, lastCost];
+      if (!shed(lastCost)) break;
+      gpuCost(1);                       // (the first frame at a new size also pays for the new buffers)
+      lastCost = gpuCost(3);
+      // a softer picture that is not faster either: the pixels are not the problem here, so keep them
+      if (lastCost > was[2] * 0.96 && pixelRatio < 1) { setPR(was[0]); setSamples(was[1]); break; }
+    }
+    // stepped down too far (a hiccup while measuring)? take back what fits
+    if (lastCost < GPU_BUDGET * 0.65 && pixelRatio < topPR() - 0.01) {
+      const was = pixelRatio;
+      setPR(Math.min(topPR(), pixelRatio * Math.sqrt(GPU_BUDGET * 0.85 / lastCost)));
+      gpuCost(1); lastCost = gpuCost(3);
+      if (lastCost > GPU_BUDGET) { setPR(was); lastCost = gpuCost(1); }
+    }
+  } catch (e) { console.warn('[Stage3D] calibration skipped', e); } finally { [mode, modeT] = keep; frameTimes = []; }
+}
+let probeAt = 0, probeGap = 2000, riseAt = 0;
+let crowdHalf = false;   // weak processors: the onlookers move every other frame
+let cpuAvg = 0;
 function adaptResolution(dt) {
-  if (lockPR) return;
+  if (lockPR || dt >= 0.1) return;
   frameTimes.push(dt);
-  if (frameTimes.length < 90) return;
-  const sample = frameTimes;
-  const avg = sample.reduce((a, b) => a + b, 0) / sample.length;
+  if (frameTimes.length < 45) return;
+  const avg = frameTimes.reduce((a, b) => a + b, 0) / frameTimes.length, now = performance.now();
   frameTimes = [];
-  const maxPR = Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.5 : LITE ? 1 : 2);
-  // Never render the 3D world below the screen's native (CSS) resolution: battery-saver modes cap
-  // phones at 30 fps, which used to read as "too slow" and crushed the 3D objects down to 0.6x.
-  const minPR = Math.min(1, maxPR);
-  // A steady ~30/40/48 fps with tiny jitter is a frame-rate CAP (low power mode, ProMotion
-  // throttling), not GPU overload: lowering the resolution would not buy a single frame back
-  const mean = avg;
-  const jitter = Math.sqrt(sample.reduce((a, b) => a + (b - mean) * (b - mean), 0) / sample.length);
-  const capped = jitter < 0.0035 && avg > 1 / 52;
-  let pr = pixelRatio;
-  if (!capped && avg > 1 / 26) pr = Math.max(minPR, pr - 0.15);
-  else if (avg < 1 / 50 && pr < maxPR) pr = Math.min(maxPR, pr + 0.1);
-  // Still badly too slow at native resolution (and not just capped): shed bloom, then shadows
-  if (!capped && avg > 1 / 22 && pixelRatio <= minPR + 0.01 && quality > 0) {
-    quality -= 1;
-    if (quality <= 1 && bloom && IS_MOBILE) bloom.enabled = false;
-    if (quality === 0) { renderer.shadowMap.enabled = false; if (bloom) bloom.enabled = false; scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); }); }
+  if (avg < 1 / 55) {
+    // steady 60 again with a softened picture (something else was busy for a while): take a step back up
+    if (now > riseAt && pixelRatio < Math.min(1, topPR()) - 0.01) {
+      riseAt = now + 5000;
+      const up = Math.min(1, topPR(), pixelRatio * 1.2);
+      lastCost = gpuCost(1);
+      if (lastCost * (up / pixelRatio) ** 2 < GPU_BUDGET * 0.85) setPR(up);
+    }
+    return;
   }
-  if (Math.abs(pr - pixelRatio) > 0.01) {
-    pixelRatio = pr;
-    renderer.setPixelRatio(pr);
-    rectDirty = true;
+  riseAt = now + 5000;
+  if (now < probeAt) return;
+  // Below 60: is it the graphics chip? (a 30 fps battery saver is not: a softer picture would not win a frame back)
+  lastCost = gpuCost(1);
+  if (lastCost > GPU_BUDGET && shed(lastCost)) { probeGap = 2000; frameTimes = []; } else {
+    if (cpuAvg > 5) crowdHalf = true;
+    probeGap = Math.min(20000, probeGap * 2);
   }
+  probeAt = performance.now() + probeGap;
 }
 
 // ---------------------------------------------------------------------------
@@ -4547,7 +4689,7 @@ function createBloom() {
   const caps = renderer.capabilities;
   const type = caps.isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType;
   const mk = (samples = 0) => new THREE.WebGLRenderTarget(2, 2, { type, samples, depthBuffer: samples >= 0, colorSpace: THREE.LinearSRGBColorSpace });
-  const sceneRT = mk(IS_MOBILE ? 0 : LITE ? 2 : 4);
+  const sceneRT = mk(topSamples());
   const a1 = mk(), b1 = mk(), a2 = mk(), b2 = mk();
   [a1, b1, a2, b2].forEach((rt) => { rt.depthBuffer = false; });
   const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -4603,6 +4745,8 @@ function createBloom() {
   const pass = (mat, target) => { quad.material = mat; renderer.setRenderTarget(target); renderer.render(qScene, quadCam); };
   return {
     enabled: true,
+    lite: false,   // no glow passes (the very last step down)
+    sceneRT,
     render(strength, threshold, flashRGB) {
       renderer.getDrawingBufferSize(size);
       const w = Math.max(2, size.x), h = Math.max(2, size.y);
@@ -4613,6 +4757,7 @@ function createBloom() {
       }
       renderer.setRenderTarget(sceneRT);
       renderer.render(scene, camera);
+      if (!this.lite) {
       bright.uniforms.tex.value = sceneRT.texture;
       bright.uniforms.threshold.value = threshold;
       bright.uniforms.texel.value.set(1 / w, 1 / h);
@@ -4621,10 +4766,11 @@ function createBloom() {
       blur.uniforms.tex.value = b1.texture; blur.uniforms.dir.value.set(0, 1 / a1.height); pass(blur, a1);
       blur.uniforms.tex.value = a1.texture; blur.uniforms.dir.value.set(2 / a2.width, 0); pass(blur, b2);
       blur.uniforms.tex.value = b2.texture; blur.uniforms.dir.value.set(0, 2 / a2.height); pass(blur, a2);
+      }
       comp.uniforms.base.value = sceneRT.texture;
       comp.uniforms.b1.value = a1.texture;
       comp.uniforms.b2.value = a2.texture;
-      comp.uniforms.strength.value = strength;
+      comp.uniforms.strength.value = this.lite ? 0 : strength;
       comp.uniforms.flash.value.copy(flashRGB);
       comp.uniforms.hdr.value = hdrOn ? 1 : 0;
       comp.uniforms.exposure.value = HDR_EXPOSURE;
@@ -4680,18 +4826,52 @@ function updateLighting(dt) {
   updateSilhouetteShadows(mode);
 }
 
+// Draw one frame of the 3D view
+function drawFrame() {
+  if (bloom && bloom.enabled) bloom.render(bloomStrength * (hdrOn ? HDR_BLOOM : 1) * (1 + flashAmt * 0.6), bloomThreshold, flashRGB);
+  else { renderer.setRenderTarget(null); renderer.render(scene, camera); }
+}
+
+// What one frame really costs the graphics chip, in ms: draw, then wait for it (reading a pixel back forces the wait).
+// Unlike the frame rate this is not fooled by a 30 fps battery saver or a slow display.
+const _px = new Uint8Array(4);
+function gpuCost(n = 3) {
+  const gl = renderer.getContext();
+  const wait = () => { renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, _px); };
+  wait();
+  let best = Infinity;
+  for (let i = 0; i < n; i++) { const t = performance.now(); drawFrame(); wait(); best = Math.min(best, performance.now() - t); }
+  return best;
+}
+
+let paused = false;    // a full-screen page covers the view: nothing is drawn behind it
+let warming = 0;       // a new stage is being compiled: the view holds its last picture
+let crowdDt = 0, crowdOdd = false;
 function tick(now) {
   requestAnimationFrame(tick);
   const dt = Math.min(0.1, (now - lastNow) / 1000);
   lastNow = now;
-  if (document.hidden) return;
+  if (document.hidden || paused || warming) return;
   if (renderer) { renderer.info.autoReset = false; renderer.info.reset(); }
-  elapsed += dt;
-  MARQUEE_T.value = elapsed;
   if (rectDirty || !rect) measure();
   if (!rect || rect.w < 2) return;
-  for (const m of mixers) m.update(dt);
-  updateNPCs(dt);
+  const t0 = performance.now();
+  step(dt);
+  drawFrame();
+  cpuAvg += (performance.now() - t0 - cpuAvg) * 0.05;
+  adaptResolution(dt);
+}
+
+// Move everything in the 3D world on by dt seconds
+function step(dt) {
+  elapsed += dt;
+  MARQUEE_T.value = elapsed;
+  crowdDt += dt; crowdOdd = !crowdOdd;
+  if (!crowdHalf || crowdOdd) {
+    for (const m of mixers) m.update(crowdDt);
+    updateNPCs(crowdDt);
+    crowdDt = 0;
+  }
   excitement = Math.max(mode === 'ko' ? 0.9 : mode === 'fight' ? 0.55 : 0.4, excitement - dt * 0.25);
   updateDust(dt);
   updateFire(dt);
@@ -4713,9 +4893,6 @@ function tick(now) {
   camera.getWorldDirection(_camFwd);
   skyMesh.material.uniforms.camAz.value = Math.atan2(_camFwd.z, _camFwd.x);
   if (horizonMesh) { horizonMesh.position.x = camera.position.x; horizonMesh.position.z = camera.position.z; }
-  if (bloom && bloom.enabled) bloom.render(bloomStrength * (hdrOn ? HDR_BLOOM : 1) * (1 + flashAmt * 0.6), bloomThreshold, flashRGB);
-  else renderer.render(scene, camera);
-  adaptResolution(dt);
 }
 
 function emit(ev, data) {
@@ -4731,6 +4908,9 @@ window.Stage3D = {
   get debugNpcs() { return npcs; },
   init,
   load,
+  prepare,
+  // true while a full-screen page (menu, story, loading screen) hides the arena: it stops drawing
+  setPaused(on) { on = !!on; if (on !== paused) { paused = on; frameTimes = []; } },
   preload,
   isActive: () => ready,
   isLoaded: (idx) => currentIdx === idx && !!stageRoot,
@@ -4873,7 +5053,9 @@ window.Stage3D = {
     scene.traverse((o) => { if (o.userData.cat === cat) o.traverse((q) => { if (q.isMesh) { b.setFromObject(q); b.getSize(v); out.push([[].concat(q.material)[0].name, q.name, Math.round(v.x), Math.round(v.y), Math.round(v.z)]); } }); });
     return out.sort((x, y) => (y[2] * y[3] * y[4]) - (x[2] * x[3] * x[4]));
   },
-  debugPerf() { const r = renderer.info.render; return { calls: r.calls, tris: r.triangles, pr: +pixelRatio.toFixed(2), quality, shadows: renderer.shadowMap.enabled, bloom: !!(bloom && bloom.enabled) }; },
+  debugCost(n) { return +gpuCost(n).toFixed(1); },
+  debugSamples(n) { bloom.sceneRT.samples = n; bloom.sceneRT.dispose(); },
+  debugPerf() { const r = renderer.info.render; return { calls: r.calls, tris: r.triangles, pr: +pixelRatio.toFixed(2), samples: bloom ? bloom.sceneRT.samples : -1, cost: +lastCost.toFixed(1), cpu: +cpuAvg.toFixed(1), crowdHalf, paused, quality, shadows: renderer.shadowMap.enabled, bloom: !!(bloom && bloom.enabled) }; },
   get debugScene() { return scene; },
   debugGround(x0, x1, z0, z1, step = 4) {
     const rc = new THREE.Raycaster(), targets = [], npcObjs = new Set(npcs.map((n) => n.obj));

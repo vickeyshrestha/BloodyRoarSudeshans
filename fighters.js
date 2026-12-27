@@ -675,8 +675,20 @@ function decodeSpriteBitmap(entry) {
     .catch(() => { entry.bmpPending = false; });
 }
 // Called at match start with the two fighter ids: decode theirs, release everyone else's
+let SPRITE_ACTIVE_KEYS = [];
+// how much of the two fighters' move set is decoded and ready to draw (0..1): the loading screen waits for it
+function activeSpritesReady() {
+  if (!SPRITE_ACTIVE_KEYS.length) return 1;
+  let n = 0;
+  for (const key of SPRITE_ACTIVE_KEYS) {
+    const e = SPRITE_CACHE[key];
+    if (e.error || SPRITE_BITMAPS.has(e.img) || (e.loaded && !e.bmpPending)) n++;
+  }
+  return n / SPRITE_ACTIVE_KEYS.length;
+}
 function setActiveSpriteFighters(ids) {
   SPRITE_ACTIVE_IDS = new Set(ids.filter(Boolean));
+  SPRITE_ACTIVE_KEYS = Object.keys(SPRITE_CACHE).filter((key) => SPRITE_ACTIVE_IDS.has(spriteOwnerId(key)));
   Object.keys(SPRITE_CACHE).forEach((key) => {
     const entry = SPRITE_CACHE[key];
     if (spriteWantsBitmap(key)) decodeSpriteBitmap(entry);

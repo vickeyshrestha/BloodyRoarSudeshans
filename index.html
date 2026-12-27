@@ -15,7 +15,7 @@
     // with desktop/package.json)
     window.BR_VERSION = '1.0.30';
   </script>
-  <link rel="stylesheet" href="style.css?v=20261226e" />
+  <link rel="stylesheet" href="style.css?v=20261227a" />
 </head>
 <body>
   <!-- Launch sequence (intro.js): presents card -> SUDESHANS ROAR title -> press start -> main menu -->
@@ -582,22 +582,27 @@
       </div>
 
       <!-- VS Screen Overlay -->
+      <!-- VS / loading screen: opaque on purpose. The arena is built, compiled and tuned while it is up and nothing is
+           drawn behind it (engine.js vsLoad, stage3d.js prepare) -->
       <div id="vs-screen" class="screen-overlay hidden">
-        <div id="vs-stage-badge" class="arcade-kicker">STAGE 1 OF 3</div>
-        <div class="vs-container">
-          <div class="vs-side vs-p1">
-            <canvas id="vs-p1-canvas" width="220" height="220"></canvas>
-            <div class="vs-tag">PLAYER 1</div>
+        <div class="vs-bg" aria-hidden="true"><i class="vs-arena"></i><i class="vs-half vs-half1"></i><i class="vs-half vs-half2"></i><i class="vs-rays"></i></div>
+        <div id="vs-stage-badge" class="vs-badge">STAGE 1 OF 3</div>
+        <div class="vs-side vs-p1">
+          <div class="vs-frame"><div class="vs-photo"><canvas id="vs-p1-canvas" width="640" height="600"></canvas></div></div>
+          <div class="vs-plate"><div class="vs-tag">PLAYER 1</div>
             <div id="vs-p1-name" class="vs-name">MUNNA THAPA</div>
-            <div id="vs-p1-beast" class="vs-beast">BEAST: BENGAL TIGER</div>
-          </div>
-          <div class="vs-emblem">VS</div>
-          <div class="vs-side vs-p2">
-            <canvas id="vs-p2-canvas" width="220" height="220"></canvas>
-            <div class="vs-tag">CPU</div>
+            <div id="vs-p1-beast" class="vs-beast">BEAST: BENGAL TIGER</div></div>
+        </div>
+        <div class="vs-side vs-p2">
+          <div class="vs-frame"><div class="vs-photo"><canvas id="vs-p2-canvas" width="640" height="600"></canvas></div></div>
+          <div class="vs-plate"><div class="vs-tag">CPU</div>
             <div id="vs-p2-name" class="vs-name">ADHEESH BHANDARI</div>
-            <div id="vs-p2-beast" class="vs-beast">BEAST: ELEPHANT</div>
-          </div>
+            <div id="vs-p2-beast" class="vs-beast">BEAST: ELEPHANT</div></div>
+        </div>
+        <div class="vs-emblem" aria-label="versus"><i class="vs-slash"></i><b>VS</b></div>
+        <div class="vs-load" role="status">
+          <div class="vs-load-row"><span class="vs-loading" aria-label="Loading"><b>L</b><b>O</b><b>A</b><b>D</b><b>I</b><b>N</b><b>G</b><b>.</b><b>.</b><b>.</b></span><span class="vs-readyword">READY!</span><span id="vs-load-pct" class="vs-pct">0%</span></div>
+          <div class="vs-bar"><i id="vs-load-fill"></i></div>
         </div>
       </div>
 
@@ -729,7 +734,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="audio.js?v=20261219b"></script>
   <script src="online.js?v=20261218b"></script>
-  <script src="fighters.js?v=20261226a"></script>
+  <script src="fighters.js?v=20261227a"></script>
   <script src="weather.js?v=20261209"></script>
   <script src="intro.js?v=20261219a"></script>
   <script src="ai.js?v=20261223c"></script>
@@ -737,9 +742,9 @@
   <script>document.querySelectorAll('.game-version').forEach((el) => { el.textContent = 'v' + window.BR_VERSION; });</script>
   <script src="story-data.js?v=20261226b"></script>
   <script src="story.js?v=20261226e"></script>
-  <script src="engine.js?v=20261226e"></script>
+  <script src="engine.js?v=20261227a"></script>
   <script src="gallery.js?v=20261226e"></script>
   <script type="importmap">{ "imports": { "three": "./lib/three/three.module.min.js" } }</script>
-  <script type="module" src="stage3d.js?v=20261223c"></script>
+  <script type="module" src="stage3d.js?v=20261227a"></script>
 </body>
 </html>

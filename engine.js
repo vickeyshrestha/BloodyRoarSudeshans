@@ -171,6 +171,8 @@
   }
 
   let stageSwapToken = 0;
+  // what the VS screen is waiting for: the arena (built, compiled, tuned to this device) and both fighters' moves
+  let vsLoad = { idx: -1, stage: 1, stageDone: true, shown: 1, ready: true, wait: 0 };
   function pickStage(forcedIdx = null, forcedWeather = null) {
     const count = stageCount();
     let nextIdx;
@@ -207,12 +209,16 @@
       // and fade the new one in once it is built - never a glimpse of the previous stage
       const swapTok = ++stageSwapToken;
       if (!S3.isLoaded(nextIdx)) document.body.classList.add('stage-swapping');
-      Promise.resolve(S3.load(nextIdx)).catch(() => {}).then(() => {
-        if (swapTok === stageSwapToken) document.body.classList.remove('stage-swapping');
+      vsLoad = { idx: nextIdx, stage: S3.isLoaded(nextIdx) ? 0.9 : 0, stageDone: false, shown: 0, ready: false, wait: 0 };
+      S3.setPaused(true);     // the loading screen has the whole machine: no arena is drawn behind it
+      Promise.resolve(S3.prepare(nextIdx)).catch(() => {}).then(() => {
+        if (swapTok !== stageSwapToken) return;
+        document.body.classList.remove('stage-swapping');
+        vsLoad.stageDone = true;
+        // Warm the cache for the arena most likely to come next (arcade ladder), out of this one's way
+        if (stageDeck.length) S3.preload(stageDeck[stageDeck.length - 1]);
       });
-      // Warm the cache for the arena most likely to come next (arcade ladder)
-      if (stageDeck.length) S3.preload(stageDeck[stageDeck.length - 1]);
-    }
+    } else vsLoad = { idx: nextIdx, stage: 1, stageDone: true, shown: 0, ready: false, wait: 0 };
     spawnBackgroundProps();
     spawnBackgroundSpectators();
   }
@@ -878,7 +884,7 @@
     } else if (gameMode === 'STAGE_SELECT') {
       handleStageSelectKey(code);
     } else if (gameMode === 'VS' && (code === 'Enter' || code === 'Space')) {
-      vsTimer = 1;
+      if (!vsLoad.held) vsTimer = 1;
     } else if (gameMode === 'MENU' && !menuScreen.classList.contains('hidden')) {
       const k = code === 'Space' || code === 'NumpadEnter' ? 'Enter' : code;
       if (['Enter', 'ArrowUp', 'ArrowDown'].includes(k)) padNavigateDom(k, menuScreen);
@@ -2983,6 +2989,7 @@
       if (['VS', 'ROUND_INTRO', 'FIGHT', 'ROUND_END', 'POST_MATCH_BANNER'].includes(gameMode) && SoundFX.playThunder) SoundFX.playThunder();
     });
     window.Stage3D.on('progress', ({ idx, value }) => {
+      if (idx === vsLoad.idx) vsLoad.stage = Math.max(vsLoad.stage, value);
       if (gameMode === 'STAGE_SELECT' && idx === stageSelectIdx && stageProgressFill) {
         stageProgressFill.style.width = `${Math.max(4, Math.round(value * 100))}%`;
       }
@@ -3208,6 +3215,22 @@
     };
   }
 
+  // the loading bar of the VS screen (once per game tick)
+  const vsBarEl = document.getElementById('vs-load-fill');
+  const vsPctEl = document.getElementById('vs-load-pct');
+  let vsLoadText = '';
+  function updateVsLoad() {
+    const L = vsLoad;
+    const moves = typeof activeSpritesReady === 'function' ? activeSpritesReady() : 1;
+    // (a move picture that never arrives can't lock the fight out: 12 s after the arena is ready, it starts)
+    if (L.stageDone && !L.ready) L.wait++;
+    const goal = L.stageDone ? (L.wait > 720 ? 1 : 0.88 + 0.12 * moves) : Math.min(0.88, L.stage * 0.88);
+    L.shown = Math.min(goal, L.shown + Math.max(0.002, (goal - L.shown) * 0.09));
+    if (L.stageDone && L.shown > 0.995 && !L.ready) { L.ready = true; L.shown = 1; vsScreen.classList.add('vs-ready'); }
+    const t = Math.floor(L.shown * 100) + '%';
+    if (t !== vsLoadText) { vsLoadText = t; if (vsPctEl) vsPctEl.textContent = t; if (vsBarEl) vsBarEl.style.transform = `scaleX(${L.shown.toFixed(3)})`; }
+  }
+
   function startMatch(f1Data, f2Data, forcedWeather = null) {
     bannerTimer = 0;
     postMatchCallback = null;
@@ -3267,8 +3290,13 @@
     drawPortrait(vsP1Canvas, f1Data, false);
     drawPortrait(vsP2Canvas, f2Data, false);
 
+    const thumb = window.Stage3D && window.Stage3D.STAGES[currentStageIdx];
+    vsScreen.style.setProperty('--vs-arena', thumb ? `url(assets/stage_thumbs/${thumb.id}.webp?v=20261214)` : 'none');
+    vsScreen.style.setProperty('--vs-accent', (thumb && thumb.accent) || '#ff9a2e');
+    vsScreen.classList.remove('vs-ready');
+    vsLoadText = '';
     gameMode = 'VS';
-    vsTimer = 330; // ~5.5 seconds at 60 FPS
+    vsTimer = onlineRole ? 330 : 290; // ~5 seconds at 60 FPS (online both sides count the same)
     hudEl.classList.add('hidden');
     showOnlyScreen(vsScreen);
     SoundFX.playVsAnnounce();
@@ -7705,6 +7733,14 @@
     c.restore();
   }
 
+  // a page that hides the whole view is up: neither the 3D arena nor the fight layer needs drawing
+  const COVERS = [menuScreen, leaderboardScreen, galleryScreen, devScreen, selectScreen, storyScreen, vsScreen,
+    document.getElementById('arcade-intro-screen'), document.getElementById('continue-screen')].filter(Boolean);
+  function viewCovered() {
+    if (gameMode === 'BOSS_VIDEO' || (window.Story && window.Story.active)) return true;
+    for (const el of COVERS) if (!el.classList.contains('hidden')) return true;
+    return false;
+  }
   function syncStage3D() {
     const S3 = stage3d();
     if (!S3) return;
@@ -7968,8 +8004,12 @@
 
     if (gameMode === 'VS') {
       vsTimer--;
-      // hold the VS cards until the new arena is on screen (slow connections)
-      if (vsTimer <= 0 && !onlineRole && document.body.classList.contains('stage-swapping')) vsTimer = 1;
+      updateVsLoad();
+      // the fight waits for the loading to finish, then READY shows for a moment
+      if (vsTimer <= 0 && !onlineRole) {
+        if (!vsLoad.ready) vsTimer = 1;
+        else if (!vsLoad.held) { vsLoad.held = true; vsTimer = 32; }
+      }
       if (vsTimer <= 0) {
         if (bossStage()) SoundFX.startBossBGM();   // the boss theme kicks in for the fight
         startRound();
@@ -8061,7 +8101,8 @@
       updateHUD();
     }
 
-    if (weatherSystem) {
+    const covered = viewCovered();
+    if (weatherSystem && !covered) {
       weatherSystem.skyless = !!stage3d();
       weatherSystem.update();
     }
@@ -8070,6 +8111,8 @@
     const inFight = isFightView() || gameMode === 'VS';
     if (inFight !== lastInFightClass) { lastInFightClass = inFight; document.body.classList.toggle('in-fight', inFight); }
     syncStage3D();
+    if (window.Stage3D && window.Stage3D.setPaused) window.Stage3D.setPaused(covered);
+    if (covered) return;     // nothing behind a full-screen page is drawn
     ctx.save();
     if (shakeFrames > 0) {
       shakeFrames--;
