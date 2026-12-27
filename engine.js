@@ -2903,11 +2903,19 @@
     selectScreen.classList.add('cs-hold');
     buildArcadeLadder(playerFighter);
     csCpuRoulette(FIGHTERS.indexOf(arcadeOpponents[0]), () => {
-      csHoldThen(() => openStageSelect({
-        kicker: 'ARCADE • CHOOSE YOUR FIRST BATTLEGROUND',
-        onConfirm: (idx) => tellStory(playerFighter, 'opening', () => startArcadeLadder(playerFighter, idx)),
-        onBack: () => goToSelect()
-      }));
+      const begin = (idx) => tellStory(playerFighter, 'opening', () => startArcadeLadder(playerFighter, idx));
+      csHoldThen(() => {
+        // the arena of the first fight is only a choice in Dev mode; players get a drawn one, like every later fight
+        if (devLive()) {
+          openStageSelect({ kicker: 'ARCADE • CHOOSE YOUR FIRST BATTLEGROUND', onConfirm: begin, onBack: () => goToSelect() });
+          return;
+        }
+        const arenas = Array.from({ length: stageCount() }, (_, i) => i).filter((i) => i !== lastStageIdx);
+        const idx = arenas[Math.floor(Math.random() * arenas.length)];
+        const S3 = stage3d();
+        if (S3) S3.preload(idx);   // it is built while the story is read
+        begin(idx);
+      });
     });
   }
 
