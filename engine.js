@@ -3647,7 +3647,7 @@
       if (fr === T.u1 || fr === T.u2 || fr === T.u3) {
         spawnDust(f.x, G); spawnDust(f.x + f.facing * 20, G);
         SoundFX.playFinisher('whiff');
-        if (fr === T.u1 || fr === T.u3) SoundFX.playAttackVoice(f.data.id, true, true);
+        if (fr === T.u1 || fr === T.u3) { if (SoundFX.playShout) SoundFX.playShout(fr === T.u1 ? 'short' : 'long'); else SoundFX.playAttackVoice(f.data.id, true, true); }
       }
       if (fr === T.dip) SoundFX.playFinisher('ignite');
     }

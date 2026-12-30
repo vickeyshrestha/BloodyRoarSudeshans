@@ -350,6 +350,96 @@ const SoundFX = (() => {
     osc.stop(now + dur);
   }
 
+  // An original synthesized battle cry (Munna's super launches): a strained, buzzy vocal source
+  // through three gliding vowel formants, with an "h" breath on the attack and soft saturation.
+  // 'short' = a sharp "HAH!" (first launch); 'long' = a rising "Haa-YAAH!" (the corkscrew).
+  function shoutInto(c, dest, t0, kind = 'short', pitch = 1) {
+    const long = kind === 'long';
+    const dur = long ? 0.66 : 0.3;
+    const out = c.createGain(); out.gain.value = 0; out.connect(dest);
+    // amplitude
+    const A = out.gain;
+    A.setValueAtTime(0.0001, t0);
+    if (long) {
+      A.linearRampToValueAtTime(0.2, t0 + 0.035);
+      A.linearRampToValueAtTime(0.17, t0 + 0.2);
+      A.linearRampToValueAtTime(0.09, t0 + 0.25);          // the breath between "haa" and "YAH"
+      A.linearRampToValueAtTime(0.3, t0 + 0.31);
+      A.setValueAtTime(0.3, t0 + 0.44);
+      A.exponentialRampToValueAtTime(0.001, t0 + dur);
+    } else {
+      A.linearRampToValueAtTime(0.3, t0 + 0.022);
+      A.setValueAtTime(0.28, t0 + 0.12);
+      A.exponentialRampToValueAtTime(0.001, t0 + dur);
+    }
+    // soft saturation: the strain of a full-chest yell
+    const shaper = c.createWaveShaper();
+    const curve = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(2.6 * x); }
+    shaper.curve = curve;
+    const post = c.createBiquadFilter(); post.type = 'lowpass'; post.frequency.value = 5200;
+    shaper.connect(post); post.connect(out);
+    // formants (parallel band-passes): vowel "a" with a quick "y" glide into the second syllable
+    const F = [[800, 7, 1], [1220, 9, 0.55], [2550, 11, 0.28]].map(([fq, q, g]) => {
+      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = q;
+      const bg = c.createGain(); bg.gain.value = g * 2.2;
+      bp.connect(bg); bg.connect(shaper);
+      return bp;
+    });
+    const fk = 1 + (pitch - 1) * 0.25;
+    const setV = (t, a, b, d) => { F[0].frequency.linearRampToValueAtTime(a * fk, t); F[1].frequency.linearRampToValueAtTime(b * fk, t); F[2].frequency.linearRampToValueAtTime(d * fk, t); };
+    F[0].frequency.setValueAtTime(700 * fk, t0); F[1].frequency.setValueAtTime(1150 * fk, t0); F[2].frequency.setValueAtTime(2500 * fk, t0);
+    if (long) {
+      setV(t0 + 0.06, 780, 1220, 2550);
+      setV(t0 + 0.22, 760, 1250, 2550);
+      setV(t0 + 0.27, 340, 2150, 2900);                   // "y"
+      setV(t0 + 0.33, 830, 1300, 2600);                   // "AH"
+      setV(t0 + dur, 680, 1150, 2450);
+    } else {
+      setV(t0 + 0.05, 830, 1280, 2600);
+      setV(t0 + dur, 650, 1100, 2400);
+    }
+    // the vocal source: two slightly detuned saws with vibrato and a fast growl wobble
+    const f0 = (long ? 165 : 185) * pitch;
+    const oscs = [1, 1.012].map(dt => { const o = c.createOscillator(); o.type = 'sawtooth'; o.connect(F[0]); o.connect(F[1]); o.connect(F[2]); return [o, dt]; });
+    const vib = c.createOscillator(); vib.frequency.value = 6.5; const vg = c.createGain(); vg.gain.value = 5 * pitch; vib.connect(vg);
+    const grl = c.createOscillator(); grl.frequency.value = 31; const gg = c.createGain(); gg.gain.value = 7 * pitch; grl.connect(gg);
+    for (const [o, dt] of oscs) {
+      const P = o.frequency, p = x => x * f0 * dt;
+      P.setValueAtTime(p(0.85), t0);
+      if (long) {
+        P.linearRampToValueAtTime(p(1.08), t0 + 0.07);
+        P.linearRampToValueAtTime(p(1.15), t0 + 0.22);
+        P.linearRampToValueAtTime(p(0.98), t0 + 0.26);
+        P.linearRampToValueAtTime(p(1.6), t0 + 0.33);     // "YAH" kicks up
+        P.linearRampToValueAtTime(p(1.5), t0 + 0.46);
+        P.exponentialRampToValueAtTime(p(1.0), t0 + dur);
+      } else {
+        P.linearRampToValueAtTime(p(1.25), t0 + 0.035);
+        P.exponentialRampToValueAtTime(p(0.82), t0 + dur);
+      }
+      vg.connect(P); gg.connect(P);
+      o.start(t0); o.stop(t0 + dur + 0.02);
+    }
+    vib.start(t0); vib.stop(t0 + dur + 0.02); grl.start(t0); grl.stop(t0 + dur + 0.02);
+    // breath: a hard "h" on the onset (and before the "YAH"), a little air under the whole yell
+    const n = Math.floor(c.sampleRate * (dur + 0.02)), buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    const ns = c.createBufferSource(); ns.buffer = buf;
+    const nb = c.createBiquadFilter(); nb.type = 'bandpass'; nb.frequency.value = 1600; nb.Q.value = 0.8;
+    const ng = c.createGain(); const N = ng.gain;
+    N.setValueAtTime(0.0001, t0); N.linearRampToValueAtTime(0.22, t0 + 0.012); N.exponentialRampToValueAtTime(0.03, t0 + 0.07);
+    if (long) { N.setValueAtTime(0.03, t0 + 0.24); N.linearRampToValueAtTime(0.14, t0 + 0.27); N.exponentialRampToValueAtTime(0.025, t0 + 0.34); }
+    N.exponentialRampToValueAtTime(0.001, t0 + dur);
+    ns.connect(nb); nb.connect(ng); ng.connect(out);
+    ns.start(t0); ns.stop(t0 + dur + 0.02);
+  }
+  function playShout(kind, pitch = 1) {
+    const c = ensureContext();
+    if (!c) return;
+    shoutInto(c, c.destination, c.currentTime + 0.005, kind, pitch);
+  }
+
   // Distinct synthesized animal sounds for each of the 6 Beast forms
   function playBeastSound(beastId, shortCall = false) {
     const c = ensureContext();
@@ -719,6 +809,8 @@ const SoundFX = (() => {
       if (muted) return false;
       return playSample(key, volume, rate, dur);
     },
+    playShout(kind = 'short', pitch = 1) { if (!muted) playShout(kind, pitch); },
+    _shoutInto: shoutInto,   // (offline preview / tests)
     playFinisher(kind = 'impact') {
       if (muted) return;
       if (kind === 'ignite') {
