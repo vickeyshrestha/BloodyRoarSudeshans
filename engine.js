@@ -499,7 +499,7 @@
     'roundsWon', 'state', 'stateFrame', 'walkFrame', 'hasHitThisAttack', 'comboQueued', 'comboCount',
     'comboDisplayTimer', 'hitstunFrames', 'knockdownFrames', 'launchFrames', 'blockRecoil',
     'holdingBack', 'holdingDown', 'chainStep', 'beeChain', 'beeChainTimer', 'beeQueued',
-    'drillHits', 'drillInvuln', 'finKind', 'finSeg', 'finHits', 'finTick', 'finDash', 'finLand', 'finAir', 'mfDir', 'mfAx', 'mfAy', 'mfBx', 'mfBy',
+    'drillHits', 'drillInvuln', 'finKind', 'superQueue', 'finSeg', 'finHits', 'finTick', 'finDash', 'finLand', 'finAir', 'mfDir', 'mfAx', 'mfAy', 'mfBx', 'mfBy',
     'slamLanded', 'slamFrame', 'zT', 'zPhase', 'airAtk', 'airVx', 'drillGrind', 'drillTick', 'lastSideDir', 'prevSideBtn', 'sidewalking', 'ascLand', 'ascBlocked', 'volleyAir', 'volleyLand', 'pwActive', 'pwX', 'pwDir', 'pwT', 'pwPhase', 'pwKind', 'wallBounce', 'juggle', 'koFree', 'koLanding',
     'prevInputMask', 'bufA', 'bufS', 'comboTaken', 'comboFin', 'isCPU', 'aiCooldown', 'aiAction', 'aiReactionTimer', 'aiSideFrames'
   ];
@@ -1169,7 +1169,7 @@
     saxe: 'Hop back, forward somersault, then a landing axe kick.',
     fist: 'Hop back, the fist ignites, then a 4-hit flaming lunge punch.',
     twister: 'Flip upside down and spin skyward: 3 hits, a strong anti-air.',
-    tsuper: 'His SUPER, human form, gauge FULL: time stops while energy streams into him, then three rising uppercuts: two short ones (2 hits each) and a flaming corkscrew (3 hits) that launches them into a hard knockdown. 7 hits, a freeze on every hit, spends the whole gauge. On touch: the 3D button turns into SUPER.',
+    tsuper: 'His SUPER, human form, from half a gauge: time stops while energy streams into him, then three rising uppercuts: two short ones (2 hits each) and a flaming corkscrew (3 hits) that launches them into a hard knockdown. 7 hits, a freeze on every hit, spends half the gauge (the rest stays for another super or the Beast). With the gauge FULL it spends all of it on a DOUBLE SUPER: he lands still holding them and goes straight into a second Tiger Ascent. On touch: the 3D button turns into SUPER.',
     tatsu: 'Three rising spin kicks, then a slow spinning finisher kick.',
     tiger: 'Run-up into three hopping flying knees.',
     btiger: 'Run-up into three hopping flying knees with beast power.',
@@ -1249,9 +1249,9 @@
     let humanRows = chainRows(d.humanChain, null) || (d.superMove ? '' :
       '<div class="pm-desc">No special chain in human form. Transform with X to unleash the beast finishers.</div>');
     if (d.superMove) {
-      humanRows += moveRow(moveName(d.superMove), `${K('D')} <span class="pm-chip">SUPER &bull; FULL GAUGE</span>`, MOVE_INFO[d.superMove]);
+      humanRows += moveRow(moveName(d.superMove), `${K('D')} <span class="pm-chip">SUPER &bull; HALF GAUGE</span>`, MOVE_INFO[d.superMove]);
       // his D button doubles as the SUPER once the gauge is full
-      basics[5] = moveRow('3D Sidestep / SUPER', K('D'), 'Step into or out of the screen; hold to circle around. With the gauge FULL in human form: his SUPER.', true);
+      basics[5] = moveRow('3D Sidestep / SUPER', K('D'), 'Step into or out of the screen; hold to circle around. With half the gauge in human form: his SUPER (a double at full gauge).', true);
     }
     const beastRows = d.drillTalon ? chainRows(null, 'drill') : chainRows(d.beastChain, d.beastChain ? null : d.beastFinisher);
     if (d.noBeast) {
@@ -3664,8 +3664,8 @@
       f.zT--;
     }
     // carry the juggled opponent (hits 1-6): a touch higher with every uppercut, then up with the rise
-    const launched = f.finSeg >= cfg.hits && f.hasHitThisAttack;
-    if (f.finHits > 0 && !launched && opponent.state === 'knockdown' && opponent.juggle > 0) {
+    const launched = f.finSeg >= cfg.hits && f.hasHitThisAttack && !(f.superQueue > 0);
+    if (f.finHits > 0 && !launched && opponent.state === 'knockdown' && (opponent.juggle > 0 || f.superQueue > 0)) {
       const tx = f.x + f.facing * 78;
       const ty = fr < T.u2 ? G - 34 - h * 0.9 : fr < T.dip ? G - 54 - h * 0.9 : fr < T.u3 ? G - 62 : G - 70 - h;
       opponent.vx = (tx - opponent.x) * 0.35;
@@ -3677,8 +3677,33 @@
     if (fr >= T.fall && h <= 0) {
       f.finLand = (f.finLand || 0) + 1;
       if (f.finLand === 1 && !simResimulating) { spawnDust(f.x, G); spawnDust(f.x - f.facing * 22, G); }
+      if (f.superQueue > 0 && f.finLand >= 2) {
+        // DOUBLE SUPER: straight into the second Tiger Ascent (a short crouch instead of the full charge),
+        // unless the first one already finished them
+        f.superQueue = 0;
+        if (opponent.state !== 'ko' && opponent.health > 0) { restartTigerAscent(f, opponent, cfg); return; }
+      }
       if (f.finLand >= cfg.rec) endFinisher(f);
     } else if (fr > 260) endFinisher(f);
+  }
+  // the second half of a DOUBLE SUPER: rewind to just before the first uppercut (the opponent hovers,
+  // frozen, in front of him through the short crouch) and run the whole thing again
+  function restartTigerAscent(f, opponent, cfg) {
+    const T = cfg.T;
+    f.stateFrame = T.u1 - 10;
+    f.finSeg = 0; f.finHits = 0; f.finTick = 0; f.zT = 0; f.hasHitThisAttack = false;
+    f.finLand = 0; f.finAir = false; f.vx = 0; f.vy = 0;
+    f.finDash = f.facing * Math.max(0, Math.min(4, (Math.abs(opponent.x - f.x) - cfg.reachDash) / (T.u2 - T.u1)));
+    f.drillInvuln = cfg.invuln;
+    if (opponent.state === 'knockdown') {
+      opponent.knockdownFrames = Math.max(opponent.knockdownFrames || 0, 60);
+      opponent.juggle = Math.max(opponent.juggle || 0, 3);
+    }
+    if (!simResimulating) {
+      SoundFX.playFinisher('charge');
+      spawnFloatingText(f.x, f.y - 236, 'x2!', cfg.fire);
+      shockwaves.push({ x: f.x, y: f.y - 130, r: 8, maxR: 130, color: cfg.color, alpha: 0.85 });
+    }
   }
   function updateFinisher(f, opponent) {
     const kind = f.finKind || f.data.beastFinisher;
@@ -5308,11 +5333,14 @@
     f.holdingBack = holdingBack;
     f.holdingDown = !!down;   // block_high vs block_low pose
 
-    // SUPER (Munna's Tiger Ascent): human form with the gauge FULL - the 3D button (D / Y / touch 3D,
-    // relabelled SUPER) spends the whole gauge instead of sidestepping
-    if ((f.isCPU ? superAi : sidePress) && f.data.superMove && !f.isBeast && grounded && f.beastGauge >= 100) {
-      f.beastGauge = 0;
+    // SUPER (Munna's Tiger Ascent): human form with half the gauge - the 3D button (D / Y / touch 3D,
+    // relabelled SUPER) spends 50% instead of sidestepping; with the gauge FULL it spends all of it and
+    // a second Tiger Ascent follows straight out of the first (superQueue)
+    if ((f.isCPU ? superAi : sidePress) && f.data.superMove && !f.isBeast && grounded && f.beastGauge >= 50) {
+      const dbl = f.beastGauge >= 100;
+      f.beastGauge = dbl ? 0 : f.beastGauge - 50;
       startFinisher(f, opponent, f.data.superMove);
+      f.superQueue = dbl ? 1 : 0;
       return;
     }
     if (transform && f.data.noBeast && grounded) {
@@ -7274,7 +7302,7 @@
     }
     // SUPER ready (Munna, human form, gauge full): the call-out names it, the bar burns gold and the
     // touch 3D button turns into a flashing SUPER button
-    const superReady = !!f.data.superMove && !f.isBeast && f.beastGauge >= 100;
+    const superReady = !!f.data.superMove && !f.isBeast && f.beastGauge >= 50 ? (f.beastGauge >= 100 ? 2 : 1) : 0;
     if (cache.superReady !== superReady) {
       cache.superReady = superReady;
       const readyEl = document.getElementById(`${prefix}-beast-ready`);
@@ -7282,21 +7310,21 @@
       if (readyTxt) {
         if (readyTxt.__beastTxt == null) readyTxt.__beastTxt = readyTxt.innerHTML;
         readyTxt.innerHTML = superReady
-          ? (readyEl.classList.contains('beast-ready-callout') ? 'PRESS <kbd>D</kbd> SUPER! &bull; <kbd>X</kbd> BEAST' : 'SUPER READY')
+          ? (readyEl.classList.contains('beast-ready-callout') ? `PRESS <kbd>D</kbd> SUPER${superReady === 2 ? ' x2' : ''}! &bull; <kbd>X</kbd> BEAST` : superReady === 2 ? 'SUPER x2 READY' : 'SUPER READY')
           : readyTxt.__beastTxt;
-        readyEl.classList.toggle('super-ready', superReady);
+        readyEl.classList.toggle('super-ready', !!superReady);
         if (GP && GP.refreshPrompts) GP.refreshPrompts(readyEl);   // D -> Y / triangle on a pad
       }
       const fillEl = document.getElementById(`${prefix}-beast-fill`);
-      if (fillEl) fillEl.classList.toggle('super', superReady);
+      if (fillEl) fillEl.classList.toggle('super', !!superReady);
       if (prefix === 'p1') {
         const tb = document.querySelector('.touch-btn.act-d');
         if (tb) {
           const sp = tb.querySelector('span'), sm = tb.querySelector('small');
           if (sp.__t == null) { sp.__t = sp.textContent; sm.__t = sm.textContent; }
           sp.textContent = superReady ? 'SUPER' : sp.__t;
-          sm.textContent = superReady ? 'TIGER' : sm.__t;
-          tb.classList.toggle('super-ready', superReady);
+          sm.textContent = superReady === 2 ? 'x2' : superReady ? 'TIGER' : sm.__t;
+          tb.classList.toggle('super-ready', !!superReady);
         }
       }
     }

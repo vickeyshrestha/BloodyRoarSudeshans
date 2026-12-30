@@ -254,8 +254,8 @@
       }
       if (act && Math.random() < (urge * T.beastIQ) / (window.GAME_SIM_HZ || SIM_HZ)) { out.transform = true; return out; }
     }
-    // ---- SUPER (Munna's Tiger Ascent): a full gauge up close, best into a stunned / swinging player ----
-    if (cpu.data.superMove && !cpu.isBeast && cpu.beastGauge >= 100 && grounded && !busy) {
+    // ---- SUPER (Munna's Tiger Ascent): half a gauge (a double at full) up close, best into a stunned / swinging player ----
+    if (cpu.data.superMove && !cpu.isBeast && cpu.beastGauge >= 50 && grounded && !busy) {
       const hittable = player.state !== 'knockdown' && player.state !== 'ko' && player.y >= STAGE.groundY - 40;
       let urge = 0;
       if (dist < 150 && hittable) urge = 1.6 + (player.state === 'hitstun' ? 4 : 0) + (isAttack(player.state) ? 1.2 : 0);
