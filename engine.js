@@ -3608,6 +3608,7 @@
       f.finLand = 0; f.finAir = false; f.zT = 0;
       if (!simResimulating) {
         SoundFX.playFinisher('chargeLong');
+        SoundFX.playClip('munna_super_charge', 1);   // the power-up as the energy dots start to circle
         spawnFloatingText(f.x, f.y - 236, cfg.name, cfg.color);
         shockwaves.push({ x: f.x, y: f.y - 130, r: 8, maxR: 150, color: cfg.color, alpha: 0.9 });
       }

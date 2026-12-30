@@ -177,7 +177,8 @@ const SoundFX = (() => {
     vickey_shoryu: 'assets/sfx/vickey_shoryu_voice.wav',
     vickey_death: 'assets/sfx/vickey_ko_voice.wav',
     munna_super_hit: 'assets/sfx/munna_super_hit.mp3',
-    munna_super_voice: 'assets/sfx/munna_super_voice.mp3'   // Mixkit free-license fighting-man voice
+    munna_super_voice: 'assets/sfx/munna_super_voice.mp3',   // Mixkit free-license fighting-man voice
+    munna_super_charge: 'assets/sfx/munna_super_charge.mp3'  // Pixabay-license power-up (the super freeze opening)
   };
   // Fighters whose synthesized kiai / grunts are pitched up to a female register
   const FEMALE_VOICES = new Set(['sunmaya', 'anita', 'ayasha']);   // (their KO also plays the female death cry)
