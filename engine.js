@@ -1164,12 +1164,12 @@
   const MOVE_INFO = {
     kick: 'Three spinning crescent kicks; the last one launches.',
     slam: 'Hop and crash down belly-first, bouncing for 3 hits; the last sends them skidding.',
-    rise: 'Spiralling leap with a rising claw flurry that launches.',
+    rise: 'Spiralling leap with a rising claw flurry: 3 claws, each one freezing both fighters for a moment, the last launches.',
     trunk: 'Heavy wind-up, three trunk lashes; the third hurls them across the stage.',
     saxe: 'Hop back, forward somersault, then a landing axe kick.',
     fist: 'Hop back, the fist ignites, then a 4-hit flaming lunge punch.',
     twister: 'Flip upside down and spin skyward: 3 hits, a strong anti-air.',
-    tsuper: 'His SUPER, human form only: with the gauge full, three rising uppercuts, the last one on fire. 7 hits, spends the whole gauge.',
+    tsuper: 'His SUPER, human form, gauge FULL: time stops while energy streams into him, then three rising uppercuts: two short ones (2 hits each) and a flaming corkscrew (3 hits) that launches them into a hard knockdown. 7 hits, a freeze on every hit, spends the whole gauge. On touch: the 3D button turns into SUPER.',
     tatsu: 'Three rising spin kicks, then a slow spinning finisher kick.',
     tiger: 'Run-up into three hopping flying knees.',
     btiger: 'Run-up into three hopping flying knees with beast power.',
@@ -1246,9 +1246,13 @@
       moveRow('3D Sidestep', K('D'), 'Step into or out of the screen; hold to circle around.', true),
       moveRow('Beast Transform', K('X'), 'Transform once the beast gauge is at least half full.', true)
     ];
-    let humanRows = chainRows(d.humanChain, null) ||
-      '<div class="pm-desc">No special chain in human form. Transform with X to unleash the beast finishers.</div>';
-    if (d.superMove) humanRows += moveRow(moveName(d.superMove), `${K('D')} <span class="pm-chip">SUPER &bull; FULL GAUGE</span>`, MOVE_INFO[d.superMove]);
+    let humanRows = chainRows(d.humanChain, null) || (d.superMove ? '' :
+      '<div class="pm-desc">No special chain in human form. Transform with X to unleash the beast finishers.</div>');
+    if (d.superMove) {
+      humanRows += moveRow(moveName(d.superMove), `${K('D')} <span class="pm-chip">SUPER &bull; FULL GAUGE</span>`, MOVE_INFO[d.superMove]);
+      // his D button doubles as the SUPER once the gauge is full
+      basics[5] = moveRow('3D Sidestep / SUPER', K('D'), 'Step into or out of the screen; hold to circle around. With the gauge FULL in human form: his SUPER.', true);
+    }
     const beastRows = d.drillTalon ? chainRows(null, 'drill') : chainRows(d.beastChain, d.beastChain ? null : d.beastFinisher);
     if (d.noBeast) {
       // no beast form: X spends the gauge on his blood arts instead
@@ -3537,12 +3541,11 @@
       // Munna's Tiger Ascent (SUPER): the whole gauge is already spent; invincible through the charge
       // and the first hop, drifting in toward them while the energy gathers
       f.vx = 0; f.vy = 0;
-      f.finDash = f.facing * Math.max(0, Math.min(6, (Math.abs(opponent.x - f.x) - cfg.reachDash) / cfg.T.u1));
+      f.finDash = f.facing * Math.max(0, Math.min(4, (Math.abs(opponent.x - f.x) - cfg.reachDash) / (cfg.T.u2 - cfg.T.u1)));
       f.drillInvuln = cfg.invuln;
       f.finLand = 0; f.finAir = false; f.zT = 0;
       if (!simResimulating) {
-        SoundFX.playFinisher('charge');
-        SoundFX.playAttackVoice(f.data.id, true, true);
+        SoundFX.playFinisher('chargeLong');
         spawnFloatingText(f.x, f.y - 236, cfg.name, cfg.color);
         shockwaves.push({ x: f.x, y: f.y - 130, r: 8, maxR: 150, color: cfg.color, alpha: 0.9 });
       }
@@ -3626,11 +3629,15 @@
     const d = fr - T.fall;
     return Math.max(0, T.H3 - 0.5 * T.fallG * d * d);
   }
+  // a SUPER's opening freeze (Tiger Ascent's charge): the opponent, the clock and projectiles stop
+  function superCharging(f) {
+    return !!f && f.state === 'finisher' && f.finKind === 'tsuper' && f.stateFrame < BEAST_FINISHERS.tsuper.T.u1;
+  }
   function updateTigerAscent(f, opponent, cfg) {
     const fr = f.stateFrame, T = cfg.T, G = STAGE.groundY;
     const h = tigerAscentHeight(fr, T);
-    if (fr < T.u1) f.vx = f.finDash || 0;
-    else if (fr < T.dip) f.vx = f.facing * T.drive;
+    if (fr < T.u1) f.vx = 0;                                   // the super freeze: he stays put
+    else if (fr < T.dip) f.vx = f.facing * T.drive + (fr < T.u2 ? f.finDash || 0 : 0);
     else if (fr < T.u3) f.vx = 0;
     else if (fr < T.hang) f.vx = f.facing * T.riseDrive;
     else f.vx = fr < T.fall ? 0 : f.facing * 0.4;
@@ -3640,7 +3647,7 @@
       if (fr === T.u1 || fr === T.u2 || fr === T.u3) {
         spawnDust(f.x, G); spawnDust(f.x + f.facing * 20, G);
         SoundFX.playFinisher('whiff');
-        if (fr === T.u3) SoundFX.playAttackVoice(f.data.id, true, true);
+        if (fr === T.u1 || fr === T.u3) SoundFX.playAttackVoice(f.data.id, true, true);
       }
       if (fr === T.dip) SoundFX.playFinisher('ignite');
     }
@@ -6171,7 +6178,7 @@
       if (!attacker.isBeast) attacker.beastGauge = Math.min(100, attacker.beastGauge + 1.5);
       if (!defender.isBeast) defender.beastGauge = Math.min(100, defender.beastGauge + 5);
 
-      SoundFX.playImpact(/kick/.test(attacker.state) || spec.tiger || spec.tatsu ? 'kick' : 'punch', spec.heavy);
+      if (!(spec.tsuper && SoundFX.playClip('munna_super_hit', spec.launch ? 1.15 : 1))) SoundFX.playImpact(/kick/.test(attacker.state) || spec.tiger || spec.tatsu ? 'kick' : 'punch', spec.heavy);
       SoundFX.playHitVoice(defender.data.id, defender.isBeast);
       spawnHitSparks(impactX, impactY, spec.heavy ? '#ff4d6d' : '#ffd369', spec.heavy ? 18 : 11);
       if (gameOptions.bloodGore) {
@@ -7231,6 +7238,7 @@
         if (readyTxt.__beastTxt == null) readyTxt.__beastTxt = readyTxt.innerHTML;
         readyTxt.innerHTML = !f.data.noBeast ? readyTxt.__beastTxt
           : readyEl.classList.contains('beast-ready-callout') ? 'PRESS <kbd>X</kbd> MIST STEP / BITE!' : 'BLOOD READY';
+        if (GP && GP.refreshPrompts) GP.refreshPrompts(readyEl);
       }
       if (prefix === 'p1') {
         // the X key hint and the touch X button name what X does for this fighter
@@ -7275,6 +7283,7 @@
           ? (readyEl.classList.contains('beast-ready-callout') ? 'PRESS <kbd>D</kbd> SUPER! &bull; <kbd>X</kbd> BEAST' : 'SUPER READY')
           : readyTxt.__beastTxt;
         readyEl.classList.toggle('super-ready', superReady);
+        if (GP && GP.refreshPrompts) GP.refreshPrompts(readyEl);   // D -> Y / triangle on a pad
       }
       const fillEl = document.getElementById(`${prefix}-beast-fill`);
       if (fillEl) fillEl.classList.toggle('super', superReady);
@@ -7970,14 +7979,14 @@
       }
       if (gameMode === 'ROUND_INTRO' || gameMode === 'FIGHT' || gameMode === 'ROUND_END') {
         if (gameMode === 'FIGHT') {
-          const frozen = hitstopFrames > 0 || fighterFreeze > 0;
+          const frozen = hitstopFrames > 0 || fighterFreeze > 0 || superCharging(p1) || superCharging(p2);
           recordInputBuffer(p1, frozen);
           recordInputBuffer(p2, frozen);
         }
         if (hitstopFrames > 0) {
           hitstopFrames--;
         } else {
-          if (gameMode === 'FIGHT' && !pendingKO && !practiceMode) {
+          if (gameMode === 'FIGHT' && !pendingKO && !practiceMode && !superCharging(p1) && !superCharging(p2)) {
             timerTicks++;
             if (timerTicks >= SIM_HZ) {
               timerTicks = 0;
@@ -7987,20 +7996,24 @@
           }
           // Dev Mode: P1's Beast gauge never runs dry
           if (gameMode === 'FIGHT' && p1 && devLive() && devOpts.beastFull) p1.beastGauge = 100;
-          updateGroundWave(p1, p2);
-          updateGroundWave(p2, p1);
+          const superHold = superCharging(p1) || superCharging(p2);
+          if (!superHold) {
+            updateGroundWave(p1, p2);
+            updateGroundWave(p2, p1);
+          }
           if (fighterFreeze > 0) {
             fighterFreeze--;
           } else {
             if (gameMode === 'FIGHT') {
-              updateFighterInput(p1, p2);
-              updateFighterInput(p2, p1);
+              // a SUPER's freeze: only the one charging it moves
+              if (!superCharging(p2)) updateFighterInput(p1, p2);
+              if (!superCharging(p1)) updateFighterInput(p2, p1);
             } else if (gameMode === 'ROUND_END') {
               if (p1.koFree && !p1.koLanding) updateFighterInput(p1, p2);
               if (p2.koFree && !p2.koLanding) updateFighterInput(p2, p1);
             }
-            applyPhysics(p1);
-            applyPhysics(p2);
+            if (!superCharging(p2)) applyPhysics(p1);
+            if (!superCharging(p1)) applyPhysics(p2);
             resolvePushbox();
             if (pendingKO && gameMode === 'FIGHT') {
               const { winner, loser } = pendingKO;
@@ -8295,6 +8308,17 @@
       // under P2, so the player vanished behind the CPU on every hit taken)
       const recv = (f) => f.state === 'hitstun' || f.state === 'knockdown' || f.state === 'ko' || f.state === 'block';
       const p1Front = recv(p1) && !recv(p2);
+      // a SUPER's freeze darkens the stage behind both fighters (in and out over a few frames)
+      const chg = superCharging(p1) ? p1 : superCharging(p2) ? p2 : null;
+      if (chg) {
+        const U = BEAST_FINISHERS.tsuper.T.u1, fr = chg.stateFrame;
+        const k = Math.min(1, fr / 6, (U - fr) / 6);
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.fillStyle = `rgba(4, 6, 22, ${(0.62 * k).toFixed(3)})`;
+        ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+        ctx.restore();
+      }
       drawClippedFighter(ctx, p1Front ? p2 : p1, globalTime);
       drawClippedFighter(ctx, p1Front ? p1 : p2, globalTime);
       drawGroundWave(ctx, p1);

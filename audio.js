@@ -175,7 +175,8 @@ const SoundFX = (() => {
     vickey_tatsu_kick3: 'assets/sfx/vickey_tatsu_kick3.wav',
     vickey_tatsu_final: 'assets/sfx/vickey_tatsu_final.wav',
     vickey_shoryu: 'assets/sfx/vickey_shoryu_voice.wav',
-    vickey_death: 'assets/sfx/vickey_ko_voice.wav'
+    vickey_death: 'assets/sfx/vickey_ko_voice.wav',
+    munna_super_hit: 'assets/sfx/munna_super_hit.mp3'
   };
   // Fighters whose synthesized kiai / grunts are pitched up to a female register
   const FEMALE_VOICES = new Set(['sunmaya', 'anita', 'ayasha']);   // (their KO also plays the female death cry)
@@ -725,6 +726,15 @@ const SoundFX = (() => {
         for (let i = 0; i < 4; i++) playNoiseBurst(0.55, 380 + i * 420, 0.22, 'bandpass', i * 0.05);
         playNoiseBurst(0.4, 4200, 0.08, 'highpass', 0.12);
         playTone(70, 140, 0.5, 'sawtooth', 0.12);
+        return;
+      }
+      if (kind === 'chargeLong') {
+        // the super freeze (~1.5 s): a hum climbing under a shimmer of gathering energy, then a snap
+        playTone(70, 300, 1.45, 'sawtooth', 0.07);
+        playTone(140, 600, 1.45, 'sine', 0.09);
+        for (let i = 0; i < 7; i++) playNoiseBurst(0.14, 2200 + i * 520, 0.05 + i * 0.012, 'bandpass', i * 0.2);
+        playNoiseBurst(0.1, 6500, 0.2, 'highpass', 1.45);
+        playTone(1500, 520, 0.16, 'triangle', 0.13, 1.45);
         return;
       }
       if (kind === 'charge') {

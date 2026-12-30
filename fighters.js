@@ -1130,6 +1130,7 @@ const BEAST_FINISHERS = {
   //        the opponent high (juggle state) for air follow-ups, hard knockdown on the crash
   rise: { su: 6, act: 14, rec: 10, hits: 3, tick: 4, leap: -12.5, drive: 3.4, range: 112, height: 236, top: 214,
           dmgTick: [3, 0.3], dmgFinal: [8, 0.8], launchVx: 3, launchVy: -14, launch: 60, stop: 8,
+          freeze: 16,   // 0.2 s fighters-only hold on every connecting claw (hit or guard), like the Panther's
           name: 'RISING SCRAPE UP!', color: '#ff8a1e' },
   //  trunk: Adheesh's Elephant Trunk Throw - heavy wind-up, the trunk whips out far beyond his fists,
   //         one crushing hit that hurls the opponent a set distance across the stage
@@ -1175,17 +1176,19 @@ const BEAST_FINISHERS = {
   //          whole path is scripted frame by frame in the engine (see SU_PLAN there)
   tsuper: { su: 22, act: 0, rec: 22, hits: 7, split: true, splitW: [1, 1, 1, 1, 1.2, 1.2, 3.6],
             range: 118, height: 330, top: 330, reachDash: 70,
-            dmgFinal: [167, 0], freeze: 13, finalHold: 30, holdStun: 60, tickKb: 0.6,   // (x0.3 human form: ~50 total)
-            launchVx: 8, launchVy: -7, launch: 60, stop: 0, invuln: 30,
+            dmgFinal: [167, 0], freeze: 16, finalHold: 30, holdStun: 60, tickKb: 0.6,   // (x0.3 human form: ~50 total)
+            launchVx: 8, launchVy: -7, launch: 60, stop: 0, invuln: 130,
             name: 'TIGER ASCENT!', color: '#5fd2ff', fire: '#ff7a1a',
             // timeline (stateFrame): charge -> uppercut 1 (hop) -> uppercut 2 (hop) -> dip -> flaming
             // corkscrew rise -> hang -> fall -> land. H*: hop / rise heights (px). hitAt: the 7 hit
             // windows (each `win` frames long, one hit each)
-            T: { u1: 20, u2: 36, dip: 52, u3: 57, hang: 83, fall: 89, H1: 55, H2: 75, H3: 280, fallG: 0.55, drive: 1.6, riseDrive: 1.1 },
-            hitAt: [21, 26, 37, 42, 58, 65, 79], win: 5,
+            // u1 = the super freeze: the opponent and the clock stop, the screen darkens and the energy
+            // streams into him (the engine's superCharging())
+            T: { u1: 120, u2: 148, dip: 176, u3: 184, hang: 233, fall: 241, H1: 55, H2: 75, H3: 280, fallG: 0.42, drive: 1.0, riseDrive: 0.7 },
+            hitAt: [122, 130, 150, 158, 186, 194, 219], win: 6,
             // the corkscrew: one full turn on the way up (sprite, mirrored?) - front, front, away,
             // back, back three-quarter, profile; then the tucked peak
-            spin: [['_su12', 0], ['_su9', 0], ['_su7', 1], ['_su11', 0], ['_su6', 0], ['_su7', 0], ['_su4', 0]], spinStep: 4,
+            spin: [['_su12', 0], ['_su9', 0], ['_su7', 1], ['_su11', 0], ['_su6', 0], ['_su7', 0], ['_su4', 0]], spinStep: 7,
             // the punching fist in each frame (sprite pixels from the top-left), for the fire / energy
             fist: { _su1: [100, 135], _su2: [160, 170], _su3: [163, 12], _su4: [164, 12], _su5: [228, 82], _su6: [195, 22],
                     _su7: [174, 12], _su8: [310, 115], _su9: [103, 10], _su10: [145, 215], _su11: [173, 10], _su12: [235, 10], _su13: [199, 10] } },
@@ -2784,10 +2787,14 @@ function drawSheetFighter(ctx, f, globalTime) {
         // the far-side profile is a mirrored frame) -> tucked peak -> fall -> landing crouch
         const T = cfg.T;
         let key = '_su1', flip = false;
-        if (fr < 12) key = '_su1';
-        else if (fr < T.u1) { key = '_su2'; const p = (fr - 12) / (T.u1 - 12); sy = 1 - 0.04 * p; sx = 1 + 0.03 * p; }
-        else if (fr < T.u2) { const r = fr - T.u1; key = r < 4 ? '_su3' : r < 12 ? '_su4' : '_su5'; if (r < 4) { sy = 1.04; sx = 0.97; } }
-        else if (fr < T.dip) { const r = fr - T.u2; key = r < 4 ? '_su6' : r < 12 ? '_su7' : '_su8'; if (r < 4) { sy = 1.04; sx = 0.97; } }
+        if (fr < 24) key = '_su1';
+        else if (fr < T.u1) {
+          // crouched, gathering: a slow breathing squash that tightens toward the release
+          key = '_su2'; const p = Math.min(1, (fr - 24) / 30);
+          sy = 1 - 0.04 * p + Math.sin(fr * 0.25) * 0.006 * p; sx = 1 + 0.03 * p;
+        }
+        else if (fr < T.u2) { const r = fr - T.u1; key = r < 6 ? '_su3' : r < 20 ? '_su4' : '_su5'; if (r < 6) { sy = 1.04; sx = 0.97; } }
+        else if (fr < T.dip) { const r = fr - T.u2; key = r < 6 ? '_su6' : r < 20 ? '_su7' : '_su8'; if (r < 6) { sy = 1.04; sx = 0.97; } }
         else if (fr < T.u3) { key = '_su2'; sy = 0.95; sx = 1.04; }
         else if (fr < T.hang) {
           const r = fr - T.u3, n = cfg.spin.length;
@@ -3360,32 +3367,40 @@ function drawTigerAscentFx(ctx, f, img, idle, fx, sx, sy, globalTime, front) {
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
   };
   if (fr < T.u1) {
-    // the charge: particles orbit him, speed up and spiral into the fist; the fist glow swells
-    const p = Math.min(1, fr / (T.u1 - 2));
-    const cx = f.x, cy = f.y - 130;
-    for (let i = 0; i < 28; i++) {
-      const seed = i * 2.399;
-      const ang = seed + (fr * 0.18 + p * p * 4) * (i % 2 ? 1 : -1) + globalTime * 0.02;
-      const r0 = 95 + (i % 5) * 14;
-      const ox = cx + Math.cos(ang) * r0, oy = cy + Math.sin(ang) * r0 * 0.75;
-      const m = Math.min(1, Math.max(0, p * 1.25 - (i % 7) * 0.035));
-      const e = m * m;
-      const x = ox + (fistX - ox) * e, y = oy + (fistY - oy) * e;
-      const col = i % 6 === 0 ? '#ffffff' : i % 2 ? '#5fd2ff' : '#3f8cff';
-      ctx.globalAlpha = 0.45 + 0.55 * m;
+    // the super freeze: waves of energy dots appear out around him, circle in on a tightening spiral
+    // (faster as the charge builds) and vanish into his body, flaring as they enter; the aura round
+    // him and the glow at his fist swell, and the release ends in a bright flash
+    const p = Math.min(1, fr / (T.u1 - 4));
+    const bx = f.x, by = f.y - 128;                          // his chest: where the dots enter
+    const N = 44, P = 46;                                    // dots, frames per dot's trip
+    const ft = fr + (globalTime % 1);                        // (smooth between sim frames)
+    for (let i = 0; i < N; i++) {
+      const start = (i * P) / N;
+      if (ft < start * 0.6 || fr > T.u1 - 8) continue;      // staggered first arrivals; none at the release
+      const a = (((ft - start) % P) + P) % P / P;           // 0 = appears far out, 1 = enters him
+      const dir = i % 2 ? 1 : -1;
+      const rad = (150 + (i % 6) * 22) * Math.pow(1 - a, 1.35);
+      const ang = i * 2.399 + dir * (a * (5 + 4 * p)) + dir * ft * 0.02;
+      const x = bx + Math.cos(ang) * rad, y = by + Math.sin(ang) * rad * 0.8;
+      const col = i % 5 === 0 ? '#ffffff' : i % 2 ? '#7fe0ff' : '#4f9bff';
+      const fade = Math.min(1, a * 5);                       // fades in as it appears
+      // its streak: where it was a moment ago on the spiral
+      const a2 = Math.max(0, a - 0.07), rad2 = (150 + (i % 6) * 22) * Math.pow(1 - a2, 1.35);
+      const ang2 = i * 2.399 + dir * (a2 * (5 + 4 * p)) + dir * ft * 0.02;
+      ctx.strokeStyle = col; ctx.lineWidth = 2 + 2.5 * a;
+      ctx.globalAlpha = 0.5 * fade;
+      ctx.beginPath(); ctx.moveTo(bx + Math.cos(ang2) * rad2, by + Math.sin(ang2) * rad2 * 0.8); ctx.lineTo(x, y); ctx.stroke();
+      ctx.globalAlpha = (0.55 + 0.45 * a) * fade;
       ctx.fillStyle = col;
-      ctx.beginPath(); ctx.arc(x, y, 3.5 + 4 * m, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = 0.25 + 0.3 * m;
-      ctx.beginPath(); ctx.arc(x, y, 9 + 6 * m, 0, Math.PI * 2); ctx.fill();
-      // a short streak along the orbit
-      const ang2 = ang - 0.25 * (i % 2 ? 1 : -1);
-      const sx2 = cx + Math.cos(ang2) * r0, sy2 = cy + Math.sin(ang2) * r0 * 0.75;
-      ctx.strokeStyle = col; ctx.lineWidth = 3;
-      ctx.globalAlpha = 0.45 * (0.4 + m);
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(sx2 + (fistX - sx2) * e, sy2 + (fistY - sy2) * e); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x, y, 3 + 3.5 * a, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.3 * fade;
+      ctx.beginPath(); ctx.arc(x, y, 8 + 7 * a, 0, Math.PI * 2); ctx.fill();
+      if (a > 0.9) glow(x, y, 26, 'rgba(255,255,255,0.9)', 'rgba(120,220,255,0.6)', (a - 0.9) * 8);   // the flare as it enters
     }
-    glow(fistX, fistY, 14 + 30 * p + Math.sin(globalTime * 0.6) * 3, 'rgba(255,255,255,0.95)', 'rgba(95,210,255,0.7)', 0.5 + 0.5 * p);
-    if (fr >= T.u1 - 3) glow(fistX, fistY, 90, 'rgba(255,255,255,1)', 'rgba(120,220,255,0.8)', 0.9);
+    // the aura round his body, breathing and growing with the charge
+    glow(bx, by, 70 + 50 * p + Math.sin(ft * 0.3) * 8, 'rgba(160,230,255,0.35)', 'rgba(60,140,255,0.22)', 0.45 + 0.4 * p);
+    glow(fistX, fistY, 14 + 26 * p + Math.sin(globalTime * 0.6) * 3, 'rgba(255,255,255,0.95)', 'rgba(95,210,255,0.7)', 0.4 + 0.6 * p);
+    if (fr >= T.u1 - 4) glow(fistX, fistY, 110, 'rgba(255,255,255,1)', 'rgba(120,220,255,0.8)', 0.95);
   } else if (fire) {
     // the flaming fist: flickering tongues licking down the arm, a white-hot core
     const t = globalTime * 0.35;
