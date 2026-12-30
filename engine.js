@@ -3647,7 +3647,8 @@
       if (fr === T.u1 || fr === T.u2 || fr === T.u3) {
         spawnDust(f.x, G); spawnDust(f.x + f.facing * 20, G);
         SoundFX.playFinisher('whiff');
-        if (fr === T.u1 || fr === T.u3) { if (SoundFX.playShout) SoundFX.playShout(fr === T.u1 ? 'short' : 'long'); else SoundFX.playAttackVoice(f.data.id, true, true); }
+        // the battle voice rides on every hit (checkAttackHit); the synth shout only covers a clip still loading
+        if ((fr === T.u1 || fr === T.u3) && !(SoundFX.hasClip && SoundFX.hasClip('munna_super_voice'))) { if (SoundFX.playShout) SoundFX.playShout(fr === T.u1 ? 'short' : 'long'); else SoundFX.playAttackVoice(f.data.id, true, true); }
       }
       if (fr === T.dip) SoundFX.playFinisher('ignite');
     }
@@ -6178,6 +6179,7 @@
       if (!attacker.isBeast) attacker.beastGauge = Math.min(100, attacker.beastGauge + 1.5);
       if (!defender.isBeast) defender.beastGauge = Math.min(100, defender.beastGauge + 5);
 
+      if (spec.tsuper && SoundFX.playTake) SoundFX.playTake('munna_super_voice', spec.launch ? 1.0 : 0.85);   // his voice on every hit
       if (!(spec.tsuper && SoundFX.playClip('munna_super_hit', spec.launch ? 1.15 : 1))) SoundFX.playImpact(/kick/.test(attacker.state) || spec.tiger || spec.tatsu ? 'kick' : 'punch', spec.heavy);
       SoundFX.playHitVoice(defender.data.id, defender.isBeast);
       spawnHitSparks(impactX, impactY, spec.heavy ? '#ff4d6d' : '#ffd369', spec.heavy ? 18 : 11);

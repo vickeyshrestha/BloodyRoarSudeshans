@@ -176,7 +176,8 @@ const SoundFX = (() => {
     vickey_tatsu_final: 'assets/sfx/vickey_tatsu_final.wav',
     vickey_shoryu: 'assets/sfx/vickey_shoryu_voice.wav',
     vickey_death: 'assets/sfx/vickey_ko_voice.wav',
-    munna_super_hit: 'assets/sfx/munna_super_hit.mp3'
+    munna_super_hit: 'assets/sfx/munna_super_hit.mp3',
+    munna_super_voice: 'assets/sfx/munna_super_voice.mp3'   // Mixkit free-license fighting-man voice
   };
   // Fighters whose synthesized kiai / grunts are pitched up to a female register
   const FEMALE_VOICES = new Set(['sunmaya', 'anita', 'ayasha']);   // (their KO also plays the female death cry)
@@ -212,6 +213,23 @@ const SoundFX = (() => {
     ctx.decodeAudioData(bytes, (buf) => {
       samples[key] = { buf, offset: sampleOnset(buf) };
     }, () => {});
+  }
+
+  // A voice line that cuts off its own previous take (quick fade) so rapid repeats don't pile up
+  const lastTake = {};
+  function playTake(key, volume = 1) {
+    const ac = ensureContext();
+    const s = samples[key];
+    if (!ac || !s) return false;
+    const prev = lastTake[key], t = ac.currentTime;
+    if (prev) { try { prev.g.gain.cancelScheduledValues(t); prev.g.gain.setValueAtTime(prev.g.gain.value, t); prev.g.gain.linearRampToValueAtTime(0, t + 0.035); prev.src.stop(t + 0.05); } catch (e) {} }
+    const src = ac.createBufferSource(); src.buffer = s.buf;
+    const g = ac.createGain(); g.gain.value = volume;
+    src.connect(g); g.connect(ac.destination);
+    src.start(0, s.offset);
+    lastTake[key] = { src, g };
+    src.onended = () => { if (lastTake[key] && lastTake[key].src === src) lastTake[key] = null; };
+    return true;
   }
 
   // Returns false when the clip isn't ready yet so callers can fall back to the synth sound
@@ -810,6 +828,8 @@ const SoundFX = (() => {
       return playSample(key, volume, rate, dur);
     },
     playShout(kind = 'short', pitch = 1) { if (!muted) playShout(kind, pitch); },
+    playTake(key, volume = 1) { return !muted && playTake(key, volume); },
+    hasClip(key) { return !!samples[key]; },
     _shoutInto: shoutInto,   // (offline preview / tests)
     playFinisher(kind = 'impact') {
       if (muted) return;
