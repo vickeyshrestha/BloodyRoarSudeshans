@@ -100,7 +100,7 @@
 
   // env: { getAttackSpec, STAGE, difficulty, arcadeStage, isBoss }
   function compute(cpu, player, env) {
-    const out = { left: false, right: false, up: false, down: false, punch: false, kick: false, transform: false, sideIn: false, sideOut: false };
+    const out = { left: false, right: false, up: false, down: false, punch: false, kick: false, transform: false, superMove: false, sideIn: false, sideOut: false };
     if (!cpu.aiMind) cpu.aiMind = newMind();
     const m = cpu.aiMind;
     const T = tuningFor(env);
@@ -254,6 +254,13 @@
       }
       if (act && Math.random() < (urge * T.beastIQ) / (window.GAME_SIM_HZ || SIM_HZ)) { out.transform = true; return out; }
     }
+    // ---- SUPER (Munna's Tiger Ascent): a full gauge up close, best into a stunned / swinging player ----
+    if (cpu.data.superMove && !cpu.isBeast && cpu.beastGauge >= 100 && grounded && !busy) {
+      const hittable = player.state !== 'knockdown' && player.state !== 'ko' && player.y >= STAGE.groundY - 40;
+      let urge = 0;
+      if (dist < 150 && hittable) urge = 1.6 + (player.state === 'hitstun' ? 4 : 0) + (isAttack(player.state) ? 1.2 : 0);
+      if (urge && Math.random() < (urge * T.beastIQ) / (window.GAME_SIM_HZ || SIM_HZ)) { out.superMove = true; return out; }
+    }
     if (!cpu.data.noBeast && !cpu.isBeast && cpu.beastGauge >= 50 && grounded && !busy) {
       const pHp = player.health / Math.max(1, player.maxHealth || 100);
       const close = dist < 160;
@@ -267,6 +274,8 @@
       if (close && pressed) urge += 2.4;                      // burst: launch them off
       else if (close) urge += 0.5 + 0.5 * T.beastIQ;          // fish for the point-blank launch
       if (m.beastWanted) urge += 2.0;
+      // a fighter with a SUPER mostly saves the gauge for it (unless a Beast must be answered)
+      if (cpu.data.superMove && !player.isBeast) urge *= cpu.beastGauge >= 99 ? 0.25 : 0.4;
       if (showcase) urge += 1.6;                              // Vickey shows off his Black Panther early
       if (Math.random() < (urge * T.beastIQ) / (window.GAME_SIM_HZ || SIM_HZ)) { m.beastWanted = false; out.transform = true; return out; }
     }

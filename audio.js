@@ -727,6 +727,15 @@ const SoundFX = (() => {
         playTone(70, 140, 0.5, 'sawtooth', 0.12);
         return;
       }
+      if (kind === 'charge') {
+        // super charge: energy gathering into a fist - a rising hum, a shimmering sweep, a bright snap
+        playTone(110, 440, 0.34, 'sawtooth', 0.09);
+        playTone(220, 880, 0.3, 'sine', 0.12, 0.02);
+        playNoiseBurst(0.3, 3200, 0.12, 'bandpass', 0.02);
+        playNoiseBurst(0.08, 6000, 0.16, 'highpass', 0.27);
+        playTone(1200, 600, 0.12, 'triangle', 0.1, 0.27);
+        return;
+      }
       if (kind === 'fireburst') {
         // fire-burst punch: a hard thump wrapped in a short flame whoomp
         playNoiseBurst(0.09, 900, 0.36, 'lowpass');

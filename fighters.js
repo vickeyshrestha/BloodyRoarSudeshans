@@ -9,6 +9,9 @@ const FIGHTERS = [
     beastSheet: true,
     beastFinisher: 'rise',
     beastExtra: ['_jump_punch', '_jump_kick', '_strike1', '_strike2', '_special'],
+    // Super (human form, gauge FULL, 3D button / Y / D): Tiger Ascent, 3 rising uppercuts, 7 hits
+    superMove: 'tsuper',
+    humanExtra: ['_su1', '_su2', '_su3', '_su4', '_su5', '_su6', '_su7', '_su8', '_su9', '_su10', '_su11', '_su12', '_su13'],
     beastScale: 1.12,
     guardWalk: { human: true, beast: true },   // walk keeps the guard up: only the legs stride (no arm-swinging pose swap)
     tail: true,
@@ -1165,6 +1168,27 @@ const BEAST_FINISHERS = {
                freeze: 8, finalHold: 28, holdStun: 45, tickKb: 0.3, dmgFinal: [14, 1.1],
                launchVx: 18, launchVy: -9, launch: 60, stop: 8, anchorDrop: 265, recT: 26, footY: 163,
                name: 'MAXIMUM FALCON!', color: '#ffd76a' },
+  //  tsuper: Munna's Tiger Ascent (human SUPER: full gauge + the 3D button, drains the whole gauge) -
+  //          blue energy gathers into his fist, then three rising uppercuts: two short hops (2 hits
+  //          each, landing in between) and a big flaming corkscrew (3 hits, the last launches them
+  //          into a hard knockdown). Every connecting hit freezes both fighters (cfg.freeze); the
+  //          whole path is scripted frame by frame in the engine (see SU_PLAN there)
+  tsuper: { su: 22, act: 0, rec: 22, hits: 7, split: true, splitW: [1, 1, 1, 1, 1.2, 1.2, 3.6],
+            range: 118, height: 330, top: 330, reachDash: 70,
+            dmgFinal: [167, 0], freeze: 13, finalHold: 30, holdStun: 60, tickKb: 0.6,   // (x0.3 human form: ~50 total)
+            launchVx: 8, launchVy: -7, launch: 60, stop: 0, invuln: 30,
+            name: 'TIGER ASCENT!', color: '#5fd2ff', fire: '#ff7a1a',
+            // timeline (stateFrame): charge -> uppercut 1 (hop) -> uppercut 2 (hop) -> dip -> flaming
+            // corkscrew rise -> hang -> fall -> land. H*: hop / rise heights (px). hitAt: the 7 hit
+            // windows (each `win` frames long, one hit each)
+            T: { u1: 20, u2: 36, dip: 52, u3: 57, hang: 83, fall: 89, H1: 55, H2: 75, H3: 280, fallG: 0.55, drive: 1.6, riseDrive: 1.1 },
+            hitAt: [21, 26, 37, 42, 58, 65, 79], win: 5,
+            // the corkscrew: one full turn on the way up (sprite, mirrored?) - front, front, away,
+            // back, back three-quarter, profile; then the tucked peak
+            spin: [['_su12', 0], ['_su9', 0], ['_su7', 1], ['_su11', 0], ['_su6', 0], ['_su7', 0], ['_su4', 0]], spinStep: 4,
+            // the punching fist in each frame (sprite pixels from the top-left), for the fire / energy
+            fist: { _su1: [100, 135], _su2: [160, 170], _su3: [163, 12], _su4: [164, 12], _su5: [228, 82], _su6: [195, 22],
+                    _su7: [174, 12], _su8: [310, 115], _su9: [103, 10], _su10: [145, 215], _su11: [173, 10], _su12: [235, 10], _su13: [199, 10] } },
   //  twister: Sumit's Twister Rise (human chain, 3rd input a kick) - crouches `su` frames, then flips
   //           upside down and rockets up spinning (rise vy, slight forward drift): 3 hits on the way up,
   //           one per `tick`, each holding both fighters 0.2 s (hit or block) and carrying the opponent
@@ -2133,6 +2157,7 @@ function drawSheetFighter(ctx, f, globalTime) {
     return body;
   };
   let legs = null;         // guard walk: idle pose held, only the legs stride ({ ph, amp })
+  let taFx = null;         // Tiger Ascent (Munna's SUPER): energy / fire / afterimage effects
   const coat = f.data.sheetCoat === true ? 1 : Number(f.data.sheetCoat) || 0;   // sway strength
 
   // landing squash (render-side: notices the air -> ground edge)
@@ -2753,6 +2778,30 @@ function drawSheetFighter(ctx, f, globalTime) {
           img = airborne ? pose('_beak7') || idle : pose('_beak8') || idle;
           if (!airborne) sy = 0.97;
         }
+      } else if (kindF === 'tsuper') {
+        // Tiger Ascent (Munna's SUPER): charge -> uppercut 1 -> uppercut 2 -> dip -> the corkscrew (one
+        // full turn: a sprite per quarter, squeezed narrow between frames so the body reads as turning;
+        // the far-side profile is a mirrored frame) -> tucked peak -> fall -> landing crouch
+        const T = cfg.T;
+        let key = '_su1', flip = false;
+        if (fr < 12) key = '_su1';
+        else if (fr < T.u1) { key = '_su2'; const p = (fr - 12) / (T.u1 - 12); sy = 1 - 0.04 * p; sx = 1 + 0.03 * p; }
+        else if (fr < T.u2) { const r = fr - T.u1; key = r < 4 ? '_su3' : r < 12 ? '_su4' : '_su5'; if (r < 4) { sy = 1.04; sx = 0.97; } }
+        else if (fr < T.dip) { const r = fr - T.u2; key = r < 4 ? '_su6' : r < 12 ? '_su7' : '_su8'; if (r < 4) { sy = 1.04; sx = 0.97; } }
+        else if (fr < T.u3) { key = '_su2'; sy = 0.95; sx = 1.04; }
+        else if (fr < T.hang) {
+          const r = fr - T.u3, n = cfg.spin.length;
+          const i = Math.min(n - 1, Math.floor(r / cfg.spinStep)), q = (r % cfg.spinStep) / cfg.spinStep;
+          key = cfg.spin[i][0]; flip = !!cfg.spin[i][1];
+          if (i < n - 1) sx *= 0.86 + 0.14 * Math.sin(Math.PI * Math.max(0.15, Math.min(0.85, q)));
+          if (r < 3) { sy *= 1.05; }
+        }
+        else if (fr < T.fall) key = '_su12';
+        else if (airborne) key = '_su13';
+        else key = (f.finLand || 0) < cfg.rec - 5 ? '_su10' : '_su1';
+        img = pose(key) || idle;
+        if (flip) sx = -sx;
+        taFx = { key, cfg, fr };
       } else if (kindF === 'blaze') {
         // Blazing Ascent: coil (fist ignites) -> strike 1 -> strikes 2-3 -> strike 4 -> 5th (finisher)
         // -> apex -> descend -> land / recover
@@ -3201,8 +3250,169 @@ function drawSheetFighter(ctx, f, globalTime) {
     const busy = f.state === 'walk' ? 1.8 : /punch|kick|finisher/.test(f.state) ? 2.6 : 1;
     fxOpts.tail = { phase: globalTime * 0.11 * busy + f.animOffset, amp: f.state === 'idle' ? 6 : 9 };
   }
+  if (taFx) drawTigerAscentFx(ctx, f, img, idle, taFx, sx, sy, globalTime, false);
+  else if (f.__taTrail) { f.__taTrail = null; f.__taFist = null; }
   drawSpriteFighter(ctx, f, img, globalTime, rel, lowSprite || rel < 0.8, fxOpts);
+  if (taFx) drawTigerAscentFx(ctx, f, img, idle, taFx, sx, sy, globalTime, true);
   return true;
+}
+
+// ---- Tiger Ascent (Munna's SUPER) effects, drawn in world space around his sprite ----
+//  behind him: blue afterimages of his last poses (the classic arcade super shadow), a cyan outline
+//  on each launch, the energy / fire comet trail behind the fist. In front: the charge (blue
+//  particles orbiting him and spiralling into his fist, the fist glow, the release flash), the blue
+//  fist aura on uppercuts 1-2 and the flaming fist from the dip to the fall
+const TA_SIL = new Map();
+function taSilhouette(img, color) {
+  const id = color;
+  let m = TA_SIL.get(img);
+  if (!m) { m = {}; TA_SIL.set(img, m); }
+  if (!m[id]) {
+    const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = color;
+    g.globalAlpha = 0.88;
+    g.fillRect(0, 0, w, h);
+    m[id] = c;
+  }
+  return m[id];
+}
+function drawTigerAscentFx(ctx, f, img, idle, fx, sx, sy, globalTime, front) {
+  const { key, cfg, fr } = fx, T = cfg.T;
+  const k = (260 * (f.data.stats.scale || 1)) / (idle.naturalHeight || idle.height || 446);
+  const w = (img.naturalWidth || img.width) * k, h = (img.naturalHeight || img.height) * k;
+  const fp = cfg.fist[key] || [w / 2 / k, 20];
+  const fistX = f.x + f.facing * sx * (fp[0] * k - w / 2);
+  const fistY = f.y - sy * (h - fp[1] * k);
+  const moving = fr >= T.u1 && (fr < T.fall + 6 || f.y < SHEET_FLOOR_Y - 4);
+  const fire = fr >= T.dip && fr < T.fall + 14;
+  const now = performance.now();
+  if (!front) {
+    // record this frame (render rate): pose + place for the afterimages, fist for the comet trail
+    f.__taTrail = f.__taTrail || [];
+    // afterimages are laid down by distance travelled (or a new pose), so they space out the same at
+    // any frame rate; the fist trail records every frame
+    const last = f.__taTrail[0];
+    if (!last || (Math.hypot(last.x - f.x, last.y - f.y) > 14 || last.img !== img)) {
+      f.__taTrail.unshift({ x: f.x, y: f.y, img, sx, sy, t: now });
+      if (f.__taTrail.length > 7) f.__taTrail.length = 7;
+    }
+    if (!f.__taFist || !f.__taFist.length || f.__taFist[0].t !== now) {
+      f.__taFist = f.__taFist || [];
+      f.__taFist.unshift({ x: fistX, y: fistY, t: now });
+      if (f.__taFist.length > 16) f.__taFist.length = 16;
+    }
+    if (!moving) return;
+    ctx.save();
+    // afterimages: his last poses as solid blue shadows, fading out behind him
+    const tr = f.__taTrail;
+    for (let i = tr.length - 1; i >= 1; i--) {
+      const g = tr[i];
+      if (Math.hypot(g.x - f.x, g.y - f.y) < 8 && g.img === img) continue;
+      const gw = (g.img.naturalWidth || g.img.width) * k, gh = (g.img.naturalHeight || g.img.height) * k;
+      ctx.save();
+      ctx.globalAlpha = 0.62 * (1 - (i - 1) / tr.length);
+      ctx.translate(g.x, g.y);
+      ctx.scale(f.facing * g.sx, g.sy);
+      ctx.drawImage(taSilhouette(g.img, '#1846ff'), -gw / 2, -gh, gw, gh);
+      ctx.restore();
+    }
+    // cyan outline the moment each uppercut launches
+    const sinceLaunch = Math.min(...[T.u1, T.u2, T.u3].map((a) => (fr >= a ? fr - a : 99)));
+    if (sinceLaunch < 9) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.6 * (1 - sinceLaunch / 9);
+      ctx.translate(f.x, f.y + 3);
+      ctx.scale(f.facing * sx * 1.06, sy * 1.04);
+      ctx.drawImage(taSilhouette(img, '#62e6ff'), -w / 2, -h, w, h);
+      ctx.restore();
+    }
+    // comet trail behind the fist: blue energy, flames once it ignites
+    const pts = f.__taFist;
+    if (pts && pts.length > 2) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i], u = 1 - i / pts.length;
+        if (Math.hypot(a.x - b.x, a.y - b.y) > 120) break;
+        ctx.strokeStyle = fire ? `rgba(255, ${120 + 100 * u | 0}, 40, ${0.75 * u})` : `rgba(95, 210, 255, ${0.7 * u})`;
+        ctx.lineWidth = 4 + 26 * u;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        ctx.strokeStyle = `rgba(255, 255, 255, ${0.6 * u})`;
+        ctx.lineWidth = 2 + 8 * u;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      }
+    }
+    ctx.restore();
+    return;
+  }
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const glow = (x, y, r, inner, outer, a = 1) => {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, inner); g.addColorStop(0.35, outer); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = a; ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  };
+  if (fr < T.u1) {
+    // the charge: particles orbit him, speed up and spiral into the fist; the fist glow swells
+    const p = Math.min(1, fr / (T.u1 - 2));
+    const cx = f.x, cy = f.y - 130;
+    for (let i = 0; i < 28; i++) {
+      const seed = i * 2.399;
+      const ang = seed + (fr * 0.18 + p * p * 4) * (i % 2 ? 1 : -1) + globalTime * 0.02;
+      const r0 = 95 + (i % 5) * 14;
+      const ox = cx + Math.cos(ang) * r0, oy = cy + Math.sin(ang) * r0 * 0.75;
+      const m = Math.min(1, Math.max(0, p * 1.25 - (i % 7) * 0.035));
+      const e = m * m;
+      const x = ox + (fistX - ox) * e, y = oy + (fistY - oy) * e;
+      const col = i % 6 === 0 ? '#ffffff' : i % 2 ? '#5fd2ff' : '#3f8cff';
+      ctx.globalAlpha = 0.45 + 0.55 * m;
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(x, y, 3.5 + 4 * m, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.25 + 0.3 * m;
+      ctx.beginPath(); ctx.arc(x, y, 9 + 6 * m, 0, Math.PI * 2); ctx.fill();
+      // a short streak along the orbit
+      const ang2 = ang - 0.25 * (i % 2 ? 1 : -1);
+      const sx2 = cx + Math.cos(ang2) * r0, sy2 = cy + Math.sin(ang2) * r0 * 0.75;
+      ctx.strokeStyle = col; ctx.lineWidth = 3;
+      ctx.globalAlpha = 0.45 * (0.4 + m);
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(sx2 + (fistX - sx2) * e, sy2 + (fistY - sy2) * e); ctx.stroke();
+    }
+    glow(fistX, fistY, 14 + 30 * p + Math.sin(globalTime * 0.6) * 3, 'rgba(255,255,255,0.95)', 'rgba(95,210,255,0.7)', 0.5 + 0.5 * p);
+    if (fr >= T.u1 - 3) glow(fistX, fistY, 90, 'rgba(255,255,255,1)', 'rgba(120,220,255,0.8)', 0.9);
+  } else if (fire) {
+    // the flaming fist: flickering tongues licking down the arm, a white-hot core
+    const t = globalTime * 0.35;
+    for (let i = 0; i < 9; i++) {
+      const ph = t + i * 1.7;
+      const dx = Math.sin(ph * 1.3 + i) * 9, dy = 6 + ((i * 7 + globalTime * 3) % 34);
+      const r = 18 + 10 * Math.sin(ph * 2.1 + i) * 0.5 + (fr >= T.u3 ? 10 : 0);
+      glow(fistX + dx, fistY + dy, r, 'rgba(255,240,170,0.95)', 'rgba(255,120,30,0.75)', 0.85 - dy / 60);
+    }
+    glow(fistX, fistY - 4, fr >= T.u3 ? 46 : 32, 'rgba(255,255,220,1)', 'rgba(255,150,40,0.85)', 0.95);
+    // embers
+    for (let i = 0; i < 6; i++) {
+      const a = (globalTime * 0.05 + i * 1.05) % 1;
+      ctx.globalAlpha = 1 - a;
+      ctx.fillStyle = i % 2 ? '#ffd36b' : '#ff7a1a';
+      ctx.beginPath();
+      ctx.arc(fistX + Math.sin(i * 2.3 + globalTime * 0.1) * 26 * a, fistY + 40 * a + 6, 2.5 * (1 - a) + 1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (moving && fr < T.dip) {
+    // uppercuts 1-2: blue energy round the fist, brighter on the second
+    const two = fr >= T.u2;
+    const pulse = Math.sin(globalTime * 0.7) * 3;
+    glow(fistX, fistY, (two ? 34 : 26) + pulse, 'rgba(255,255,255,0.95)', 'rgba(95,210,255,0.75)', two ? 0.95 : 0.8);
+    if (fr - (two ? T.u2 : T.u1) < 5) glow(fistX, fistY, 70, 'rgba(220,250,255,0.9)', 'rgba(95,180,255,0.5)', 0.7);
+  }
+  ctx.restore();
 }
 
 function drawVectorFighter(ctx, f, globalTime) {

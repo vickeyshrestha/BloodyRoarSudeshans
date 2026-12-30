@@ -1169,6 +1169,7 @@
     saxe: 'Hop back, forward somersault, then a landing axe kick.',
     fist: 'Hop back, the fist ignites, then a 4-hit flaming lunge punch.',
     twister: 'Flip upside down and spin skyward: 3 hits, a strong anti-air.',
+    tsuper: 'His SUPER, human form only: with the gauge full, three rising uppercuts, the last one on fire. 7 hits, spends the whole gauge.',
     tatsu: 'Three rising spin kicks, then a slow spinning finisher kick.',
     tiger: 'Run-up into three hopping flying knees.',
     btiger: 'Run-up into three hopping flying knees with beast power.',
@@ -1245,8 +1246,9 @@
       moveRow('3D Sidestep', K('D'), 'Step into or out of the screen; hold to circle around.', true),
       moveRow('Beast Transform', K('X'), 'Transform once the beast gauge is at least half full.', true)
     ];
-    const humanRows = chainRows(d.humanChain, null) ||
+    let humanRows = chainRows(d.humanChain, null) ||
       '<div class="pm-desc">No special chain in human form. Transform with X to unleash the beast finishers.</div>';
+    if (d.superMove) humanRows += moveRow(moveName(d.superMove), `${K('D')} <span class="pm-chip">SUPER &bull; FULL GAUGE</span>`, MOVE_INFO[d.superMove]);
     const beastRows = d.drillTalon ? chainRows(null, 'drill') : chainRows(d.beastChain, d.beastChain ? null : d.beastFinisher);
     if (d.noBeast) {
       // no beast form: X spends the gauge on his blood arts instead
@@ -3531,6 +3533,21 @@
       spawnFloatingText(f.x, f.y - 210, cfg.name, cfg.color);
       return;
     }
+    if (kind === 'tsuper') {
+      // Munna's Tiger Ascent (SUPER): the whole gauge is already spent; invincible through the charge
+      // and the first hop, drifting in toward them while the energy gathers
+      f.vx = 0; f.vy = 0;
+      f.finDash = f.facing * Math.max(0, Math.min(6, (Math.abs(opponent.x - f.x) - cfg.reachDash) / cfg.T.u1));
+      f.drillInvuln = cfg.invuln;
+      f.finLand = 0; f.finAir = false; f.zT = 0;
+      if (!simResimulating) {
+        SoundFX.playFinisher('charge');
+        SoundFX.playAttackVoice(f.data.id, true, true);
+        spawnFloatingText(f.x, f.y - 236, cfg.name, cfg.color);
+        shockwaves.push({ x: f.x, y: f.y - 130, r: 8, maxR: 150, color: cfg.color, alpha: 0.9 });
+      }
+      return;
+    }
     if (kind === 'bbolt' || kind === 'ndive' || kind === 'mist' || kind === 'bite') {
       // Kedraj's blood arts: phase-driven in updateFinisher (zPhase / zT)
       f.vx = 0;
@@ -3591,10 +3608,75 @@
     if (fr % 6 === 0 && !simResimulating) spawnDust(f.x + f.facing * 16, STAGE.groundY);
     return true;
   }
+  // Munna's Tiger Ascent (SUPER). The height is scripted frame by frame from cfg.T (so it always
+  // matches the sprite on screen): charge -> uppercut 1 (a short hop, 2 hits) -> uppercut 2 (a
+  // higher hop, 2 hits) -> a dip on the floor -> the flaming corkscrew rise (3 hits, the last one
+  // launches) -> hang -> fall -> land. Each cfg.hitAt frame opens a `win`-frame window for one hit;
+  // every connecting hit freezes both fighters (spec.freeze). Hits 1-6 juggle the opponent and carry
+  // them along just in front of / above his fist, so the next uppercut always meets them
+  function tigerAscentHeight(fr, T) {
+    if (fr < T.u1) return 0;
+    if (fr < T.dip) {
+      const two = fr >= T.u2, a = two ? T.u2 : T.u1, len = (two ? T.dip : T.u2) - a;
+      return (two ? T.H2 : T.H1) * Math.sin(Math.PI * Math.min(1, (fr - a) / len));
+    }
+    if (fr < T.u3) return 0;
+    if (fr < T.hang) { const k = 1 - (fr - T.u3) / (T.hang - T.u3); return T.H3 * (1 - k * k); }
+    if (fr < T.fall) return T.H3 + 6 * Math.sin((Math.PI * (fr - T.hang)) / (T.fall - T.hang));
+    const d = fr - T.fall;
+    return Math.max(0, T.H3 - 0.5 * T.fallG * d * d);
+  }
+  function updateTigerAscent(f, opponent, cfg) {
+    const fr = f.stateFrame, T = cfg.T, G = STAGE.groundY;
+    const h = tigerAscentHeight(fr, T);
+    if (fr < T.u1) f.vx = f.finDash || 0;
+    else if (fr < T.dip) f.vx = f.facing * T.drive;
+    else if (fr < T.u3) f.vx = 0;
+    else if (fr < T.hang) f.vx = f.facing * T.riseDrive;
+    else f.vx = fr < T.fall ? 0 : f.facing * 0.4;
+    // land exactly on the scripted height (physics adds vy this frame)
+    f.vy = G - h - f.y;
+    if (!simResimulating) {
+      if (fr === T.u1 || fr === T.u2 || fr === T.u3) {
+        spawnDust(f.x, G); spawnDust(f.x + f.facing * 20, G);
+        SoundFX.playFinisher('whiff');
+        if (fr === T.u3) SoundFX.playAttackVoice(f.data.id, true, true);
+      }
+      if (fr === T.dip) SoundFX.playFinisher('ignite');
+    }
+    if (fr > T.u1 && h > 0) f.finAir = true;
+    // the 7 hit windows
+    const slot = cfg.hitAt.indexOf(fr);
+    if (slot >= 0) { f.finSeg = slot + 1; f.zT = cfg.win; f.hasHitThisAttack = false; }
+    if (f.zT > 0) {
+      if (!f.hasHitThisAttack) {
+        checkAttackHit(f, opponent, getAttackSpec(f, 'finisher'));
+        if (f.hasHitThisAttack) { f.finHits++; f.finTick = fr; }
+      }
+      f.zT--;
+    }
+    // carry the juggled opponent (hits 1-6): a touch higher with every uppercut, then up with the rise
+    const launched = f.finSeg >= cfg.hits && f.hasHitThisAttack;
+    if (f.finHits > 0 && !launched && opponent.state === 'knockdown' && opponent.juggle > 0) {
+      const tx = f.x + f.facing * 78;
+      const ty = fr < T.u2 ? G - 34 - h * 0.9 : fr < T.dip ? G - 54 - h * 0.9 : fr < T.u3 ? G - 62 : G - 70 - h;
+      opponent.vx = (tx - opponent.x) * 0.35;
+      opponent.vy = (Math.min(G - 30, ty) - opponent.y) * 0.35;
+      opponent.knockdownFrames = Math.max(opponent.knockdownFrames || 0, 50);
+      opponent.launchFrames = Math.max(opponent.launchFrames || 0, 20);
+    }
+    // landed: hold the landing crouch, then back to the guard
+    if (fr >= T.fall && h <= 0) {
+      f.finLand = (f.finLand || 0) + 1;
+      if (f.finLand === 1 && !simResimulating) { spawnDust(f.x, G); spawnDust(f.x - f.facing * 22, G); }
+      if (f.finLand >= cfg.rec) endFinisher(f);
+    } else if (fr > 260) endFinisher(f);
+  }
   function updateFinisher(f, opponent) {
     const kind = f.finKind || f.data.beastFinisher;
     const cfg = BEAST_FINISHERS[kind];
     f.stateFrame++;
+    if (kind === 'tsuper') { updateTigerAscent(f, opponent, cfg); return; }
     if (kind === 'saxe') {
       // Sumit's Mouse Somersault Axe (beast chain, 3rd input a kick): hop back a few steps, spring up and
       // forward into a forward somersault (aimed to come down just in front of the opponent), then the
@@ -4855,7 +4937,7 @@
       const kind = fighter.finKind || fighter.data.beastFinisher;
       const cfg = BEAST_FINISHERS[kind];
       // Hurricane Kick: the 4th rotation is the finisher kick whatever connected before it
-      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' || kind === 'btiger' ? (fighter.finSeg || 0) >= 2 : kind === 'screw' || kind === 'blaze' || kind === 'beak' ? (fighter.finSeg || 0) >= 4 : kind === 'slap' ? (fighter.finSeg || 0) >= 7 : kind === 'zane' || kind === 'mdrill' || kind === 'kungfu' || kind === 'ascent' ? (fighter.finSeg || 0) >= 4 : kind === 'whirl' ? (fighter.finSeg || 0) >= 5 : kind === 'snare' ? (fighter.finSeg || 0) >= 3 : kind === 'bloom' ? (fighter.finSeg || 0) >= 4 : kind === 'cyclone' ? (fighter.finSeg || 0) >= 2 : kind === 'volley' ? (fighter.finSeg || 0) >= 7 : kind === 'maxfalcon' ? (fighter.finSeg || 0) >= 7 : (fighter.finHits || 0) >= cfg.hits - 1;
+      const final = kind === 'tatsu' ? (fighter.finSeg || 0) >= 3 : kind === 'tiger' || kind === 'btiger' ? (fighter.finSeg || 0) >= 2 : kind === 'screw' || kind === 'blaze' || kind === 'beak' ? (fighter.finSeg || 0) >= 4 : kind === 'slap' ? (fighter.finSeg || 0) >= 7 : kind === 'zane' || kind === 'mdrill' || kind === 'kungfu' || kind === 'ascent' ? (fighter.finSeg || 0) >= 4 : kind === 'whirl' ? (fighter.finSeg || 0) >= 5 : kind === 'snare' ? (fighter.finSeg || 0) >= 3 : kind === 'bloom' ? (fighter.finSeg || 0) >= 4 : kind === 'cyclone' ? (fighter.finSeg || 0) >= 2 : kind === 'volley' ? (fighter.finSeg || 0) >= 7 : kind === 'maxfalcon' || kind === 'tsuper' ? (fighter.finSeg || 0) >= 7 : (fighter.finHits || 0) >= cfg.hits - 1;
       // (a config without one of the two - a projectile special - falls back to the other / its dmg)
       const d = (final ? cfg.dmgFinal : cfg.dmgTick) || cfg.dmgFinal || cfg.dmgTick || cfg.dmg || [0, 0];
       let damage = Math.max(2, Math.round((d[0] + pwr * d[1]) * formMult));
@@ -4863,7 +4945,7 @@
         // a single big hit split over `hits` connecting strikes: the shares always add up to the old total
         const total = Math.max(2, Math.round((cfg.dmgFinal[0] + pwr * cfg.dmgFinal[1]) * formMult));
         // (Maximum Falcon: the share follows the rush, so a whiffed rush never shifts the 40% finale)
-        const i = Math.min(cfg.hits - 1, kind === 'maxfalcon' ? Math.max(0, (fighter.finSeg || 1) - 1) : fighter.finHits || 0);
+        const i = Math.min(cfg.hits - 1, kind === 'maxfalcon' || kind === 'tsuper' ? Math.max(0, (fighter.finSeg || 1) - 1) : fighter.finHits || 0);
         if (cfg.splitW) {
           // weighted shares (splitW), still adding up to the total
           const W = cfg.splitW, sum = W.reduce((a, b) => a + b, 0);
@@ -4899,6 +4981,7 @@
         ascent: kind === 'ascent' || kind === 'whirl' || kind === 'bloom' || kind === 'cyclone',
         whirl: kind === 'whirl',
         volley: kind === 'volley',
+        tsuper: kind === 'tsuper',
         freeze: cfg.freeze || 0,   // fighter-only freeze per connecting hit (sim frames)
         kind,
         color: cfg.color
@@ -5183,6 +5266,7 @@
     let cpuSide = null;
     let sideHeld = false;
     let sidePress = false;
+    let superAi = false;
 
     if (!f.isCPU) {
       const { held, just } = inputOf(f);
@@ -5209,12 +5293,20 @@
       punch = ai.punch;
       kick = ai.kick;
       transform = ai.transform;
+      superAi = !!ai.superMove;
     }
 
     const holdingBack = (f.facing === 1 && left && !right) || (f.facing === -1 && right && !left);
     f.holdingBack = holdingBack;
     f.holdingDown = !!down;   // block_high vs block_low pose
 
+    // SUPER (Munna's Tiger Ascent): human form with the gauge FULL - the 3D button (D / Y / touch 3D,
+    // relabelled SUPER) spends the whole gauge instead of sidestepping
+    if ((f.isCPU ? superAi : sidePress) && f.data.superMove && !f.isBeast && grounded && f.beastGauge >= 100) {
+      f.beastGauge = 0;
+      startFinisher(f, opponent, f.data.superMove);
+      return;
+    }
     if (transform && f.data.noBeast && grounded) {
       // no beast to awaken: X spends the gauge on his blood arts - the Crimson Bite up close (half
       // the gauge), else the Mist Step (a quarter)
@@ -5404,6 +5496,8 @@
         if (f.zPhase !== 'fly') return null;           // only while flying
       } else if (fk === 'zane' || fk === 'mdrill') {
         if (f.zPhase !== 'dash' && f.zPhase !== 'strike') return null;
+      } else if (fk === 'tsuper') {
+        if (!(f.zT > 0)) return null;                  // only inside the 7 hit windows
       } else if (fk === 'maxfalcon') {
         if (f.finSeg < 1 || f.finSeg > 7 || f.finLand !== 1) return null;   // only on the rush strokes
       } else if (fk === 'fdive') {
@@ -6121,7 +6215,23 @@
       } else if (attacker.isBeast && ((attacker.data.id === 'munna' && /punch|kick/.test(attacker.state)) || (attacker.data.id === 'vickey' && /punch/.test(attacker.state)))) {
         clawSlashes.push({ x: impactX, y: impactY, dir: attacker.facing, life: 9, maxLife: 9 });
       }
-      if (spec.tiger && !spec.launch) {
+      if (spec.tsuper && !spec.launch) {
+        // Tiger Ascent hits 1-6: knocked up off their feet (juggled; the engine carries them along)
+        const k = spec.tatsuStep || 1;
+        defender.state = 'knockdown';
+        defender.knockdownFrames = 110;
+        defender.launchFrames = Math.max(defender.launchFrames || 0, 30);
+        defender.juggle = 3;
+        defender.vy = -3 - k * 0.6;
+        defender.vx = attacker.facing * 1.2;
+        const fire = k >= 5;
+        spawnHitSparks(impactX, impactY, fire ? '#ffb347' : '#9fe6ff', 8 + k * 2);
+        spawnHitSparks(impactX, impactY, '#ffffff', 4 + k);
+        shockwaves.push({ x: impactX, y: impactY, r: 6, maxR: 40 + k * 12, color: fire ? '#ff7a1a' : '#5fd2ff', alpha: 0.9 });
+        if (fire) SoundFX.playFinisher('fireburst');
+        shakeFrames = Math.max(shakeFrames, 4 + k * 2);
+        shakeIntensity = Math.max(shakeIntensity, k <= 2 ? 2.5 : k <= 4 ? 4.5 : 6.5);
+      } else if (spec.tiger && !spec.launch) {
         defender.hitstunFrames = Math.max(defender.hitstunFrames, 34);
         defender.vx = attacker.facing * BEAST_FINISHERS[spec.kind].kneeVx;
         defender.vy = Math.min(defender.vy || 0, -2.2);
@@ -6299,6 +6409,22 @@
       if (tw) tw.released = performance.now() + 250;
       shakeFrames = Math.max(shakeFrames, 20);
       shakeIntensity = Math.max(shakeIntensity, 10);
+    }
+    if (spec.tsuper && spec.launch && attacker.hasHitThisAttack && defender.state !== 'block') {
+      // the flaming finisher: fire explosion, a hard diagonal launch away from him, heavy shake
+      SoundFX.playFinisher('fireblast');
+      shockwaves.push({ x: defender.x, y: defender.y - 120, r: 14, maxR: 210, color: '#ff7a1a', alpha: 0.95 });
+      shockwaves.push({ x: defender.x, y: defender.y - 120, r: 6, maxR: 120, color: '#fff1c2', alpha: 0.9 });
+      spawnHitSparks(defender.x, defender.y - 130, '#ffb347', 26);
+      spawnHitSparks(defender.x, defender.y - 130, '#ff4d1a', 16);
+      defender.knockdownFrames = 110;   // hard knockdown
+      const S3 = window.Stage3D;
+      if (S3 && S3.isActive() && !simResimulating) {
+        if (S3.fireFx) S3.fireFx('burst', 0, defender.x, defender.y - 130, 0, 2.2);
+        if (S3.flash) S3.flash(defender.x, defender.y - 130, '#ff7a1a', 1.5);
+      }
+      shakeFrames = Math.max(shakeFrames, 26);
+      shakeIntensity = Math.max(shakeIntensity, 13);
     }
     if (spec.freeze && attacker.hasHitThisAttack) {
       // Cinematic multi-strike finishers (Hurricane Kick 0.3 s, Tiger Kick 0.2 s): each connecting
@@ -7093,6 +7219,7 @@
 
     if (cache.beastName !== f.data.beastName) {
       cache.beastName = f.data.beastName;
+      cache.superReady = undefined;
       const beastLabel = document.getElementById(`${prefix}-beast-label`);
       if (beastLabel) {
         beastLabel.textContent = beastTag(f.data).toUpperCase();
@@ -7134,6 +7261,33 @@
     if (cache.ready !== ready) {
       cache.ready = ready;
       document.getElementById(`${prefix}-beast-ready`).classList.toggle('hidden', !ready);
+    }
+    // SUPER ready (Munna, human form, gauge full): the call-out names it, the bar burns gold and the
+    // touch 3D button turns into a flashing SUPER button
+    const superReady = !!f.data.superMove && !f.isBeast && f.beastGauge >= 100;
+    if (cache.superReady !== superReady) {
+      cache.superReady = superReady;
+      const readyEl = document.getElementById(`${prefix}-beast-ready`);
+      const readyTxt = readyEl && (readyEl.querySelector('span') || readyEl);
+      if (readyTxt) {
+        if (readyTxt.__beastTxt == null) readyTxt.__beastTxt = readyTxt.innerHTML;
+        readyTxt.innerHTML = superReady
+          ? (readyEl.classList.contains('beast-ready-callout') ? 'PRESS <kbd>D</kbd> SUPER! &bull; <kbd>X</kbd> BEAST' : 'SUPER READY')
+          : readyTxt.__beastTxt;
+        readyEl.classList.toggle('super-ready', superReady);
+      }
+      const fillEl = document.getElementById(`${prefix}-beast-fill`);
+      if (fillEl) fillEl.classList.toggle('super', superReady);
+      if (prefix === 'p1') {
+        const tb = document.querySelector('.touch-btn.act-d');
+        if (tb) {
+          const sp = tb.querySelector('span'), sm = tb.querySelector('small');
+          if (sp.__t == null) { sp.__t = sp.textContent; sm.__t = sm.textContent; }
+          sp.textContent = superReady ? 'SUPER' : sp.__t;
+          sm.textContent = superReady ? 'TIGER' : sm.__t;
+          tb.classList.toggle('super-ready', superReady);
+        }
+      }
     }
 
     const showCombo = f.comboCount >= 2 && f.comboDisplayTimer > 0;

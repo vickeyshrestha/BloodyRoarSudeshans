@@ -3763,8 +3763,7 @@ body.desktop-app .mm-btn.desktop-only { display: flex !important; }
   .cont-main { margin-left: 0; margin-top: 30vh; }
 }
 
-/* ===========================================================================
-   Stories (story.js): the noir graphic novel, the artwork unlock, the Gallery's letters
+/* ====================================================================   Stories (story.js): the noir graphic novel, the artwork unlock, the Gallery's letters
    --u = 1% of the 16:9 page's width
    =========================================================================== */
 @font-face { font-family: 'Comic Neue'; font-weight: 700; font-display: swap; src: url('assets/story/fonts/comic-neue-bold.woff2') format('woff2'); }
@@ -3934,3 +3933,11 @@ body.desktop-app .mm-btn.desktop-only { display: flex !important; }
 .gn-pic.gn-wait-pic::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, #0d0d10 30%, #2a2a31 50%, #0d0d10 70%) 0 0 / 220% 100%; animation: gnWaitPic 1.3s linear infinite; }
 @keyframes gnWaitPic { from { background-position: 160% 0; } to { background-position: -60% 0; } }
 @media (prefers-reduced-motion: reduce) { .gx-new, .gx-new::after, .gn-pic.gn-wait-pic::after { animation: none; } }
+=======
+/* SUPER ready (Munna's Tiger Ascent): gold burning gauge, gold call-out, flashing touch button */
+.beast-fill.super { background: linear-gradient(90deg, #ffb52e, #fff2a8, #ff9a1a, #fff2a8) !important; background-size: 200% 100% !important; animation: superBar 0.6s linear infinite; box-shadow: 0 0 12px rgba(255, 190, 60, 0.9); }
+@keyframes superBar { from { background-position: 0 0; } to { background-position: 200% 0; } }
+.beast-ready-callout.super-ready, .beast-ready-tag.super-ready { color: #ffe27a; border-color: #ffb52e; box-shadow: 0 0 14px rgba(255, 181, 46, 0.7); }
+.touch-btn.act-d.super-ready { border-color: #ffd23f !important; background: radial-gradient(circle, rgba(255, 200, 60, 0.75), rgba(200, 80, 0, 0.55)) !important; color: #fff; animation: superBtn 0.5s ease-in-out infinite alternate; }
+.touch-btn.act-d.super-ready span { font-size: 17px !important; font-weight: 900; letter-spacing: 0.5px; }
+@keyframes superBtn { from { box-shadow: 0 0 6px 2px rgba(255, 210, 63, 0.6); } to { box-shadow: 0 0 22px 8px rgba(255, 150, 30, 0.95); } }
