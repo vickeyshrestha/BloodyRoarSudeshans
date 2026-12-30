@@ -729,12 +729,12 @@ const SoundFX = (() => {
         return;
       }
       if (kind === 'chargeLong') {
-        // the super freeze (~1.5 s): a hum climbing under a shimmer of gathering energy, then a snap
-        playTone(70, 300, 1.45, 'sawtooth', 0.07);
-        playTone(140, 600, 1.45, 'sine', 0.09);
-        for (let i = 0; i < 7; i++) playNoiseBurst(0.14, 2200 + i * 520, 0.05 + i * 0.012, 'bandpass', i * 0.2);
-        playNoiseBurst(0.1, 6500, 0.2, 'highpass', 1.45);
-        playTone(1500, 520, 0.16, 'triangle', 0.13, 1.45);
+        // the super freeze (~1 s): a hum climbing under a shimmer of gathering energy, then a snap
+        playTone(70, 300, 0.95, 'sawtooth', 0.07);
+        playTone(140, 600, 0.95, 'sine', 0.09);
+        for (let i = 0; i < 6; i++) playNoiseBurst(0.12, 2200 + i * 600, 0.05 + i * 0.014, 'bandpass', i * 0.15);
+        playNoiseBurst(0.1, 6500, 0.2, 'highpass', 0.95);
+        playTone(1500, 520, 0.16, 'triangle', 0.13, 0.95);
         return;
       }
       if (kind === 'charge') {

@@ -1177,15 +1177,15 @@ const BEAST_FINISHERS = {
   tsuper: { su: 22, act: 0, rec: 22, hits: 7, split: true, splitW: [1, 1, 1, 1, 1.2, 1.2, 3.6],
             range: 118, height: 330, top: 330, reachDash: 70,
             dmgFinal: [233, 0], freeze: 16, finalHold: 30, holdStun: 60, tickKb: 0.6,   // (x0.3 human form: 70 total, a third of a bar)
-            launchVx: 8, launchVy: -7, launch: 60, stop: 0, invuln: 130,
+            launchVx: 8, launchVy: -7, launch: 60, stop: 0, invuln: 88,
             name: 'TIGER ASCENT!', color: '#5fd2ff', fire: '#ff7a1a',
             // timeline (stateFrame): charge -> uppercut 1 (hop) -> uppercut 2 (hop) -> dip -> flaming
             // corkscrew rise -> hang -> fall -> land. H*: hop / rise heights (px). hitAt: the 7 hit
             // windows (each `win` frames long, one hit each)
             // u1 = the super freeze: the opponent and the clock stop, the screen darkens and the energy
             // streams into him (the engine's superCharging())
-            T: { u1: 120, u2: 148, dip: 176, u3: 184, hang: 233, fall: 241, H1: 55, H2: 75, H3: 280, fallG: 0.42, drive: 1.0, riseDrive: 0.7 },
-            hitAt: [122, 130, 150, 158, 186, 194, 219], win: 6,
+            T: { u1: 78, u2: 106, dip: 134, u3: 142, hang: 191, fall: 199, H1: 55, H2: 75, H3: 280, fallG: 0.42, drive: 1.0, riseDrive: 0.7 },
+            hitAt: [80, 88, 108, 116, 144, 152, 177], win: 6,
             // the corkscrew: one full turn on the way up (sprite, mirrored?) - front, front, away,
             // back, back three-quarter, profile; then the tucked peak
             spin: [['_su12', 0], ['_su9', 0], ['_su7', 1], ['_su11', 0], ['_su6', 0], ['_su7', 0], ['_su4', 0]], spinStep: 7,
@@ -2787,10 +2787,10 @@ function drawSheetFighter(ctx, f, globalTime) {
         // the far-side profile is a mirrored frame) -> tucked peak -> fall -> landing crouch
         const T = cfg.T;
         let key = '_su1', flip = false;
-        if (fr < 24) key = '_su1';
+        if (fr < 16) key = '_su1';
         else if (fr < T.u1) {
           // crouched, gathering: a slow breathing squash that tightens toward the release
-          key = '_su2'; const p = Math.min(1, (fr - 24) / 30);
+          key = '_su2'; const p = Math.min(1, (fr - 16) / 22);
           sy = 1 - 0.04 * p + Math.sin(fr * 0.25) * 0.006 * p; sx = 1 + 0.03 * p;
         }
         else if (fr < T.u2) { const r = fr - T.u1; key = r < 6 ? '_su3' : r < 20 ? '_su4' : '_su5'; if (r < 6) { sy = 1.04; sx = 0.97; } }
@@ -3372,7 +3372,7 @@ function drawTigerAscentFx(ctx, f, img, idle, fx, sx, sy, globalTime, front) {
     // him and the glow at his fist swell, and the release ends in a bright flash
     const p = Math.min(1, fr / (T.u1 - 4));
     const bx = f.x, by = f.y - 128;                          // his chest: where the dots enter
-    const N = 44, P = 46;                                    // dots, frames per dot's trip
+    const N = 40, P = 38;                                    // dots, frames per dot's trip
     const ft = fr + (globalTime % 1);                        // (smooth between sim frames)
     for (let i = 0; i < N; i++) {
       const start = (i * P) / N;
