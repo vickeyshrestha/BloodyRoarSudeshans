@@ -13,9 +13,10 @@
       (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()));
     // Game version shown on the press-start screen and the main menu (raised with every release, together
     // with desktop/package.json)
-    window.BR_VERSION = '1.0.38';
+    window.BR_VERSION = '1.0.39';
   </script>
-  <link rel="stylesheet" href="style.css?v=20261230a" />
+  <link rel="preload" href="assets/fonts/teko-700.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="style.css?v=20261230h" />
 </head>
 <body>
   <!-- Launch sequence (intro.js): presents card -> SUDESHANS ROAR title -> press start -> main menu -->
@@ -38,7 +39,7 @@
         <div class="roar-word roar-top">SUDESHANS</div>
         <div class="roar-word roar-main" data-text="ROAR">ROAR</div>
       </div>
-      <button id="btn-press-start" class="press-start-btn" type="button">PRESS START / TOUCH HERE</button>
+      <button id="btn-press-start" class="press-start-btn" type="button" aria-label="Press start"><span class="ps-main"><span class="ps-kb">PRESS START</span><span class="ps-touch">TAP TO START</span></span></button>
       <div class="roar-copy">&copy; 2026 A GAME BY VICKEY SHRESTHA &bull; ALL RIGHTS RESERVED</div>
       <div class="game-version" aria-label="Game version"></div>
       <div id="dev-toast" class="dev-toast hidden" aria-live="polite"></div>
@@ -722,6 +723,22 @@
         </div>
       </div>
 
+      <!-- EXIT GAME confirmation (main menu / pause): a full-screen band, NO selected by default -->
+      <div id="quit-confirm" class="quit-confirm hidden" role="alertdialog" aria-modal="true" aria-labelledby="qc-title" aria-describedby="qc-text">
+        <div class="qc-band">
+          <div class="qc-inner">
+            <div class="qc-kicker">WARNING</div>
+            <h2 id="qc-title" class="qc-title">QUIT GAME?</h2>
+            <p id="qc-text" class="qc-text">Close Sudeshans Roar and return to the desktop?</p>
+            <div class="qc-opts">
+              <button id="qc-yes" class="mm-btn qc-opt" type="button"><span class="mm-plate"></span><span class="mm-label">YES</span></button>
+              <button id="qc-no" class="mm-btn qc-opt" type="button"><span class="mm-plate"></span><span class="mm-label">NO</span></button>
+            </div>
+          </div>
+        </div>
+        <div class="qc-prompts"><span><kbd>Enter</kbd> SELECT</span><span><kbd>Esc</kbd> BACK</span></div>
+      </div>
+
       <!-- Bottom-right utility bar -->
       <div class="utility-bar">
         <button id="btn-pause" class="util-btn hidden mobile-only" title="Pause Game (P / Esc)">PAUSE</button>
@@ -734,15 +751,15 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="audio.js?v=20261230f"></script>
   <script src="online.js?v=20261218b"></script>
-  <script src="fighters.js?v=20261230d"></script>
+  <script src="fighters.js?v=20261230h"></script>
   <script src="weather.js?v=20261209"></script>
   <script src="intro.js?v=20261219a"></script>
   <script src="ai.js?v=20261230g"></script>
-  <script src="gamepad.js?v=20261221a"></script>
+  <script src="gamepad.js?v=20261230h"></script>
   <script>document.querySelectorAll('.game-version').forEach((el) => { el.textContent = 'v' + window.BR_VERSION; });</script>
   <script src="story-data.js?v=20261226b"></script>
   <script src="story.js?v=20261226e"></script>
-  <script src="engine.js?v=20261230g"></script>
+  <script src="engine.js?v=20261230h"></script>
   <script src="gallery.js?v=20261226e"></script>
   <script type="importmap">{ "imports": { "three": "./lib/three/three.module.min.js" } }</script>
   <script type="module" src="stage3d.js?v=20261227a"></script>

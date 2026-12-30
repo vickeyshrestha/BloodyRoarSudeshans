@@ -758,10 +758,12 @@
 
   const PAD_FIGHT_MODES = ['FIGHT', 'ROUND_INTRO', 'ROUND_END'];
   function handlePadStart(padIdx) {
+    if (quitConfirmOpen()) return;
     if (PAD_FIGHT_MODES.includes(gameMode)) { togglePause(); return; }
     handlePadMenu('Enter', padIdx);
   }
   function handlePadMenu(code, padIdx) {
+    if (quitConfirmOpen()) { quitConfirmKey(code); return; }
     if (window.Story && window.Story.active) { window.Story.key(code); return; }
     if (document.body.classList.contains('intro-active')) {
       if (code === 'Enter' || code === 'Escape') {
@@ -843,6 +845,13 @@
       return;
     }
     const code = normalizeCode(e);
+    if (quitConfirmOpen()) {
+      // the quit prompt owns the keys while it is up
+      e.preventDefault();
+      if (!keysHeld.has(code)) quitConfirmKey(code);
+      keysHeld.add(code);
+      return;
+    }
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'KeyD'].includes(code)) {
       e.preventDefault();
     }
@@ -1025,7 +1034,7 @@
   }
   if (btnModePractice) btnModePractice.addEventListener('click', startPracticeSelect);
   btnOptionsBack.addEventListener('click', saveAndCloseOptions);
-  if (btnModeExit) btnModeExit.addEventListener('click', exitDesktopApp);
+  if (btnModeExit) btnModeExit.addEventListener('click', () => openQuitConfirm('menu', btnModeExit));
   btnModeCredits.addEventListener('click', openStandaloneCredits);
   btnModeScores.addEventListener('click', openLeaderboard);
   // one 'visit' row per game launch (the owner's own IP is never logged)
@@ -1156,7 +1165,7 @@
     startMatch(p1.data, p2.data);
   });
   btnPauseMenu.addEventListener('click', goToMenu);
-  if (btnPauseExit) btnPauseExit.addEventListener('click', exitDesktopApp);
+  if (btnPauseExit) btnPauseExit.addEventListener('click', () => openQuitConfirm('pause', btnPauseExit));
 
   // ---- Pause: FIGHTER MOVES & COMBOS ----
   // The list is built from the fighter's own data (humanChain / beastChain / beastFinisher /
@@ -1337,6 +1346,59 @@
     SoundFX.playMenuSelect();
     goToMenu();
   });
+  // ---- EXIT GAME confirmation (main menu / pause): NO is highlighted first; arrows / D-pad switch,
+  // Enter / A picks, Esc / B (or a click outside) backs out ----
+  const quitConfirmEl = document.getElementById('quit-confirm');
+  const qcYes = document.getElementById('qc-yes'), qcNo = document.getElementById('qc-no');
+  let qcReturnFocus = null, qcExiting = false;
+  function quitConfirmOpen() { return !!quitConfirmEl && !quitConfirmEl.classList.contains('hidden'); }
+  function openQuitConfirm(from, returnEl) {
+    if (!quitConfirmEl) { exitDesktopApp(); return; }
+    qcReturnFocus = returnEl || null; qcExiting = false;
+    const txt = document.getElementById('qc-text');
+    if (txt) txt.textContent = from === 'pause'
+      ? 'The current fight will be lost. Close Sudeshans Roar and return to the desktop?'
+      : 'Close Sudeshans Roar and return to the desktop?';
+    quitConfirmEl.classList.remove('hidden', 'qc-exiting');
+    if (GP && GP.refreshPrompts) GP.refreshPrompts(quitConfirmEl);
+    padFocus(qcNo);
+    SoundFX.playFinisher('whiff');
+  }
+  function closeQuitConfirm() {
+    if (!quitConfirmOpen()) return;
+    quitConfirmEl.classList.add('hidden');
+    quitConfirmEl.classList.remove('qc-exiting');
+    qcExiting = false;
+    SoundFX.playMenuSelect();
+    if (qcReturnFocus && qcReturnFocus.offsetParent !== null) padFocus(qcReturnFocus);
+  }
+  function confirmQuit() {
+    if (qcExiting) return;
+    qcExiting = true;
+    SoundFX.playMenuConfirm();
+    quitConfirmEl.classList.add('qc-exiting');
+    setTimeout(() => {
+      exitDesktopApp();
+      // a browser tab that refuses to close: bring the prompt back down after a moment
+      setTimeout(() => { if (quitConfirmOpen()) closeQuitConfirm(); }, 900);
+    }, 420);
+  }
+  function quitConfirmKey(code) {
+    if (qcExiting) return;
+    const k = code === 'Space' || code === 'NumpadEnter' ? 'Enter' : code;
+    if (k === 'Escape' || k === 'Backspace') closeQuitConfirm();
+    else if (k === 'Enter') { if (padFocusEl === qcYes) confirmQuit(); else closeQuitConfirm(); }
+    else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(k)) {
+      const to = k === 'ArrowLeft' ? qcYes : k === 'ArrowRight' ? qcNo : padFocusEl === qcYes ? qcNo : qcYes;
+      if (to !== padFocusEl) { padFocus(to); SoundFX.playMenuSelect(); }
+    }
+  }
+  if (quitConfirmEl) {
+    qcYes.addEventListener('click', (e) => { e.stopPropagation(); padFocus(qcYes); confirmQuit(); });
+    qcNo.addEventListener('click', (e) => { e.stopPropagation(); closeQuitConfirm(); });
+    [qcYes, qcNo].forEach((b) => b.addEventListener('mouseenter', () => { if (padFocusEl !== b && !qcExiting) { padFocus(b); SoundFX.playMenuSelect(); } }));
+    quitConfirmEl.addEventListener('click', (e) => { if (!e.target.closest('.qc-opt')) closeQuitConfirm(); });
+  }
   function exitDesktopApp() {
     SoundFX.playMenuConfirm();
     cleanupOnlineSession();

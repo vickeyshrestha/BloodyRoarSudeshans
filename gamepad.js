@@ -180,8 +180,9 @@ const GamepadInput = (() => {
     });
     const start = document.getElementById('btn-press-start');
     if (start) {
-      if (start.dataset.orig === undefined) start.dataset.orig = start.innerHTML;
-      start.innerHTML = type ? `PRESS ${glyph('Start', type)} START` : start.dataset.orig;
+      const t = start.querySelector('.ps-main') || start;   // (the chrome lettering; the slash stays)
+      if (t.dataset.orig === undefined) t.dataset.orig = t.innerHTML;
+      t.innerHTML = type ? `PRESS ${glyph('Start', type)} START` : t.dataset.orig;
     }
   }
 

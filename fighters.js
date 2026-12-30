@@ -1176,7 +1176,7 @@ const BEAST_FINISHERS = {
   //          whole path is scripted frame by frame in the engine (see SU_PLAN there)
   tsuper: { su: 22, act: 0, rec: 22, hits: 7, split: true, splitW: [1, 1, 1, 1, 1.2, 1.2, 3.6],
             range: 118, height: 330, top: 330, reachDash: 70,
-            dmgFinal: [233, 0], freeze: 16, finalHold: 30, holdStun: 60, tickKb: 0.6,   // (x0.3 human form: 70 total, a third of a bar)
+            dmgFinal: [167, 0], freeze: 16, finalHold: 30, holdStun: 60, tickKb: 0.6,   // (x0.3 human form: ~50 total)
             launchVx: 8, launchVy: -7, launch: 60, stop: 0, invuln: 88,
             name: 'TIGER ASCENT!', color: '#5fd2ff', fire: '#ff7a1a',
             // timeline (stateFrame): charge -> uppercut 1 (hop) -> uppercut 2 (hop) -> dip -> flaming
